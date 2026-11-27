@@ -49,8 +49,6 @@ export default function AstroChatPage() {
     setMessages((current) => [...current, { from: "user", text: question }, { from: "guide", text: `For ${profileLabel}, I recommend opening ${question.toLowerCase().includes("gochar") || question.toLowerCase().includes("today") ? "Today Horoscope for live Gochar" : "the relevant profile tool"}. This workspace keeps the selected profile ready for Kundli, Dasha, reports and Advanced studies.` }]);
     setInput("");
   }
-  function usePrompt(prompt: string) { setInput(prompt); }
-
   return <main className="astro-chat-page">
     <header className="astro-chat-topbar">
       <a className="chat-back" href="/workspace" aria-label="Back to workspace">← <span>Workspace</span></a>
@@ -63,7 +61,6 @@ export default function AstroChatPage() {
         <div className="chat-profile-label">Chatting for <b>{profileLabel}</b>{profile && <span> · {profile.relationship || "Profile"}</span>}</div>
         {notice && <div className="chat-notice" role="status"><span>{notice}</span><button type="button" onClick={() => setNotice("")}>×</button></div>}
         <div className="full-chat-feed">{conversation.map((message, index) => <article className={message.from} key={index}><b>{message.from === "guide" ? "VEDA Astro" : "You"}</b><p>{message.text}</p></article>)}</div>
-        <div className="chat-quick-prompts"><button type="button" onClick={() => usePrompt("What should I explore today?")}>Recommended</button><button type="button" onClick={() => usePrompt("Show my current Gochar focus")}>Current Gochar</button><button type="button" onClick={() => usePrompt("Which Kundli should I see?")}>My Kundli</button><button type="button" onClick={() => usePrompt("Which report should I download?")}>Reports</button></div>
         <form className="full-chat-input" onSubmit={sendMessage}><input value={input} onChange={(event) => setInput(event.target.value)} placeholder="Type your message here…"/><button type="submit" aria-label="Send message">➤</button></form>
         <footer className="chat-powered">Powered by <b>VEDA/OS</b></footer>
       </section>
