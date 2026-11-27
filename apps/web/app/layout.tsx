@@ -14,6 +14,7 @@ import "./light-clarity.css";
 import "./hero-mobile.css";
 import "./language.css";
 import "./location-search.css";
+import "./workspace.css";
 import "./studios.css";
 import "./timeline.css";
 import "./traditional-kundli.css";

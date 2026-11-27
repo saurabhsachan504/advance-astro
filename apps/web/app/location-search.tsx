@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 const API = process.env.NEXT_PUBLIC_API_BASE_URL || "";
 
@@ -20,6 +20,12 @@ export default function LocationSearch() {
   const [results, setResults] = useState<LocationResult[]>([]);
   const [status, setStatus] = useState("");
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const openSearch = () => setOpen(true);
+    window.addEventListener("veda-open-location-search", openSearch);
+    return () => window.removeEventListener("veda-open-location-search", openSearch);
+  }, []);
 
   async function search() {
     const value = query.trim();
@@ -41,6 +47,7 @@ export default function LocationSearch() {
       setField(form, "longitude", String(location.longitude));
       setField(form, "timezone", location.timezone);
     });
+    window.dispatchEvent(new CustomEvent("veda-location-selected", { detail: location }));
     setStatus(`${location.label} applied to this page.`);
     setResults([]);
   }
