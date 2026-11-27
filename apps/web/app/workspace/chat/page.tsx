@@ -11,7 +11,7 @@ type Message = { from: "user" | "guide"; text: string };
 type Plan = { price: number; minutes: number };
 const plans: Plan[] = [{ price: 30, minutes: 15 }, { price: 55, minutes: 30 }, { price: 90, minutes: 60 }];
 
-const displayTime = (seconds: number) => `${Math.floor(seconds / 60).toString().padStart(2, "0")}:${(seconds % 60).toString().padStart(2, "0")}`;
+const displayTime = (seconds: number) => `${Math.floor(seconds / 3600).toString().padStart(2, "0")}:${Math.floor((seconds % 3600) / 60).toString().padStart(2, "0")}:${(seconds % 60).toString().padStart(2, "0")}`;
 
 export default function AstroChatPage() {
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -58,12 +58,12 @@ export default function AstroChatPage() {
   return <main className="astro-chat-page">
     <header className="astro-chat-topbar">
       <a className="chat-back" href="/workspace" aria-label="Back to workspace">← <span>Workspace</span></a>
-      <div className="chat-time"><button type="button" className="add-time" onClick={() => setPlansOpen((open) => !open)}>＋ Add Time</button><span>◷ {seconds ? displayTime(seconds) : "00:00"}</span>{plansOpen && <div className="time-dropdown" role="menu"><b>Choose chat time</b>{plans.map((plan) => <button type="button" key={plan.minutes} onClick={() => choosePlan(plan)}><strong>₹{plan.price}</strong><span>→ {plan.minutes} min</span></button>)}</div>}</div>
+      <div className="chat-time"><button type="button" className="add-time" onClick={() => setPlansOpen((open) => !open)}>＋ Add Time</button>{plansOpen && <div className="time-dropdown" role="menu"><b>Choose chat time</b>{plans.map((plan) => <button type="button" key={plan.minutes} onClick={() => choosePlan(plan)}><strong>₹{plan.price}</strong><span>→ {plan.minutes} min</span></button>)}</div>}</div>
     </header>
 
     <section className="astro-chat-shell">
       <section className="chat-window" aria-label={`Astro chat for ${profileLabel}`}>
-        <header className="bot-header"><span className="bot-avatar">ॐ</span><div><strong>VEDA Astro</strong><small>Online · Profile: {profileLabel}</small></div><a href="/workspace" aria-label="Close chat">×</a></header>
+        <header className="bot-header"><span className="bot-avatar">ॐ</span><div><strong>VEDA Astro</strong><small>Online · Profile: {profileLabel}</small></div><div className="time-left"><small>Left Time</small><strong>{displayTime(seconds)}</strong></div><a href="/workspace" aria-label="Close chat">×</a></header>
         <div className="chat-profile-label">Chatting for <b>{profileLabel}</b>{profile && <span> · {profile.relationship || "Profile"}</span>}</div>
         <div className="chat-body">
           {notice && <div className="chat-notice" role="status"><span>{notice}</span><button type="button" onClick={() => setNotice("")}>×</button></div>}
