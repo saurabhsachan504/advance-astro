@@ -26,9 +26,6 @@ export default function WorkspacePage() {
   const [draft, setDraft] = useState(emptyDraft());
   const [editingId, setEditingId] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
-  const [panel, setPanel] = useState<"overview" | "chat">("overview");
-  const [chatInput, setChatInput] = useState("");
-  const [messages, setMessages] = useState<{ from: "user" | "guide"; text: string }[]>([]);
 
   const selected = useMemo(() => profiles.find((profile) => profile.id === selectedId) || null, [profiles, selectedId]);
 
@@ -54,7 +51,7 @@ export default function WorkspacePage() {
   }, []);
 
   function persist(next: Profile[]) { setProfiles(next); window.localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(next)); }
-  function chooseProfile(id: string) { setSelectedId(id); window.localStorage.setItem(ACTIVE_PROFILE_KEY, id); setPanel("overview"); }
+  function chooseProfile(id: string) { setSelectedId(id); window.localStorage.setItem(ACTIVE_PROFILE_KEY, id); }
   function addProfile() { setEditingId(null); setDraft(emptyDraft()); setModalOpen(true); }
   function editProfile() { if (!selected) return; const { id, updated_at, ...next } = selected; setEditingId(id); setDraft(next); setModalOpen(true); }
   function saveProfile(event: FormEvent<HTMLFormElement>) {
@@ -74,12 +71,7 @@ export default function WorkspacePage() {
     window.localStorage.setItem(ACTIVE_PROFILE_KEY, selected.id);
     window.location.href = `/advanced/pro?tool=${encodeURIComponent(tool)}`;
   }
-  function sendMessage(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); const question = chatInput.trim(); if (!question) return;
-    const name = selected?.name || "this profile";
-    setMessages((current) => [...current, { from: "user", text: question }, { from: "guide", text: `For ${name}, open Kundli for the birth chart, Today Horoscope for live Gochar, or Advanced Lab for the full 16-tool analysis. Astrology guidance is interpretive, not guaranteed.` }]);
-    setChatInput("");
-  }
+  function openChat() { if (!selected) { addProfile(); return; } window.localStorage.setItem(ACTIVE_PROFILE_KEY, selected.id); window.location.href = "/workspace/chat"; }
 
   return <main className="workspace-page">
     <header className="workspace-header">
@@ -101,12 +93,12 @@ export default function WorkspacePage() {
           <div className="workspace-intro"><div><p>SELECTED PROFILE</p><h2>{selected.name}&apos;s cosmic workspace</h2><span>{selected.relationship} · {selected.place || `${selected.latitude.toFixed(4)}, ${selected.longitude.toFixed(4)}`} · {selected.timezone}</span></div><div className="profile-actions"><button type="button" onClick={editProfile}>Edit profile</button><button type="button" onClick={removeProfile}>Remove</button></div></div>
           <section className="birth-snapshot"><div className="snapshot-wheel" aria-hidden="true"><span>ॐ</span><i>RASHI</i></div><div><p>BIRTH REFERENCE</p><h3>{new Date(selected.birth_datetime).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</h3><span>{selected.place || "Location saved"} · {selected.latitude.toFixed(4)}, {selected.longitude.toFixed(4)}</span></div><button type="button" onClick={() => openTool("kundli")}>Open Kundli studio</button></section>
           <section className="workspace-actions" aria-label="Selected profile actions">
-            <button className="action-chat" type="button" onClick={() => setPanel("chat")}><b>✦</b><span><strong>Ask AI Astro</strong><small>Profile-aware guidance</small></span></button>
+            <button className="action-chat" type="button" onClick={openChat}><b>✦</b><span><strong>Ask AI Astro</strong><small>Open profile-aware chat</small></span></button>
             <button type="button" onClick={() => openTool("kundli")}><b>◇</b><span><strong>My Kundli</strong><small>North, South & wheel charts</small></span></button>
             <button type="button" onClick={() => openTool("gochar")}><b>☼</b><span><strong>Today Horoscope</strong><small>Personal Gochar dashboard</small></span></button>
             <button className="action-advanced" type="button" onClick={() => openTool("dasha")}><b>⌘</b><span><strong>Advanced</strong><small>Open all 16 astrology studios</small></span></button>
           </section>
-          {panel === "chat" ? <section className="astro-chat"><header><div><p>PRIVATE ASTRO CHAT</p><h3>Ask VEDA about {selected.name}</h3></div><button type="button" onClick={() => setPanel("overview")}>Close</button></header><div className="chat-feed">{messages.length ? messages.map((message, index) => <p key={index} className={message.from}>{message.text}</p>) : <p className="guide">Choose a topic or write a question. Your current profile stays selected for the rest of this workspace session.</p>}</div><div className="quick-prompts"><button type="button" onClick={() => setChatInput("What should I explore today?")}>What should I explore today?</button><button type="button" onClick={() => setChatInput("Show my current Gochar focus")}>Current Gochar focus</button><button type="button" onClick={() => setChatInput("Which report should I download?")}>Choose a report</button></div><form onSubmit={sendMessage}><input value={chatInput} onChange={(event) => setChatInput(event.target.value)} placeholder="Ask about this profile…"/><button type="submit">Send</button></form></section> : <section className="daily-panel"><div><p>DAILY ASTRO</p><h3>One profile. Every useful next step.</h3><span>Use Today Horoscope for live transits or Advanced for Dasha, KP, Jaimini, Nakshatra, Yoga/Dosha, reports and more.</span></div><div className="daily-orbit" aria-hidden="true"><i/><i/><b>☾</b></div></section>}
+          <section className="daily-panel"><div><p>DAILY ASTRO</p><h3>One profile. Every useful next step.</h3><span>Use Today Horoscope for live transits or Advanced for Dasha, KP, Jaimini, Nakshatra, Yoga/Dosha, reports and more.</span></div><div className="daily-orbit" aria-hidden="true"><i/><i/><b>☾</b></div></section>
         </> : <section className="workspace-welcome"><p>YOUR PRIVATE ASTROLOGY WORKSPACE</p><h2>Start with someone&apos;s birth details.</h2><span>Create a profile to unlock Kundli, Today Horoscope, Advanced studies and reports for that person.</span><button type="button" onClick={addProfile}>Add your first profile</button></section>}
       </section>
     </section>

@@ -1,0 +1,70 @@
+"use client";
+
+import { FormEvent, useEffect, useMemo, useState } from "react";
+
+const PROFILE_STORAGE_KEY = "veda-saved-profiles";
+const ACTIVE_PROFILE_KEY = "veda-active-profile";
+const CHAT_TIME_KEY = "veda-chat-time-wallet";
+
+type Profile = { id: string; name: string; relationship?: string; birth_datetime: string; place?: string; timezone: string; latitude: number; longitude: number };
+type Message = { from: "user" | "guide"; text: string };
+type Plan = { price: number; minutes: number };
+const plans: Plan[] = [{ price: 30, minutes: 15 }, { price: 55, minutes: 30 }, { price: 90, minutes: 60 }];
+
+const displayTime = (seconds: number) => `${Math.floor(seconds / 60).toString().padStart(2, "0")}:${(seconds % 60).toString().padStart(2, "0")}`;
+
+export default function AstroChatPage() {
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [seconds, setSeconds] = useState(0);
+  const [plansOpen, setPlansOpen] = useState(false);
+  const [selectedPlan, setSelectedPlan] = useState<Plan | null>(null);
+  const [notice, setNotice] = useState("");
+  const [input, setInput] = useState("");
+  const [messages, setMessages] = useState<Message[]>([]);
+
+  useEffect(() => {
+    try {
+      const profiles = JSON.parse(window.localStorage.getItem(PROFILE_STORAGE_KEY) || "[]") as Profile[];
+      const activeId = window.localStorage.getItem(ACTIVE_PROFILE_KEY);
+      if (Array.isArray(profiles)) setProfile(profiles.find((item) => item.id === activeId) || profiles[0] || null);
+      const savedSeconds = Number(window.localStorage.getItem(CHAT_TIME_KEY) || "0");
+      setSeconds(Number.isFinite(savedSeconds) && savedSeconds > 0 ? savedSeconds : 0);
+    } catch { setProfile(null); }
+  }, []);
+
+  useEffect(() => {
+    if (seconds <= 0) return;
+    const interval = window.setInterval(() => setSeconds((current) => Math.max(0, current - 1)), 1000);
+    return () => window.clearInterval(interval);
+  }, [seconds > 0]);
+
+  useEffect(() => { window.localStorage.setItem(CHAT_TIME_KEY, String(seconds)); }, [seconds]);
+
+  const profileLabel = profile?.name || "Private profile";
+  const conversation = useMemo<Message[]>(() => messages.length ? messages : [{ from: "guide", text: `You are chatting for ${profileLabel}. Ask about Kundli, current Gochar, Dasha, Nakshatra, Yoga/Dosha or which report to open.` }], [messages, profileLabel]);
+
+  function choosePlan(plan: Plan) { setSelectedPlan(plan); setPlansOpen(false); setNotice(`₹${plan.price} / ${plan.minutes} min selected. Connect a payment gateway to activate this paid time credit.`); }
+  function sendMessage(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); const question = input.trim(); if (!question) return;
+    setMessages((current) => [...current, { from: "user", text: question }, { from: "guide", text: `For ${profileLabel}, I recommend opening ${question.toLowerCase().includes("gochar") || question.toLowerCase().includes("today") ? "Today Horoscope for live Gochar" : "the relevant profile tool"}. This workspace keeps the selected profile ready for Kundli, Dasha, reports and Advanced studies.` }]);
+    setInput("");
+  }
+  function usePrompt(prompt: string) { setInput(prompt); }
+
+  return <main className="astro-chat-page">
+    <header className="astro-chat-topbar">
+      <a className="chat-back" href="/workspace" aria-label="Back to workspace">← <span>Workspace</span></a>
+      <div className="chat-time"><button type="button" className="add-time" onClick={() => setPlansOpen((open) => !open)}>＋ Add Time</button><span>◷ {seconds ? displayTime(seconds) : "00:00"}</span>{plansOpen && <div className="time-dropdown" role="menu"><b>Choose chat time</b>{plans.map((plan) => <button type="button" key={plan.minutes} onClick={() => choosePlan(plan)}><strong>₹{plan.price}</strong><span>→ {plan.minutes} min</span></button>)}</div>}</div>
+    </header>
+
+    <section className="astro-chat-shell">
+      <div className="chat-profile-bar"><span>PROFILE SELECTED</span><strong>{profileLabel}</strong>{profile && <small>{profile.relationship || "Profile"} · {profile.place || profile.timezone}</small>}</div>
+      <header className="astro-chat-heading"><p>PRIVATE ASTRO CHAT</p><h1>Ask VEDA about {profileLabel}</h1><span>Profile details remain selected for this chat session.</span></header>
+      {notice && <div className="chat-notice" role="status"><span>{notice}</span><button type="button" onClick={() => setNotice("")}>×</button></div>}
+      <div className="full-chat-feed">{conversation.map((message, index) => <article className={message.from} key={index}><b>{message.from === "guide" ? "✦ VEDA" : profileLabel}</b><p>{message.text}</p></article>)}</div>
+      <div className="chat-quick-prompts"><button type="button" onClick={() => usePrompt("What should I explore today?")}>Daily Astro</button><button type="button" onClick={() => usePrompt("Show my current Gochar focus")}>Current Gochar</button><button type="button" onClick={() => usePrompt("Which Kundli should I see?")}>My Kundli</button><button type="button" onClick={() => usePrompt("Which report should I download?")}>Reports</button></div>
+      <form className="full-chat-input" onSubmit={sendMessage}><input value={input} onChange={(event) => setInput(event.target.value)} placeholder={`Ask about ${profileLabel}'s chart…`}/><button type="submit" aria-label="Send message">➤</button></form>
+      {selectedPlan && <p className="payment-footnote">Selected: ₹{selectedPlan.price} for {selectedPlan.minutes} minutes. A real payment provider is required before paid minutes can be credited.</p>}
+    </section>
+  </main>;
+}
