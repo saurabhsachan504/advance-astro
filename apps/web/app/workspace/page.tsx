@@ -102,7 +102,7 @@ export default function WorkspacePage() {
       </div>
       <div className="workspace-home-visuals" aria-label="VEDA astrology workspace visuals">
         <div className="workspace-orbit-card"><span className="workspace-visual-label top">SIDEREAL / KP / TROPICAL</span><div className="workspace-home-orbit"><i className="ring ring-one"/><i className="ring ring-two"/><i className="ring ring-three"/><b className="orbit-sun">Su</b><b className="orbit-moon">Mo</b><b className="orbit-mars">Ma</b><b className="orbit-venus">Ve</b><div className="workspace-orbit-core"><strong>ॐ</strong><small>VEDA</small></div></div><span className="workspace-visual-label bottom">A PERSONAL COSMOS</span></div>
-        <div className="workspace-astrolabe-card"><img src="/images/astro-astrolabe-hero.png" alt="Celestial astrolabe"/></div>
+        <div className="workspace-astrolabe-card"><img src="/images/celestial-observatory-workspace.png" alt="Moonlit celestial observatory"/></div>
       </div>
       <div className="workspace-home-actions" aria-label="Workspace actions">
         <button type="button" onClick={openProfiles}><b>◉</b><span><strong>Profile</strong><small>Add, edit and select family profiles</small></span></button>
