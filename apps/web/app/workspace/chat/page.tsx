@@ -23,6 +23,12 @@ export default function AstroChatPage() {
   const [messages, setMessages] = useState<Message[]>([]);
 
   useEffect(() => {
+    const previousTheme = document.documentElement.dataset.theme;
+    document.documentElement.dataset.theme = "light";
+    return () => { document.documentElement.dataset.theme = previousTheme || "dark"; };
+  }, []);
+
+  useEffect(() => {
     try {
       const profiles = JSON.parse(window.localStorage.getItem(PROFILE_STORAGE_KEY) || "[]") as Profile[];
       const activeId = window.localStorage.getItem(ACTIVE_PROFILE_KEY);

@@ -30,6 +30,12 @@ export default function WorkspacePage() {
   const selected = useMemo(() => profiles.find((profile) => profile.id === selectedId) || null, [profiles, selectedId]);
 
   useEffect(() => {
+    const previousTheme = document.documentElement.dataset.theme;
+    document.documentElement.dataset.theme = "light";
+    return () => { document.documentElement.dataset.theme = previousTheme || "dark"; };
+  }, []);
+
+  useEffect(() => {
     try {
       const saved = JSON.parse(window.localStorage.getItem(PROFILE_STORAGE_KEY) || "[]") as Profile[];
       if (!Array.isArray(saved)) return;
