@@ -65,8 +65,10 @@ export default function AstroChatPage() {
       <section className="chat-window" aria-label={`Astro chat for ${profileLabel}`}>
         <header className="bot-header"><span className="bot-avatar">ॐ</span><div><strong>VEDA Astro</strong><small>Online · Profile: {profileLabel}</small></div><a href="/workspace" aria-label="Close chat">×</a></header>
         <div className="chat-profile-label">Chatting for <b>{profileLabel}</b>{profile && <span> · {profile.relationship || "Profile"}</span>}</div>
-        {notice && <div className="chat-notice" role="status"><span>{notice}</span><button type="button" onClick={() => setNotice("")}>×</button></div>}
-        <div className="full-chat-feed">{conversation.map((message, index) => <article className={message.from} key={index}><b>{message.from === "guide" ? "VEDA Astro" : "You"}</b><p>{message.text}</p></article>)}</div>
+        <div className="chat-body">
+          {notice && <div className="chat-notice" role="status"><span>{notice}</span><button type="button" onClick={() => setNotice("")}>×</button></div>}
+          <div className="full-chat-feed">{conversation.map((message, index) => <article className={message.from} key={index}><b>{message.from === "guide" ? "VEDA Astro" : "You"}</b><p>{message.text}</p></article>)}</div>
+        </div>
         <form className="full-chat-input" onSubmit={sendMessage}><input value={input} onChange={(event) => setInput(event.target.value)} placeholder="Type your message here…"/><button type="submit" aria-label="Send message">➤</button></form>
         <footer className="chat-powered">Powered by <b>VEDA/OS</b></footer>
       </section>
