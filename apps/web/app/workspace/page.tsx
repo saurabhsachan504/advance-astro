@@ -80,6 +80,7 @@ export default function WorkspacePage() {
   function openTool(tool: string) {
     if (!selected) { addProfile(); return; }
     window.localStorage.setItem(ACTIVE_PROFILE_KEY, selected.id);
+    if (tool === "kundli") { window.location.href = "/advanced/pro?tool=kundli&direct=1"; return; }
     window.location.href = `/advanced/pro?tool=${encodeURIComponent(tool)}`;
   }
   function openChat() { if (!selected) { openProfiles(); return; } window.localStorage.setItem(ACTIVE_PROFILE_KEY, selected.id); window.location.href = "/workspace/chat"; }
