@@ -15,6 +15,7 @@ import "./hero-mobile.css";
 import "./language.css";
 import "./location-search.css";
 import "./workspace.css";
+import "./workspace-visual.css";
 import "./studios.css";
 import "./timeline.css";
 import "./traditional-kundli.css";

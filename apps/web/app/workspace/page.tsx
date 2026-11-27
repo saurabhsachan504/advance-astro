@@ -89,9 +89,8 @@ export default function WorkspacePage() {
 
   if (!profileView) return <main className="workspace-page workspace-home-page">
     <header className="workspace-header">
-      <a className="workspace-brand" href="/"><span>✦</span> VEDA<i>/OS</i></a>
-      <nav aria-label="Workspace navigation"><a className="current" href="/workspace">Workspace</a><a href="/">Birth chart</a><a href="/advanced/pro">Astrology tools</a></nav>
-      <a className="workspace-back" href="/">Back to home</a>
+      <a className="workspace-brand" href="/workspace?view=profiles"><span>✦</span> VEDA<i>/OS</i></a>
+      <a className="workspace-visual-link" href="/workspace/visual">✦ Palm &amp; Face</a>
     </header>
 
     <section className="workspace-home-shell">
@@ -115,9 +114,8 @@ export default function WorkspacePage() {
 
   return <main className="workspace-page">
     <header className="workspace-header">
-      <a className="workspace-brand" href="/"><span>✦</span> VEDA<i>/OS</i></a>
-      <nav aria-label="Workspace navigation"><a className="current" href="/workspace">Workspace home</a><a href="/">Birth chart</a><a href="/advanced/pro">Astrology tools</a></nav>
-      <a className="workspace-back" href="/">Back to home</a>
+      <a className="workspace-brand" href="/workspace?view=profiles"><span>✦</span> VEDA<i>/OS</i></a>
+      <a className="workspace-visual-link" href="/workspace/visual">✦ Palm &amp; Face</a>
     </header>
 
     <section className="workspace-shell">
