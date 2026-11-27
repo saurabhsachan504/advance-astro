@@ -58,13 +58,16 @@ export default function AstroChatPage() {
     </header>
 
     <section className="astro-chat-shell">
-      <div className="chat-profile-bar"><span>PROFILE SELECTED</span><strong>{profileLabel}</strong>{profile && <small>{profile.relationship || "Profile"} · {profile.place || profile.timezone}</small>}</div>
-      <header className="astro-chat-heading"><p>PRIVATE ASTRO CHAT</p><h1>Ask VEDA about {profileLabel}</h1><span>Profile details remain selected for this chat session.</span></header>
-      {notice && <div className="chat-notice" role="status"><span>{notice}</span><button type="button" onClick={() => setNotice("")}>×</button></div>}
-      <div className="full-chat-feed">{conversation.map((message, index) => <article className={message.from} key={index}><b>{message.from === "guide" ? "✦ VEDA" : profileLabel}</b><p>{message.text}</p></article>)}</div>
-      <div className="chat-quick-prompts"><button type="button" onClick={() => usePrompt("What should I explore today?")}>Daily Astro</button><button type="button" onClick={() => usePrompt("Show my current Gochar focus")}>Current Gochar</button><button type="button" onClick={() => usePrompt("Which Kundli should I see?")}>My Kundli</button><button type="button" onClick={() => usePrompt("Which report should I download?")}>Reports</button></div>
-      <form className="full-chat-input" onSubmit={sendMessage}><input value={input} onChange={(event) => setInput(event.target.value)} placeholder={`Ask about ${profileLabel}'s chart…`}/><button type="submit" aria-label="Send message">➤</button></form>
-      {selectedPlan && <p className="payment-footnote">Selected: ₹{selectedPlan.price} for {selectedPlan.minutes} minutes. A real payment provider is required before paid minutes can be credited.</p>}
+      <section className="chat-window" aria-label={`Astro chat for ${profileLabel}`}>
+        <header className="bot-header"><span className="bot-avatar">ॐ</span><div><strong>VEDA Astro</strong><small>Online · Profile: {profileLabel}</small></div><a href="/workspace" aria-label="Close chat">×</a></header>
+        <div className="chat-profile-label">Chatting for <b>{profileLabel}</b>{profile && <span> · {profile.relationship || "Profile"}</span>}</div>
+        {notice && <div className="chat-notice" role="status"><span>{notice}</span><button type="button" onClick={() => setNotice("")}>×</button></div>}
+        <div className="full-chat-feed">{conversation.map((message, index) => <article className={message.from} key={index}><b>{message.from === "guide" ? "VEDA Astro" : "You"}</b><p>{message.text}</p></article>)}</div>
+        <div className="chat-quick-prompts"><button type="button" onClick={() => usePrompt("What should I explore today?")}>Recommended</button><button type="button" onClick={() => usePrompt("Show my current Gochar focus")}>Current Gochar</button><button type="button" onClick={() => usePrompt("Which Kundli should I see?")}>My Kundli</button><button type="button" onClick={() => usePrompt("Which report should I download?")}>Reports</button></div>
+        <form className="full-chat-input" onSubmit={sendMessage}><input value={input} onChange={(event) => setInput(event.target.value)} placeholder="Type your message here…"/><button type="submit" aria-label="Send message">➤</button></form>
+        <footer className="chat-powered">Powered by <b>VEDA/OS</b></footer>
+      </section>
+      {selectedPlan && <p className="payment-footnote">Selected: ₹{selectedPlan.price} for {selectedPlan.minutes} minutes. A payment provider is required before paid minutes can be credited.</p>}
     </section>
   </main>;
 }
