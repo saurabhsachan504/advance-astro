@@ -71,6 +71,8 @@ export default function WorkspacePage() {
     const profile: Profile = { ...draft, name: draft.name.trim(), id: editingId || globalThis.crypto?.randomUUID?.() || `profile-${Date.now()}`, updated_at: new Date().toISOString() };
     const next = editingId ? profiles.map((item) => item.id === editingId ? profile : item) : [profile, ...profiles];
     persist(next); chooseProfile(profile.id); setModalOpen(false);
+    // New profiles begin directly in their profile-aware chat; edits remain here.
+    if (!editingId) window.location.href = "/workspace/chat";
   }
   function removeProfile() {
     if (!selected || !window.confirm(`Remove ${selected.name} from this browser?`)) return;

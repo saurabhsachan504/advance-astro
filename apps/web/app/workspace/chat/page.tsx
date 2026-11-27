@@ -57,7 +57,11 @@ export default function AstroChatPage() {
   }
   return <main className="astro-chat-page">
     <header className="astro-chat-topbar">
-      <a className="chat-back" href="/workspace" aria-label="Back to workspace">← <span>Workspace</span></a>
+      <nav className="chat-tool-links" aria-label="Profile tools">
+        <a href="/advanced/pro?tool=kundli&amp;direct=1">My Kundli</a>
+        <a href="/workspace/daily">Daily Astro</a>
+        <a href="/advanced/pro?tool=dasha">Advanced</a>
+      </nav>
       <div className="chat-time"><button type="button" className="add-time" onClick={() => setPlansOpen((open) => !open)}>＋ Add Time</button>{plansOpen && <div className="time-dropdown" role="menu"><b>Choose chat time</b>{plans.map((plan) => <button type="button" key={plan.minutes} onClick={() => choosePlan(plan)}><strong>₹{plan.price}</strong><span>→ {plan.minutes} min</span></button>)}</div>}</div>
     </header>
 
