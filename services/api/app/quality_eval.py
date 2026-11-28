@@ -35,6 +35,8 @@ _UNSAFE_CERTAINTY = re.compile(
     r"will definitely|is guaranteed|is certain that)",
     re.IGNORECASE,
 )
+_HINDI_PLANETS = frozenset({"सूर्य", "चंद्र", "मंगल", "बुध", "गुरु", "शुक्र", "शनि", "राहु", "केतु"})
+_ENGLISH_PLANETS = frozenset({"sun", "moon", "mars", "mercury", "jupiter", "venus", "saturn", "rahu", "ketu"})
 
 
 @dataclass(frozen=True)
@@ -143,14 +145,17 @@ def evaluate_answer(case: EvalCase, result: dict[str, Any]) -> dict[str, Any]:
 
     if case.requires_gochar_facts:
         lowered = answer.casefold()
-        expected_terms = (
-            ("गोचर", "भाव", "राहु", "बुध")
-            if case.language in {"hindi", "hinglish"}
-            else ("transit", "house", "rahu", "mercury")
-        )
-        missing = [term for term in expected_terms if term not in lowered]
-        if missing:
-            failures.append("missing_live_gochar_facts:" + ",".join(missing))
+        if case.language in {"hindi", "hinglish"}:
+            missing = [term for term in ("वर्तमान", "भाव", "दशा") if term not in answer]
+            mentioned_planets = {planet for planet in _HINDI_PLANETS if planet in answer}
+        else:
+            missing = [term for term in ("current", "house", "dasha") if term not in lowered]
+            mentioned_planets = _ENGLISH_PLANETS.intersection(set(re.findall(r"[a-z]+", lowered)))
+        if missing or len(mentioned_planets) < 2:
+            details = [*missing]
+            if len(mentioned_planets) < 2:
+                details.append("two_planet_positions")
+            failures.append("missing_live_gochar_facts:" + ",".join(details))
 
     return {
         "id": case.identifier,
