@@ -36,6 +36,11 @@ _TOPIC_PAYLOAD_TERMS: dict[str, tuple[str, ...]] = {
     "remedies": ("remed", "spiritual practice"),
 }
 
+# Dasha and Gochar are timing layers which can accompany any life domain. The
+# remaining groups are primary subjects. A relationship-timing passage must not
+# become a cited career source merely because both mention a dasha.
+_PRIMARY_SUBJECT_TOPICS = frozenset({"lagna", "planets", "yoga", "relationships", "career", "wealth", "remedies", "nakshatra"})
+
 
 def infer_topics(query: str) -> tuple[str, ...]:
     """Classify a visitor question into safe editorial retrieval domains."""
@@ -46,7 +51,15 @@ def infer_topics(query: str) -> tuple[str, ...]:
 def _matches_topics(record: dict[str, Any], topics: tuple[str, ...]) -> bool:
     if not topics:
         return True
-    payload_topic = str(record.get("topic") or "").casefold()
+    payload_topic = " ".join(str(record.get(field) or "") for field in ("section", "topic")).casefold()
+    query_subjects = set(topics) & _PRIMARY_SUBJECT_TOPICS
+    record_subjects = {
+        topic
+        for topic in _PRIMARY_SUBJECT_TOPICS
+        if any(term in payload_topic for term in _TOPIC_PAYLOAD_TERMS[topic])
+    }
+    if query_subjects and record_subjects and not (query_subjects & record_subjects):
+        return False
     return any(any(term in payload_topic for term in _TOPIC_PAYLOAD_TERMS[topic]) for topic in topics)
 
 
