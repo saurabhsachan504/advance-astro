@@ -5,6 +5,9 @@ import { normaliseHindiChatReply, shouldUseHindiReply } from "../hindi-chat";
 
 const PROFILE_STORAGE_KEY = "veda-saved-profiles";
 const ACTIVE_PROFILE_KEY = "veda-active-profile";
+// Kept in the server-rendered markup so a live deployment can be verified
+// without exposing a visual debug label to visitors.
+const WORKSPACE_RELEASE = "hindi-stream-render-20261128";
 
 type LocationResult = { label: string; latitude: number; longitude: number; timezone: string };
 type Profile = {
@@ -199,7 +202,7 @@ export default function WorkspacePage() {
     }
   }
 
-  return <main className={`workspace-page${workspaceReady ? " workspace-ready" : " workspace-booting"}`}>
+  return <main className={`workspace-page${workspaceReady ? " workspace-ready" : " workspace-booting"}`} data-workspace-release={WORKSPACE_RELEASE}>
     <header className="workspace-header">
       <a className="workspace-brand" href="/workspace?view=profiles"><span>✦</span> VEDA<i>/OS</i></a>
       <a className="workspace-visual-link" href="/workspace/visual">✦ Palm &amp; Face</a>
