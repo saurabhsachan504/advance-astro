@@ -1,6 +1,6 @@
 from datetime import date, datetime
 from app.astrology import PLANETS, calculate_chart, calculate_multi_system
-from app.advanced import BAV_EXPECTED_TOTALS, gochar, gochar_dashboard, jaimini, kp_studio, kundli, panchang_month, prashna, strengths, varshaphal, vimshottari_dasha
+from app.advanced import BAV_EXPECTED_TOTALS, _whole_sign_house, gochar, gochar_dashboard, jaimini, kp_studio, kundli, panchang_month, prashna, strengths, varshaphal, vimshottari_dasha
 from app.studios import astrocartography, numerology
 from app.nakshatra import nakshatra_studio
 from app.yoga import yoga_dosha_analyzer
@@ -18,6 +18,16 @@ def test_chart_has_all_v1_bodies_and_valid_longitudes(tmp_path):
     rahu = next(planet.longitude for planet in chart.planets if planet.name == "Rahu")
     ketu = next(planet.longitude for planet in chart.planets if planet.name == "Ketu")
     assert abs(((ketu - rahu) % 360) - 180) < 0.0001
+
+
+def test_whole_sign_houses_start_at_zero_degrees_of_the_lagna_sign():
+    # A late Libra lagna must still make the whole of Libra house one.
+    libra_lagna_at_29_degrees = 209.9
+    assert _whole_sign_house(180.0, libra_lagna_at_29_degrees) == 1  # Libra
+    assert _whole_sign_house(210.0, libra_lagna_at_29_degrees) == 2  # Scorpio
+    assert _whole_sign_house(100.0, libra_lagna_at_29_degrees) == 10  # Cancer
+    assert _whole_sign_house(140.0, libra_lagna_at_29_degrees) == 11  # Leo
+    assert _whole_sign_house(179.9, libra_lagna_at_29_degrees) == 12  # Virgo
 
 
 def test_multi_system_returns_all_four_calculation_frameworks(tmp_path):

@@ -600,7 +600,15 @@ def prashna(request: PrashnaRequest, settings: Settings) -> dict:
 
 
 def _whole_sign_house(longitude: float, ascendant: float) -> int:
-    return int(((longitude - ascendant) % 360) // 30) + 1
+    """Return the whole-sign house, independent of degrees within the lagna sign.
+
+    Whole-sign houses begin at 0° of the ascendant's *sign*.  Subtracting the
+    exact ascendant longitude would incorrectly move early degrees of the next
+    sign back into the first house whenever the ascendant is late in its sign.
+    """
+    planet_sign = int((longitude % 360) // 30)
+    ascendant_sign = int((ascendant % 360) // 30)
+    return ((planet_sign - ascendant_sign) % 12) + 1
 
 
 def kundli(request: KundliRequest, settings: Settings) -> dict:
