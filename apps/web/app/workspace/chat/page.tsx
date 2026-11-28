@@ -62,7 +62,7 @@ export default function AstroChatPage() {
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || typeof payload.answer !== "string") throw new Error(payload.detail || "Astro AI could not reply right now.");
       const hindi = shouldUseHindiReply(question);
-      setMessages((current) => [...current, { from: "guide", text: hindi ? normaliseHindiChatReply(payload.answer) : payload.answer, sources: Array.isArray(payload.sources) ? payload.sources : [], ragUsed: Boolean(payload.rag_used), hindi }]);
+      setMessages((current) => [...current, { from: "guide", text: hindi ? normaliseHindiChatReply(payload.answer) : payload.answer, sources: Array.isArray(payload.sources) ? payload.sources : [], ragUsed: Boolean(payload.rag_used) || (Array.isArray(payload.sources) && payload.sources.length > 0), hindi }]);
     } catch (error) {
       setMessages((current) => [...current, { from: "guide", text: error instanceof Error ? error.message : "Astro AI could not reply right now." }]);
     } finally { setLoading(false); }

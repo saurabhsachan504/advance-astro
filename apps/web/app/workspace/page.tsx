@@ -7,7 +7,7 @@ const PROFILE_STORAGE_KEY = "veda-saved-profiles";
 const ACTIVE_PROFILE_KEY = "veda-active-profile";
 // Kept in the server-rendered markup so a live deployment can be verified
 // without exposing a visual debug label to visitors.
-const WORKSPACE_RELEASE = "hindi-stream-render-v3-20261128";
+const WORKSPACE_RELEASE = "source-indicator-v2-20261128";
 
 type LocationResult = { label: string; latitude: number; longitude: number; timezone: string };
 type Profile = {
@@ -177,7 +177,7 @@ export default function WorkspacePage() {
         return {
           ...current,
           [profile.id]: messages.map((message, index) => index === last && message.from === "guide"
-            ? { ...message, text: hindi ? normaliseHindiChatReply(text) : text, streaming, hindi, sources: sources ?? message.sources, ragUsed: ragUsed ?? message.ragUsed }
+            ? { ...message, text: hindi ? normaliseHindiChatReply(text) : text, streaming, hindi, sources: sources ?? message.sources, ragUsed: Boolean(ragUsed || message.ragUsed || sources?.length) }
             : message),
         };
       });
