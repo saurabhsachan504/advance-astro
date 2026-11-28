@@ -100,9 +100,11 @@ RAG is included as a private Qdrant-backed retrieval layer. It requires a local 
 
 ### Curated starter knowledge and source review
 
-The API ships with a small original bilingual editorial starter corpus. It covers
-safe chart-reading basics, rather than reproducing any commercial translation.
-After setting the embedding variables, seed or update it idempotently:
+The API ships with original bilingual editorial knowledge packs. They cover
+foundations plus Gochar, Nakshatra, Bhava, Graha, Yoga, marriage, career,
+wealth, remedies, timing, and safe chart-reading boundaries—without reproducing
+any commercial translation. After setting the embedding variables, seed or
+update the collection idempotently:
 
 ```bash
 docker exec advance-astro-api-1 python -c "import os,httpx; r=httpx.post('http://127.0.0.1:8000/v1/knowledge/seed',headers={'X-Knowledge-Secret':os.environ['KNOWLEDGE_ADMIN_SECRET']}); print(r.status_code,r.json())"

@@ -12,7 +12,11 @@ from .locations import search_locations
 from .nakshatra import nakshatra_studio
 from .yoga import yoga_dosha_analyzer
 from .privacy import create_upload_intent
-from .knowledge_seed import APPROVED_STARTER_KNOWLEDGE, STARTER_KNOWLEDGE_VERSION
+from .knowledge_seed import (
+    APPROVED_STARTER_KNOWLEDGE,
+    STARTER_KNOWLEDGE_NAMESPACE,
+    STARTER_KNOWLEDGE_VERSION,
+)
 from .rag import ingest_chunk, ingest_curated_records, retrieve
 from .reports import chart_report, premium_report
 from .schemas import AstroChatRequest, AstroChatResponse, AstrocartographyRequest, CalendarMonthRequest, CalendarRequest, ChartRequest, ChartResponse, DashaRequest, FeedbackCreate, ForecastCreate, ForecastResponse, GocharDashboardRequest, JaiminiRequest, KPRequest, KnowledgeChunkCreate, KnowledgeSearch, KundliRequest, MatchmakingRequest, MuhuratRequest, NakshatraRequest, NumerologyRequest, PrashnaRequest, PremiumReportRequest, ReportRequest, TimelineRequest, TransitRequest, UploadIntentRequest, VarshaphalRequest, YogaDoshaRequest
@@ -234,7 +238,11 @@ async def seed_approved_knowledge(x_knowledge_secret: str | None = Header(defaul
     """Upsert the app's original, reviewed starter corpus without duplicating records."""
     if not settings.knowledge_admin_secret or x_knowledge_secret != settings.knowledge_admin_secret:
         raise HTTPException(status_code=401, detail="Invalid knowledge ingestion secret")
-    identifiers = await ingest_curated_records(APPROVED_STARTER_KNOWLEDGE, settings, STARTER_KNOWLEDGE_VERSION)
+    identifiers = await ingest_curated_records(
+        APPROVED_STARTER_KNOWLEDGE,
+        settings,
+        STARTER_KNOWLEDGE_NAMESPACE,
+    )
     return {"version": STARTER_KNOWLEDGE_VERSION, "upserted": len(identifiers), "ids": identifiers}
 
 @app.post("/v1/knowledge/search")

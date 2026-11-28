@@ -6,14 +6,20 @@ project owns or is explicitly licensed to use. Do not scrape, paste, or embed a
 commercial translation, a paid course, a social-media post, or a copyrighted
 website simply because it is accessible online.
 
-## Approved starter corpus
+## Approved editorial knowledge packs
 
 `services/api/app/knowledge_seed.py` is the only corpus that may be seeded
 automatically. It is original bilingual editorial writing and is deliberately
 conservative. It establishes terminology, safe answer boundaries, and a
-consistent way to explain chart context. Its Qdrant identifiers are stable, so
-running the seed endpoint again updates the records instead of duplicating
-them.
+consistent way to explain chart context. The current packs cover:
+
+- Gochar (transits), Nakshatra, Bhava (houses), Graha (planets), and Yoga.
+- Marriage and relationships, career and business, wealth, and remedies.
+- Timing, calculation provenance, and safe-use boundaries.
+
+Every pack uses a stable Qdrant identifier. Running the seed endpoint again
+updates existing records in place and adds only new editorial records; it does
+not create duplicate baseline passages.
 
 ## Source registry for review
 
