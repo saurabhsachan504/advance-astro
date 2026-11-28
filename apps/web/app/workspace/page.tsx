@@ -41,9 +41,13 @@ function formatInlineAstroReply(text: string, keyPrefix: string): ReactNode[] {
   });
 }
 
-function formatAstroReply(text: string): ReactNode[] {
-  const lines = text.replace(/\r/g, "").split("\n").map((line) => line.trim()).filter(Boolean);
-  return (lines.length ? lines : [text]).map((line, index) => {
+function formatAstroReply(text: string, forceHindi = false): ReactNode[] {
+  // Keep this guard at the rendering boundary as well as the stream boundary.
+  // A proxy, reconnect, or future chat-state change must never be able to put
+  // an unnormalised Latin-script word back into a Hindi answer card.
+  const safeText = forceHindi ? normaliseHindiChatReply(text) : text;
+  const lines = safeText.replace(/\r/g, "").split("\n").map((line) => line.trim()).filter(Boolean);
+  return (lines.length ? lines : [safeText]).map((line, index) => {
     const cleanLine = line.replace(/^#{1,6}\s*/, "");
     const listItem = cleanLine.match(/^(?:\d+[.)]|[-*•])\s+(.+)$/);
     if (listItem) {
@@ -222,7 +226,7 @@ export default function WorkspacePage() {
           <section className="profile-chat-panel" id="astro-chat" aria-label={`VEDA Astro chat for ${selected.name}`}>
             <header className="profile-chat-header"><div><span className="profile-chat-avatar">ॐ</span><span><strong>VEDA Astro</strong><small>Online · Profile: {selected.name}</small></span></div><span className="profile-chat-time"><small>LEFT TIME</small><b>00:00:00</b></span></header>
             <div className="profile-chat-feed" ref={chatFeedRef}>
-              {chatMessages.length ? chatMessages.map((message, index) => <article className={`${message.from}${message.streaming ? " streaming" : ""}`} key={index}><b>{message.from === "guide" ? "VEDA Astro" : "You"}</b><div className="chat-message-content">{message.from === "guide" ? message.text ? formatAstroReply(message.text) : <span className="astro-thinking">Preparing your personalised reading</span> : message.text}</div></article>) : <article className="guide"><b>VEDA Astro</b><div className="chat-message-content">You are chatting for {selected.name}. Ask about Kundli, current Gochar, Dasha, Nakshatra, Yoga/Dosha or which report to open.</div></article>}
+              {chatMessages.length ? chatMessages.map((message, index) => <article className={`${message.from}${message.streaming ? " streaming" : ""}`} key={index}><b>{message.from === "guide" ? "VEDA Astro" : "You"}</b><div className="chat-message-content">{message.from === "guide" ? message.text ? formatAstroReply(message.text, Boolean(message.hindi)) : <span className="astro-thinking">Preparing your personalised reading</span> : message.text}</div></article>) : <article className="guide"><b>VEDA Astro</b><div className="chat-message-content">You are chatting for {selected.name}. Ask about Kundli, current Gochar, Dasha, Nakshatra, Yoga/Dosha or which report to open.</div></article>}
             </div>
             <form className="profile-chat-input" onSubmit={sendChat}><input id="profile-chat-input" value={chatInput} onChange={(event) => setChatInput(event.target.value)} placeholder="Type your message here..." disabled={chatLoading}/><button type="submit" aria-label="Send message" disabled={chatLoading}>➤</button></form>
           </section>
