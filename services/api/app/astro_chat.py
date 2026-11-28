@@ -64,9 +64,8 @@ language, and never invent a transit that is absent from the context.
 _HINDI_MARKERS = frozenset(
     {
         "aaj", "abhi", "acha", "achha", "apka", "aapka", "aur", "batao", "bataiye", "hai", "hain",
-        "hoga", "hogi", "kya", "ka", "ki", "ke", "kab", "kaise", "kyu", "kyun", "kundli", "lagna",
-        "mera", "meri", "mere", "mujhe", "puchna", "rahu", "ketu", "dasha", "gochar", "shadi", "shaadi",
-        "swabhav", "vivah", "yog",
+        "hoga", "hogi", "kya", "ka", "ki", "ke", "kab", "kaise", "kyu", "kyun", "mera", "meri",
+        "mere", "mujhe", "puchna", "shadi", "shaadi", "swabhav", "vivah",
     }
 )
 _HINGLISH_RETRIEVAL_CONCEPTS = {
@@ -356,7 +355,10 @@ async def _knowledge_context(question: str, settings: Settings) -> list[dict[str
         # Retain the visitor's exact phrasing, then supplement it with a
         # canonical multilingual query. This is especially important for
         # Roman Hinglish terms such as "kundli" and "gochar".
-        expanded = await retrieve(expanded_query, 4, settings)
+        # The expansion is generated only from known Roman Hinglish topic
+        # terms. A modestly lower threshold prevents spelling/transliteration
+        # variation from suppressing an otherwise approved knowledge passage.
+        expanded = await retrieve(expanded_query, 4, settings, minimum_score=0.40)
         merged: dict[tuple[str, str], dict[str, Any]] = {}
         for item in [*original, *expanded]:
             key = (str(item.get("source") or ""), str(item.get("section") or ""))

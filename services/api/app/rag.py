@@ -105,7 +105,14 @@ async def ingest_curated_records(records: Iterable[dict[str, Any]], settings: Se
         response.raise_for_status()
     return ids
 
-async def retrieve(query: str, limit: int, settings: Settings) -> list[dict]:
+async def retrieve(
+    query: str,
+    limit: int,
+    settings: Settings,
+    *,
+    minimum_score: float | None = None,
+) -> list[dict]:
+    """Return approved knowledge passages above the requested relevance score."""
     vector = await _embed(query, settings)
     async with httpx.AsyncClient(timeout=30) as client:
         response = await client.post(f"{settings.qdrant_url.rstrip('/')}/collections/{COLLECTION}/points/search", json={"vector": vector, "limit": limit, "with_payload": True})
@@ -122,5 +129,5 @@ async def retrieve(query: str, limit: int, settings: Settings) -> list[dict]:
             "source_url": item["payload"].get("source_url"),
         }
         for item in response.json()["result"]
-        if item["score"] >= settings.knowledge_min_score
+        if item["score"] >= (settings.knowledge_min_score if minimum_score is None else minimum_score)
     ]

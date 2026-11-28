@@ -1,4 +1,4 @@
-from app.astro_chat import _contains_devanagari, _english_fallback, _retrieval_query
+from app.astro_chat import _contains_devanagari, _english_fallback, _response_language, _retrieval_query
 
 
 def test_roman_hinglish_retrieval_query_has_canonical_topics():
@@ -12,6 +12,14 @@ def test_roman_hinglish_retrieval_query_has_canonical_topics():
 def test_english_retrieval_query_is_not_rewritten():
     question = "How should I understand my current transits and dasha?"
     assert _retrieval_query(question) == question
+
+
+def test_english_question_with_dasha_term_remains_english():
+    assert _response_language("What does my current Vimshottari dasha mean in context?") == "English"
+
+
+def test_roman_hinglish_question_remains_hindi_response():
+    assert _response_language("meri current dasha ka kya matlab hai?").startswith("Hindi")
 
 
 def test_english_fallback_never_contains_hindi_script():
