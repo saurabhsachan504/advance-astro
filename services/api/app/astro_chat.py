@@ -27,6 +27,7 @@ The private profile context contains an explicit response-language instruction. 
   Saturn = शनि, Rahu = राहु, Ketu = केतु, Dasha = दशा, Antardasha = अंतरदशा,
   Nakshatra = नक्षत्र, and Transit/Gochar = गोचर. Translate every other sign and planet name too.
   This applies even when the calculated facts or reference passages use English labels.
+  Before finishing, check the full response: no Roman alphabet letters may remain anywhere in a Hindi answer.
 - For an English question, write a clear, warm English answer.
 Never mix English paragraphs into a Hindi answer.
 
@@ -92,6 +93,15 @@ _HINDI_OUTPUT_TERMS = {
     "transit": "गोचर",
     "career": "करियर",
     "business": "व्यवसाय",
+    "new": "नया",
+    "work": "काम",
+    "change": "बदलाव",
+    "changes": "बदलाव",
+    "planning": "योजना",
+    "plan": "योजना",
+    "professional": "पेशेवर",
+    "profession": "पेशा",
+    "position": "स्थान",
     "job": "नौकरी",
     "finance": "वित्त",
     "financial": "वित्तीय",
@@ -132,6 +142,13 @@ _HINDI_OUTPUT_PATTERN = re.compile(
     r"\b(" + "|".join(re.escape(term) for term in sorted(_HINDI_OUTPUT_TERMS, key=len, reverse=True)) + r")\b",
     re.IGNORECASE,
 )
+_LATIN_WORD_PATTERN = re.compile(r"[A-Za-z]+")
+_DEVANAGARI_LETTER_NAMES = {
+    "a": "ए", "b": "बी", "c": "सी", "d": "डी", "e": "ई", "f": "एफ", "g": "जी",
+    "h": "एच", "i": "आई", "j": "जे", "k": "के", "l": "एल", "m": "एम", "n": "एन",
+    "o": "ओ", "p": "पी", "q": "क्यू", "r": "आर", "s": "एस", "t": "टी", "u": "यू",
+    "v": "वी", "w": "डब्ल्यू", "x": "एक्स", "y": "वाय", "z": "ज़ेड",
+}
 
 
 def _response_language(question: str) -> str:
@@ -155,8 +172,16 @@ def _hindi_term(value: str | None) -> str | None:
 
 
 def _normalise_hindi_reply(text: str) -> str:
-    """Replace common English leftovers without changing an English conversation."""
-    return _HINDI_OUTPUT_PATTERN.sub(lambda match: _HINDI_OUTPUT_TERMS[match.group(0).casefold()], text)
+    """Ensure a Hindi reply never exposes Latin-script words to the visitor."""
+    translated = _HINDI_OUTPUT_PATTERN.sub(lambda match: _HINDI_OUTPUT_TERMS[match.group(0).casefold()], text)
+
+    def spell_in_devanagari(match: re.Match[str]) -> str:
+        # This is a final safety net for a rare unrecognised label or abbreviation.
+        # Well-known words are translated above; an unknown token is rendered as its
+        # Devanagari letter names instead of leaking an English word into the reply.
+        return "".join(_DEVANAGARI_LETTER_NAMES[letter] for letter in match.group(0).casefold())
+
+    return _LATIN_WORD_PATTERN.sub(spell_in_devanagari, translated)
 
 
 class _HindiReplyStreamNormalizer:
