@@ -1,4 +1,4 @@
-from app.astro_chat import _contains_devanagari, _english_fallback, _response_language, _retrieval_query
+from app.astro_chat import _clean_chat_markdown, _contains_devanagari, _english_fallback, _response_language, _retrieval_query
 
 
 def test_roman_hinglish_retrieval_query_has_canonical_topics():
@@ -24,3 +24,9 @@ def test_roman_hinglish_question_remains_hindi_response():
 
 def test_english_fallback_never_contains_hindi_script():
     assert not _contains_devanagari(_english_fallback())
+
+
+def test_chat_markdown_is_removed_before_rendering():
+    reply = "**Current facts**\n1. `Sun` in Scorpio\n- Review your options"
+
+    assert _clean_chat_markdown(reply) == "Current facts\n\nSun in Scorpio\n\nReview your options"

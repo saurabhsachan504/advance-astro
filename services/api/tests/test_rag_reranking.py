@@ -25,3 +25,12 @@ def test_career_query_excludes_unrelated_marriage_timing_pack():
 
     assert _matches_topics(marriage_timing, career_topics) is False
     assert _matches_topics(career_method, career_topics) is True
+
+
+def test_general_timing_query_excludes_life_domain_packs():
+    timing_topics = infer_topics("How should I read my current transits together with my dasha?")
+    marriage_timing = {"section": "Marriage: timing with care", "topic": "marriage dasha"}
+    gochar_method = {"section": "Gochar: reading a transit", "topic": "gochar transit dasha"}
+
+    assert _matches_topics(marriage_timing, timing_topics) is False
+    assert _matches_topics(gochar_method, timing_topics) is True

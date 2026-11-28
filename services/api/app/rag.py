@@ -58,6 +58,11 @@ def _matches_topics(record: dict[str, Any], topics: tuple[str, ...]) -> bool:
         for topic in _PRIMARY_SUBJECT_TOPICS
         if any(term in payload_topic for term in _TOPIC_PAYLOAD_TERMS[topic])
     }
+    # A question about timing layers alone (gochar/dasha) should cite their
+    # general packs, not an arbitrary life-domain pack which happens to mention
+    # those layers, such as marriage timing.
+    if not query_subjects and record_subjects:
+        return False
     if query_subjects and record_subjects and not (query_subjects & record_subjects):
         return False
     return any(any(term in payload_topic for term in _TOPIC_PAYLOAD_TERMS[topic]) for topic in topics)

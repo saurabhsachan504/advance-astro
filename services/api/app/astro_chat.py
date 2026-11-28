@@ -207,6 +207,21 @@ def _normalise_hindi_reply(text: str) -> str:
     return _LATIN_WORD_PATTERN.sub(spell_in_devanagari, translated)
 
 
+def _clean_chat_markdown(text: str) -> str:
+    """Return readable plain chat text if a model ignores the no-Markdown prompt."""
+    # The UI deliberately renders replies as plain text. Remove formatting tokens
+    # here as a final invariant instead of trusting every model completion.
+    cleaned = re.sub(r"(?<!\*)\*\*(.+?)\*\*", r"\1", text, flags=re.DOTALL)
+    cleaned = re.sub(r"(?<!_)__(.+?)__", r"\1", cleaned, flags=re.DOTALL)
+    cleaned = cleaned.replace("`", "")
+    lines: list[str] = []
+    for raw_line in cleaned.replace("\r", "\n").splitlines():
+        line = re.sub(r"^\s*(?:#{1,6}\s+|[-*+]\s+|\d+[.)]\s+)", "", raw_line).strip()
+        if line:
+            lines.append(line)
+    return "\n\n".join(lines)
+
+
 def _contains_devanagari(text: str) -> bool:
     return any("\u0900" <= character <= "\u097f" for character in text)
 
@@ -495,6 +510,7 @@ async def answer_astro_question(request: AstroChatRequest, settings: Settings) -
     elif _contains_devanagari(answer):
         retry = await _english_only_retry(messages, settings)
         answer = retry if not _contains_devanagari(retry) else _english_fallback()
+    answer = _clean_chat_markdown(answer)
     return {"answer": answer, "sources": sources, "rag_used": bool(sources)}
 
 
@@ -541,11 +557,12 @@ async def stream_astro_answer(
         if visible_tail:
             yield _sse({"delta": visible_tail})
     raw_answer = "".join(raw_answer_parts)
+    cleaned_answer = _clean_chat_markdown(raw_answer)
     if raw_answer and normalize_hindi:
         # The browser receives an authoritative final replacement after streaming.
         # This keeps the first response responsive while guaranteeing that a Hindi
         # answer cannot retain a Latin-script word split across stream chunks.
-        yield _sse({"replace": _normalise_hindi_reply(raw_answer)})
+        yield _sse({"replace": _normalise_hindi_reply(cleaned_answer)})
     elif raw_answer and require_english and _contains_devanagari(raw_answer):
         try:
             retry = await _english_only_retry(messages, settings)
@@ -553,5 +570,10 @@ async def stream_astro_answer(
             retry = ""
         # Preserve streaming responsiveness, then replace only a wrong-language
         # answer before completion so an English visitor never keeps Hindi text.
-        yield _sse({"replace": retry if retry and not _contains_devanagari(retry) else _english_fallback()})
+        replacement = retry if retry and not _contains_devanagari(retry) else _english_fallback()
+        yield _sse({"replace": _clean_chat_markdown(replacement)})
+    elif raw_answer and cleaned_answer != raw_answer:
+        # Keep normal token streaming responsive, then replace formatting leaked
+        # by the model before the browser marks the reply as complete.
+        yield _sse({"replace": cleaned_answer})
     yield _sse({"done": True, "sources": sources, "rag_used": bool(sources)})
