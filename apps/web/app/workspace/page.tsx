@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { normaliseHindiChatReply, shouldUseHindiReply } from "../hindi-chat";
 
 const PROFILE_STORAGE_KEY = "veda-saved-profiles";
 const ACTIVE_PROFILE_KEY = "veda-active-profile";
@@ -10,7 +11,7 @@ type Profile = {
   id: string; name: string; relationship: string; birth_datetime: string;
   place?: string; timezone: string; latitude: number; longitude: number; updated_at: string;
 };
-type ChatMessage = { from: "user" | "guide"; text: string; streaming?: boolean };
+type ChatMessage = { from: "user" | "guide"; text: string; streaming?: boolean; hindi?: boolean };
 
 const emptyDraft = (): Omit<Profile, "id" | "updated_at"> => ({
   name: "", relationship: "Self", birth_datetime: "1995-08-15T10:30", place: "",
@@ -132,8 +133,9 @@ export default function WorkspacePage() {
     const question = chatInput.trim();
     if (!question || !selected || chatLoading) return;
     const profile = selected;
+    const hindiReply = shouldUseHindiReply(question);
     const priorMessages = chatMessages.slice(-8);
-    setConversations((current) => ({ ...current, [profile.id]: [...(current[profile.id] || []), { from: "user", text: question }, { from: "guide", text: "", streaming: true }] }));
+    setConversations((current) => ({ ...current, [profile.id]: [...(current[profile.id] || []), { from: "user", text: question }, { from: "guide", text: "", streaming: true, hindi: hindiReply }] }));
     setChatInput("");
     setChatLoading(true);
     try {
@@ -159,10 +161,10 @@ export default function WorkspacePage() {
       const decoder = new TextDecoder();
       let pending = "";
       let answer = "";
-      const updateReply = (text: string, streaming: boolean) => setConversations((current) => {
+      const updateReply = (text: string, streaming: boolean, hindi = hindiReply) => setConversations((current) => {
         const messages = current[profile.id] || [];
         const last = messages.length - 1;
-        return { ...current, [profile.id]: messages.map((message, index) => index === last && message.from === "guide" ? { ...message, text, streaming } : message) };
+        return { ...current, [profile.id]: messages.map((message, index) => index === last && message.from === "guide" ? { ...message, text: hindi ? normaliseHindiChatReply(text) : text, streaming, hindi } : message) };
       });
       while (true) {
         const { value, done } = await reader.read();
@@ -185,7 +187,7 @@ export default function WorkspacePage() {
       setConversations((current) => {
         const messages = current[profile.id] || [];
         const last = messages.length - 1;
-        return { ...current, [profile.id]: messages.map((item, index) => index === last && item.from === "guide" ? { ...item, text: message, streaming: false } : item) };
+        return { ...current, [profile.id]: messages.map((item, index) => index === last && item.from === "guide" ? { ...item, text: message, streaming: false, hindi: false } : item) };
       });
     } finally {
       setChatLoading(false);

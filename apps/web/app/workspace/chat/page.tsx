@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import { normaliseHindiChatReply, shouldUseHindiReply } from "../../hindi-chat";
 
 const PROFILE_STORAGE_KEY = "veda-saved-profiles";
 const ACTIVE_PROFILE_KEY = "veda-active-profile";
@@ -60,7 +61,7 @@ export default function AstroChatPage() {
       const response = await fetch("/api/v1/astro/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question, profile_name: profile.name, relationship: profile.relationship || "Profile", birth_datetime: profile.birth_datetime, timezone: profile.timezone, latitude: profile.latitude, longitude: profile.longitude, history: priorMessages.map((message) => ({ role: message.from === "user" ? "user" : "assistant", content: message.text.slice(0, 1500) })) }) });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || typeof payload.answer !== "string") throw new Error(payload.detail || "Astro AI could not reply right now.");
-      setMessages((current) => [...current, { from: "guide", text: payload.answer }]);
+      setMessages((current) => [...current, { from: "guide", text: shouldUseHindiReply(question) ? normaliseHindiChatReply(payload.answer) : payload.answer }]);
     } catch (error) {
       setMessages((current) => [...current, { from: "guide", text: error instanceof Error ? error.message : "Astro AI could not reply right now." }]);
     } finally { setLoading(false); }
