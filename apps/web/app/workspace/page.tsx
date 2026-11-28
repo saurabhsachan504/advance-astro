@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
 
 const PROFILE_STORAGE_KEY = "veda-saved-profiles";
 const ACTIVE_PROFILE_KEY = "veda-active-profile";
@@ -24,8 +24,32 @@ function initials(name: string) { return name.trim().split(/\s+/).map((part) => 
 const highlightSplit = /(lagna|ascendant|dasha|mahadasha|antardasha|gochar|transit|nakshatra|kundli|rahu|ketu|shani|saturn|jupiter|career|relationship|remedy|upay|लग्न|दशा|गोचर|कुंडली|राहु|केतु|शनि|करियर|उपाय)/gi;
 const highlightWord = /^(lagna|ascendant|dasha|mahadasha|antardasha|gochar|transit|nakshatra|kundli|rahu|ketu|shani|saturn|jupiter|career|relationship|remedy|upay|लग्न|दशा|गोचर|कुंडली|राहु|केतु|शनि|करियर|उपाय)$/i;
 
-function formatAstroReply(text: string) {
-  return text.split(highlightSplit).map((part, index) => highlightWord.test(part) ? <mark key={index}>{part}</mark> : part);
+function highlightAstroTerms(text: string, keyPrefix: string): ReactNode[] {
+  return text.split(highlightSplit).map((part, index) => {
+    highlightWord.lastIndex = 0;
+    return highlightWord.test(part) ? <mark key={`${keyPrefix}-term-${index}`}>{part}</mark> : part;
+  });
+}
+
+function formatInlineAstroReply(text: string, keyPrefix: string): ReactNode[] {
+  return text.replace(/__(.*?)__/g, "**$1**").split(/(\*\*[^*]+?\*\*)/g).map((part, index) => {
+    if (part.startsWith("**") && part.endsWith("**")) {
+      return <strong key={`${keyPrefix}-bold-${index}`}>{highlightAstroTerms(part.slice(2, -2), `${keyPrefix}-bold-${index}`)}</strong>;
+    }
+    return <span key={`${keyPrefix}-text-${index}`}>{highlightAstroTerms(part, `${keyPrefix}-text-${index}`)}</span>;
+  });
+}
+
+function formatAstroReply(text: string): ReactNode[] {
+  const lines = text.replace(/\r/g, "").split("\n").map((line) => line.trim()).filter(Boolean);
+  return (lines.length ? lines : [text]).map((line, index) => {
+    const cleanLine = line.replace(/^#{1,6}\s*/, "");
+    const listItem = cleanLine.match(/^(?:\d+[.)]|[-*•])\s+(.+)$/);
+    if (listItem) {
+      return <div className="astro-list-item" key={`line-${index}`}><span aria-hidden="true">•</span><div>{formatInlineAstroReply(listItem[1], `line-${index}`)}</div></div>;
+    }
+    return <p key={`line-${index}`}>{formatInlineAstroReply(cleanLine, `line-${index}`)}</p>;
+  });
 }
 
 export default function WorkspacePage() {
@@ -195,7 +219,7 @@ export default function WorkspacePage() {
           <section className="profile-chat-panel" id="astro-chat" aria-label={`VEDA Astro chat for ${selected.name}`}>
             <header className="profile-chat-header"><div><span className="profile-chat-avatar">ॐ</span><span><strong>VEDA Astro</strong><small>Online · Profile: {selected.name}</small></span></div><span className="profile-chat-time"><small>LEFT TIME</small><b>00:00:00</b></span></header>
             <div className="profile-chat-feed" ref={chatFeedRef}>
-              {chatMessages.length ? chatMessages.map((message, index) => <article className={`${message.from}${message.streaming ? " streaming" : ""}`} key={index}><b>{message.from === "guide" ? "VEDA Astro" : "You"}</b><p>{message.from === "guide" ? message.text ? formatAstroReply(message.text) : <span className="astro-thinking">Preparing your personalised reading</span> : message.text}</p></article>) : <article className="guide"><b>VEDA Astro</b><p>You are chatting for {selected.name}. Ask about Kundli, current Gochar, Dasha, Nakshatra, Yoga/Dosha or which report to open.</p></article>}
+              {chatMessages.length ? chatMessages.map((message, index) => <article className={`${message.from}${message.streaming ? " streaming" : ""}`} key={index}><b>{message.from === "guide" ? "VEDA Astro" : "You"}</b><div className="chat-message-content">{message.from === "guide" ? message.text ? formatAstroReply(message.text) : <span className="astro-thinking">Preparing your personalised reading</span> : message.text}</div></article>) : <article className="guide"><b>VEDA Astro</b><div className="chat-message-content">You are chatting for {selected.name}. Ask about Kundli, current Gochar, Dasha, Nakshatra, Yoga/Dosha or which report to open.</div></article>}
             </div>
             <form className="profile-chat-input" onSubmit={sendChat}><input id="profile-chat-input" value={chatInput} onChange={(event) => setChatInput(event.target.value)} placeholder="Type your message here..." disabled={chatLoading}/><button type="submit" aria-label="Send message" disabled={chatLoading}>➤</button></form>
           </section>
