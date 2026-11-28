@@ -14,7 +14,10 @@ type Profile = {
   id: string; name: string; relationship: string; birth_datetime: string;
   place?: string; timezone: string; latitude: number; longitude: number; updated_at: string;
 };
-type ChatMessage = { from: "user" | "guide"; text: string; streaming?: boolean; hindi?: boolean };
+type ChatMessage = {
+  from: "user" | "guide"; text: string; streaming?: boolean; hindi?: boolean;
+  sources?: string[]; ragUsed?: boolean;
+};
 
 const emptyDraft = (): Omit<Profile, "id" | "updated_at"> => ({
   name: "", relationship: "Self", birth_datetime: "1995-08-15T10:30", place: "",
@@ -168,10 +171,15 @@ export default function WorkspacePage() {
       const decoder = new TextDecoder();
       let pending = "";
       let answer = "";
-      const updateReply = (text: string, streaming: boolean, hindi = hindiReply) => setConversations((current) => {
+      const updateReply = (text: string, streaming: boolean, hindi = hindiReply, sources?: string[], ragUsed?: boolean) => setConversations((current) => {
         const messages = current[profile.id] || [];
         const last = messages.length - 1;
-        return { ...current, [profile.id]: messages.map((message, index) => index === last && message.from === "guide" ? { ...message, text: hindi ? normaliseHindiChatReply(text) : text, streaming, hindi } : message) };
+        return {
+          ...current,
+          [profile.id]: messages.map((message, index) => index === last && message.from === "guide"
+            ? { ...message, text: hindi ? normaliseHindiChatReply(text) : text, streaming, hindi, sources: sources ?? message.sources, ragUsed: ragUsed ?? message.ragUsed }
+            : message),
+        };
       });
       while (true) {
         const { value, done } = await reader.read();
@@ -181,11 +189,11 @@ export default function WorkspacePage() {
         for (const event of events) {
           const data = event.split("\n").find((line) => line.startsWith("data:"))?.slice(5).trim();
           if (!data) continue;
-          const payload = JSON.parse(data) as { delta?: string; replace?: string; error?: string; done?: boolean };
+          const payload = JSON.parse(data) as { delta?: string; replace?: string; error?: string; done?: boolean; sources?: string[]; rag_used?: boolean };
           if (payload.error) throw new Error(payload.error);
           if (payload.delta) { answer += payload.delta; updateReply(answer, true); }
           if (typeof payload.replace === "string") { answer = payload.replace; updateReply(answer, false); }
-          if (payload.done) updateReply(answer, false);
+          if (payload.done) updateReply(answer, false, hindiReply, payload.sources, payload.rag_used);
         }
         if (done) break;
       }
@@ -229,7 +237,7 @@ export default function WorkspacePage() {
           <section className="profile-chat-panel" id="astro-chat" aria-label={`VEDA Astro chat for ${selected.name}`} data-no-translate>
             <header className="profile-chat-header"><div><span className="profile-chat-avatar">ॐ</span><span><strong>VEDA Astro</strong><small>Online · Profile: {selected.name}</small></span></div><span className="profile-chat-time"><small>LEFT TIME</small><b>00:00:00</b></span></header>
             <div className="profile-chat-feed" ref={chatFeedRef}>
-              {chatMessages.length ? chatMessages.map((message, index) => <article className={`${message.from}${message.streaming ? " streaming" : ""}`} key={index}><b>{message.from === "guide" ? "VEDA Astro" : "You"}</b><div className="chat-message-content">{message.from === "guide" ? message.text ? formatAstroReply(message.text, Boolean(message.hindi) || /[\u0900-\u097f]/.test(message.text)) : <span className="astro-thinking">Preparing your personalised reading</span> : message.text}</div></article>) : <article className="guide"><b>VEDA Astro</b><div className="chat-message-content">You are chatting for {selected.name}. Ask about Kundli, current Gochar, Dasha, Nakshatra, Yoga/Dosha or which report to open.</div></article>}
+              {chatMessages.length ? chatMessages.map((message, index) => <article className={`${message.from}${message.streaming ? " streaming" : ""}`} key={index}><b>{message.from === "guide" ? "VEDA Astro" : "You"}</b><div className="chat-message-content">{message.from === "guide" ? message.text ? formatAstroReply(message.text, Boolean(message.hindi) || /[\u0900-\u097f]/.test(message.text)) : <span className="astro-thinking">Preparing your personalised reading</span> : message.text}</div>{message.from === "guide" && message.ragUsed && message.sources?.length ? <aside className="chat-knowledge-sources" aria-label="Referenced knowledge"><span>{message.hindi ? "संदर्भित ज्ञान" : "Referenced knowledge"}</span><div>{message.sources.slice(0, 3).map((source) => <small key={source}>{source}</small>)}</div></aside> : null}</article>) : <article className="guide"><b>VEDA Astro</b><div className="chat-message-content">You are chatting for {selected.name}. Ask about Kundli, current Gochar, Dasha, Nakshatra, Yoga/Dosha or which report to open.</div></article>}
             </div>
             <form className="profile-chat-input" onSubmit={sendChat}><input id="profile-chat-input" value={chatInput} onChange={(event) => setChatInput(event.target.value)} placeholder="Type your message here..." disabled={chatLoading}/><button type="submit" aria-label="Send message" disabled={chatLoading}>➤</button></form>
           </section>

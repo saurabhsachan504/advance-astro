@@ -53,3 +53,13 @@ main.workspace-kundli-page{max-width:none!important;min-height:100vh;padding:20p
 
 /* Do not paint an incorrect route while browser-local profiles are being restored. */
 main.workspace-page.workspace-booting,main.workspace-page.workspace-booting~.location-search,main.workspace-page.workspace-booting~.language-toggle{visibility:hidden}
+
+/* Retrieval provenance is visible, compact, and never mistaken for part of the
+   model's prose. It is shown only when approved knowledge was actually used. */
+.chat-knowledge-sources{display:grid;gap:5px;margin-top:12px;padding-top:10px;border-top:1px solid #ede6f5;color:#69517f}
+.chat-knowledge-sources>span{font-size:10px;font-weight:800;letter-spacing:.04em;text-transform:uppercase}
+.chat-knowledge-sources>div{display:flex;flex-wrap:wrap;gap:5px}
+.chat-knowledge-sources small{max-width:100%;overflow:hidden;padding:3px 7px;border:1px solid #ddd0ee;border-radius:999px;background:#f7f2ff;color:#62427d;font-size:10px;line-height:1.25;text-overflow:ellipsis;white-space:nowrap}
+.profile-chat-feed article.user .chat-knowledge-sources{display:none}
+.chat-window .chat-knowledge-sources{border-top-color:rgba(255,255,255,.15)}
+.chat-window .chat-knowledge-sources>span{color:#f2c5bc}.chat-window .chat-knowledge-sources small{border-color:rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:#fff8f2}

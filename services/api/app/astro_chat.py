@@ -14,7 +14,7 @@ from fastapi import HTTPException
 from .advanced import gochar, vimshottari_dasha
 from .astrology import calculate_chart
 from .config import Settings
-from .rag import is_configured, retrieve
+from .rag import infer_topics, is_configured, retrieve
 from .schemas import AstroChatRequest, DashaRequest, TransitRequest
 
 
@@ -347,7 +347,8 @@ async def _knowledge_context(question: str, settings: Settings) -> list[dict[str
     if not is_configured(settings):
         return []
     try:
-        original = await retrieve(question, 4, settings)
+        topics = infer_topics(question)
+        original = await retrieve(question, 4, settings, topics=topics)
         expanded_query = _retrieval_query(question)
         if expanded_query == question:
             return original
@@ -358,7 +359,7 @@ async def _knowledge_context(question: str, settings: Settings) -> list[dict[str
         # The expansion is generated only from known Roman Hinglish topic
         # terms. A modestly lower threshold prevents spelling/transliteration
         # variation from suppressing an otherwise approved knowledge passage.
-        expanded = await retrieve(expanded_query, 4, settings, minimum_score=0.40)
+        expanded = await retrieve(expanded_query, 4, settings, minimum_score=0.40, topics=topics)
         merged: dict[tuple[str, str], dict[str, Any]] = {}
         for item in [*original, *expanded]:
             key = (str(item.get("source") or ""), str(item.get("section") or ""))
@@ -433,7 +434,11 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         *history,
         {"role": "user", "content": f"Use this private profile context to answer the latest question.\n{json.dumps(user_context, ensure_ascii=False)}"},
     ]
-    return messages, [item["source"] for item in references]
+    sources = list(dict.fromkeys(
+        f"{item['source']} · {item['section']}" if item["section"] else item["source"]
+        for item in references
+    ))
+    return messages, sources
 
 
 def _completion_headers(settings: Settings) -> dict[str, str]:

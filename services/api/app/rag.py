@@ -1,10 +1,67 @@
 from uuid import NAMESPACE_URL, uuid4, uuid5
 from typing import Any, Iterable
+import re
 import httpx
 from fastapi import HTTPException
 from .config import Settings
 
 COLLECTION = "astro_knowledge"
+
+# These topic groups are intentionally compact and describe editorial domains,
+# not predictions. They let retrieval favour the knowledge pack that matches a
+# visitor's actual question while retaining a safe fallback when no match exists.
+_TOPIC_KEYWORDS: dict[str, tuple[str, ...]] = {
+    "gochar": ("gochar", "transit", "\u0917\u094b\u091a\u0930"),
+    "dasha": ("dasha", "vimshottari", "\u0926\u0936\u093e"),
+    "nakshatra": ("nakshatra", "\u0928\u0915\u094d\u0937\u0924\u094d\u0930"),
+    "lagna": ("lagna", "ascendant", "house", "houses", "\u0932\u0917\u094d\u0928", "\u092d\u093e\u0935"),
+    "planets": ("planet", "planets", "grah", "grahon", "\u0917\u094d\u0930\u0939"),
+    "yoga": ("yoga", "yog", "dosha", "\u092f\u094b\u0917", "\u0926\u094b\u0937"),
+    "relationships": ("marriage", "relationship", "relationships", "vivah", "shadi", "shaadi", "family", "\u0935\u093f\u0935\u093e\u0939", "\u0930\u093f\u0936\u094d\u0924", "\u092a\u0930\u093f\u0935\u093e\u0930"),
+    "career": ("career", "job", "work", "business", "profession", "\u0915\u0930\u093f\u092f\u0930", "\u0928\u094c\u0915\u0930\u0940", "\u0935\u094d\u092f\u0935\u0938\u093e\u092f"),
+    "wealth": ("wealth", "money", "finance", "investment", "income", "\u0927\u0928", "\u0906\u092f", "\u0928\u093f\u0935\u0947\u0936"),
+    "remedies": ("remedy", "remedies", "upay", "practice", "practices", "\u0909\u092a\u093e\u092f"),
+}
+
+_TOPIC_PAYLOAD_TERMS: dict[str, tuple[str, ...]] = {
+    "gochar": ("gochar", "transit"),
+    "dasha": ("dasha",),
+    "nakshatra": ("nakshatra",),
+    "lagna": ("lagna", "house"),
+    "planets": ("planet",),
+    "yoga": ("yoga", "dosha"),
+    "relationships": ("relationship", "marriage", "family"),
+    "career": ("career", "work", "business"),
+    "wealth": ("wealth", "money", "finance", "income", "resource"),
+    "remedies": ("remed", "spiritual practice"),
+}
+
+
+def infer_topics(query: str) -> tuple[str, ...]:
+    """Classify a visitor question into safe editorial retrieval domains."""
+    lowered = query.casefold()
+    return tuple(topic for topic, keywords in _TOPIC_KEYWORDS.items() if any(keyword in lowered for keyword in keywords))
+
+
+def _matches_topics(record: dict[str, Any], topics: tuple[str, ...]) -> bool:
+    if not topics:
+        return True
+    payload_topic = str(record.get("topic") or "").casefold()
+    return any(any(term in payload_topic for term in _TOPIC_PAYLOAD_TERMS[topic]) for topic in topics)
+
+
+def _rerank(query: str, records: list[dict[str, Any]], topics: tuple[str, ...]) -> list[dict[str, Any]]:
+    """Combine semantic score, topic match, and light lexical overlap deterministically."""
+    query_terms = set(re.findall(r"[a-z0-9]+", query.casefold()))
+
+    def score(record: dict[str, Any]) -> float:
+        corpus = " ".join(str(record.get(field) or "") for field in ("section", "topic", "text")).casefold()
+        corpus_terms = set(re.findall(r"[a-z0-9]+", corpus))
+        lexical_bonus = min(len(query_terms & corpus_terms) / max(len(query_terms), 1), 1.0) * 0.08
+        topic_bonus = 0.15 if topics and _matches_topics(record, topics) else 0.0
+        return float(record.get("score") or 0) + topic_bonus + lexical_bonus
+
+    return sorted(records, key=score, reverse=True)
 
 def is_configured(settings: Settings) -> bool:
     """Whether the optional local embedding service is ready for retrieval."""
@@ -111,14 +168,20 @@ async def retrieve(
     settings: Settings,
     *,
     minimum_score: float | None = None,
+    topics: tuple[str, ...] | None = None,
 ) -> list[dict]:
-    """Return approved knowledge passages above the requested relevance score."""
+    """Return reranked, topic-aware approved knowledge passages."""
     vector = await _embed(query, settings)
     async with httpx.AsyncClient(timeout=30) as client:
-        response = await client.post(f"{settings.qdrant_url.rstrip('/')}/collections/{COLLECTION}/points/search", json={"vector": vector, "limit": limit, "with_payload": True})
+        # Fetch a small candidate pool before reranking locally. This keeps the
+        # ranking explainable while preserving the vector database as retrieval
+        # engine and avoids relying on a provider-specific reranker model.
+        candidate_limit = max(limit * 4, 12)
+        response = await client.post(f"{settings.qdrant_url.rstrip('/')}/collections/{COLLECTION}/points/search", json={"vector": vector, "limit": candidate_limit, "with_payload": True})
         if response.status_code == 404: return []
         response.raise_for_status()
-    return [
+    threshold = settings.knowledge_min_score if minimum_score is None else minimum_score
+    records = [
         {
             "score": item["score"],
             "text": item["payload"].get("text"),
@@ -129,5 +192,10 @@ async def retrieve(
             "source_url": item["payload"].get("source_url"),
         }
         for item in response.json()["result"]
-        if item["score"] >= (settings.knowledge_min_score if minimum_score is None else minimum_score)
+        if item["score"] >= threshold
     ]
+    resolved_topics = topics or infer_topics(query)
+    topical = [record for record in records if _matches_topics(record, resolved_topics)]
+    # A query can legitimately span domains not represented in the collection.
+    # In that case retrieval remains useful instead of returning an empty answer.
+    return _rerank(query, topical or records, resolved_topics)[:limit]

@@ -8,7 +8,7 @@ const ACTIVE_PROFILE_KEY = "veda-active-profile";
 const CHAT_TIME_KEY = "veda-chat-time-wallet";
 
 type Profile = { id: string; name: string; relationship?: string; birth_datetime: string; place?: string; timezone: string; latitude: number; longitude: number };
-type Message = { from: "user" | "guide"; text: string };
+type Message = { from: "user" | "guide"; text: string; sources?: string[]; ragUsed?: boolean; hindi?: boolean };
 type Plan = { price: number; minutes: number };
 const plans: Plan[] = [{ price: 30, minutes: 15 }, { price: 55, minutes: 30 }, { price: 90, minutes: 60 }];
 
@@ -61,7 +61,8 @@ export default function AstroChatPage() {
       const response = await fetch("/api/v1/astro/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question, profile_name: profile.name, relationship: profile.relationship || "Profile", birth_datetime: profile.birth_datetime, timezone: profile.timezone, latitude: profile.latitude, longitude: profile.longitude, history: priorMessages.map((message) => ({ role: message.from === "user" ? "user" : "assistant", content: message.text.slice(0, 1500) })) }) });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || typeof payload.answer !== "string") throw new Error(payload.detail || "Astro AI could not reply right now.");
-      setMessages((current) => [...current, { from: "guide", text: shouldUseHindiReply(question) ? normaliseHindiChatReply(payload.answer) : payload.answer }]);
+      const hindi = shouldUseHindiReply(question);
+      setMessages((current) => [...current, { from: "guide", text: hindi ? normaliseHindiChatReply(payload.answer) : payload.answer, sources: Array.isArray(payload.sources) ? payload.sources : [], ragUsed: Boolean(payload.rag_used), hindi }]);
     } catch (error) {
       setMessages((current) => [...current, { from: "guide", text: error instanceof Error ? error.message : "Astro AI could not reply right now." }]);
     } finally { setLoading(false); }
@@ -82,7 +83,7 @@ export default function AstroChatPage() {
         <div className="chat-profile-label">Chatting for <b>{profileLabel}</b>{profile && <span> · {profile.relationship || "Profile"}</span>}</div>
         <div className="chat-body">
           {notice && <div className="chat-notice" role="status"><span>{notice}</span><button type="button" onClick={() => setNotice("")}>×</button></div>}
-          <div className="full-chat-feed">{conversation.map((message, index) => <article className={message.from} key={index}><b>{message.from === "guide" ? "VEDA Astro" : "You"}</b><p>{message.text}</p></article>)}{loading && <article className="guide" aria-live="polite"><b>VEDA Astro</b><p>Looking at your chart…</p></article>}</div>
+          <div className="full-chat-feed">{conversation.map((message, index) => <article className={message.from} key={index}><b>{message.from === "guide" ? "VEDA Astro" : "You"}</b><p>{message.text}</p>{message.from === "guide" && message.ragUsed && message.sources?.length ? <aside className="chat-knowledge-sources" aria-label="Referenced knowledge"><span>{message.hindi ? "संदर्भित ज्ञान" : "Referenced knowledge"}</span><div>{message.sources.slice(0, 3).map((source) => <small key={source}>{source}</small>)}</div></aside> : null}</article>)}{loading && <article className="guide" aria-live="polite"><b>VEDA Astro</b><p>Looking at your chart…</p></article>}</div>
         </div>
         <form className="full-chat-input" onSubmit={sendMessage}><input value={input} onChange={(event) => setInput(event.target.value)} placeholder="Type your message here…" disabled={loading}/><button type="submit" aria-label="Send message" disabled={loading}>➤</button></form>
         <footer className="chat-powered">Powered by <b>VEDA/OS</b></footer>
