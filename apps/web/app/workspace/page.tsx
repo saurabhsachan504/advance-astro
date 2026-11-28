@@ -174,9 +174,10 @@ export default function WorkspacePage() {
         for (const event of events) {
           const data = event.split("\n").find((line) => line.startsWith("data:"))?.slice(5).trim();
           if (!data) continue;
-          const payload = JSON.parse(data) as { delta?: string; error?: string; done?: boolean };
+          const payload = JSON.parse(data) as { delta?: string; replace?: string; error?: string; done?: boolean };
           if (payload.error) throw new Error(payload.error);
           if (payload.delta) { answer += payload.delta; updateReply(answer, true); }
+          if (typeof payload.replace === "string") { answer = payload.replace; updateReply(answer, false); }
           if (payload.done) updateReply(answer, false);
         }
         if (done) break;

@@ -184,6 +184,10 @@ def _normalise_hindi_reply(text: str) -> str:
     return _LATIN_WORD_PATTERN.sub(spell_in_devanagari, translated)
 
 
+def _contains_devanagari(text: str) -> bool:
+    return any("\u0900" <= character <= "\u097f" for character in text)
+
+
 class _HindiReplyStreamNormalizer:
     """Normalise complete words only, preserving visible streaming for the browser."""
 
@@ -362,6 +366,7 @@ async def stream_astro_answer(
     """Forward vLLM's OpenAI stream as small browser-safe Server-Sent Events."""
     payload = {"model": settings.llm_model, "messages": messages, "temperature": 0.55, "max_tokens": 700, "stream": True}
     normalizer = _HindiReplyStreamNormalizer() if normalize_hindi else None
+    raw_answer_parts: list[str] = []
     try:
         async with httpx.AsyncClient(timeout=settings.llm_timeout_seconds) as client:
             async with client.stream("POST", f"{settings.llm_base_url.rstrip('/')}/chat/completions", headers=_completion_headers(settings), json=payload) as response:
@@ -378,6 +383,7 @@ async def stream_astro_answer(
                     except (json.JSONDecodeError, AttributeError, IndexError):
                         continue
                     if isinstance(delta, str) and delta:
+                        raw_answer_parts.append(delta)
                         visible_delta = normalizer.push(delta) if normalizer else delta
                         if visible_delta:
                             yield _sse({"delta": visible_delta})
@@ -388,4 +394,10 @@ async def stream_astro_answer(
         visible_tail = normalizer.finish()
         if visible_tail:
             yield _sse({"delta": visible_tail})
+    raw_answer = "".join(raw_answer_parts)
+    if raw_answer and (normalize_hindi or _contains_devanagari(raw_answer)):
+        # The browser receives an authoritative final replacement after streaming.
+        # This keeps the first response responsive while guaranteeing that a Hindi
+        # answer cannot retain a Latin-script word split across stream chunks.
+        yield _sse({"replace": _normalise_hindi_reply(raw_answer)})
     yield _sse({"done": True, "sources": sources, "rag_used": bool(sources)})
