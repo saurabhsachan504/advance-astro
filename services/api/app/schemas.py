@@ -63,6 +63,10 @@ class KnowledgeChunkCreate(BaseModel):
     text: str = Field(min_length=30, max_length=12000)
     source: str = Field(min_length=2, max_length=300)
     section: str | None = Field(default=None, max_length=300)
+    topic: str | None = Field(default=None, max_length=100)
+    language: Literal["hi", "en", "bilingual"] = "bilingual"
+    source_url: str | None = Field(default=None, max_length=1000)
+    editorial_status: Literal["approved", "draft"] = "approved"
 
 class KnowledgeSearch(BaseModel):
     query: str = Field(min_length=3, max_length=1000)

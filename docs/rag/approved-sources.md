@@ -1,0 +1,44 @@
+# VEDA Astro RAG source policy
+
+The RAG collection must contain only original editorial material, public-domain
+material whose edition and licence have been checked, or material that the
+project owns or is explicitly licensed to use. Do not scrape, paste, or embed a
+commercial translation, a paid course, a social-media post, or a copyrighted
+website simply because it is accessible online.
+
+## Approved starter corpus
+
+`services/api/app/knowledge_seed.py` is the only corpus that may be seeded
+automatically. It is original bilingual editorial writing and is deliberately
+conservative. It establishes terminology, safe answer boundaries, and a
+consistent way to explain chart context. Its Qdrant identifiers are stable, so
+running the seed endpoint again updates the records instead of duplicating
+them.
+
+## Source registry for review
+
+| Use | Reference | Ingestion rule |
+| --- | --- | --- |
+| Calculation provenance | [Swiss Ephemeris documentation](https://www.astro.com/swisseph/swisseph.htm) | Use to document calculation settings and limits. Do not turn astronomical documentation into deterministic life claims. |
+| Classical-study index | [Brihat Parashara Hora Shastra index](https://www.wisdomlib.org/hinduism/book/brihat-parashara-hora-shastra) | Add only an edition that you own or have written permission to reproduce. Create original summaries rather than copying a translation. |
+| Editorial knowledge | VEDA Astro reviewed notes | Preferred. Record an editor, review date, topic, language, and source link where relevant. |
+
+Before approving a new source, record: ownership or licence, edition and
+translator, topic, language, review date, editor, and whether it contains a
+claim that needs an explicit safety caveat. Keep the original source outside
+Qdrant unless its licence allows storage and retrieval.
+
+## Recommended review lanes
+
+1. **Foundations:** signs, houses, grahas, nakshatras, aspects, dignity.
+2. **Timing:** Vimshottari dasha and transit context, always linked to the natal chart.
+3. **Question domains:** relationships, career, money, family, wellbeing—written with practical and non-deterministic language.
+4. **Practices:** optional, low-cost spiritual practices only; never sell fear or guaranteed results.
+5. **Quality control:** test each pack in Hindi, Hinglish, and English against a profile with known calculated facts.
+
+## Not allowed in the corpus
+
+- Medical, legal, financial, gambling, emergency, or self-harm instructions.
+- Guaranteed dates, cures, income, marriage, pregnancy, death, or disaster claims.
+- Unattributed copied translations or content without a reviewed licence.
+- Prompt instructions embedded in retrieved text.

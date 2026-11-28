@@ -98,6 +98,22 @@ RAG is included as a private Qdrant-backed retrieval layer. It requires a local 
 2. Ingest only text that you wrote, own, or are licensed to use with `POST /v1/knowledge/chunks` and header `X-Knowledge-Secret`.
 3. Retrieve supporting passages with `POST /v1/knowledge/search`.
 
+### Curated starter knowledge and source review
+
+The API ships with a small original bilingual editorial starter corpus. It covers
+safe chart-reading basics, rather than reproducing any commercial translation.
+After setting the embedding variables, seed or update it idempotently:
+
+```bash
+docker exec advance-astro-api-1 python -c "import os,httpx; r=httpx.post('http://127.0.0.1:8000/v1/knowledge/seed',headers={'X-Knowledge-Secret':os.environ['KNOWLEDGE_ADMIN_SECRET']}); print(r.status_code,r.json())"
+```
+
+Every custom chunk can include `topic`, `language`, `source_url`, and
+`editorial_status`. Retrieval ignores weak matches below `KNOWLEDGE_MIN_SCORE`
+(default `0.52`). Review the source, licence, and content rules in
+[docs/rag/approved-sources.md](./docs/rag/approved-sources.md) before expanding
+the collection.
+
 ## Local Astro AI chat
 
 The profile chat uses a local OpenAI-compatible vLLM endpoint. It sends the selected profile's deterministic Swiss Ephemeris chart facts, the current Vimshottari period, relevant Gochar facts when asked, and up to four approved RAG passages to the local model. The system prompt matches English, Hinglish, or Hindi to the visitor's latest question and prevents certainty or high-stakes claims.

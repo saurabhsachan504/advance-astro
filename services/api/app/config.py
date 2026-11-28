@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     embedding_model: str | None = None
     embedding_api_key: str | None = None
     knowledge_admin_secret: str | None = None
+    knowledge_min_score: float = Field(default=0.52, ge=0, le=1)
 
     @property
     def cors_origins(self) -> list[str]:

@@ -12,7 +12,8 @@ from .locations import search_locations
 from .nakshatra import nakshatra_studio
 from .yoga import yoga_dosha_analyzer
 from .privacy import create_upload_intent
-from .rag import ingest_chunk, retrieve
+from .knowledge_seed import APPROVED_STARTER_KNOWLEDGE, STARTER_KNOWLEDGE_VERSION
+from .rag import ingest_chunk, ingest_curated_records, retrieve
 from .reports import chart_report, premium_report
 from .schemas import AstroChatRequest, AstroChatResponse, AstrocartographyRequest, CalendarMonthRequest, CalendarRequest, ChartRequest, ChartResponse, DashaRequest, FeedbackCreate, ForecastCreate, ForecastResponse, GocharDashboardRequest, JaiminiRequest, KPRequest, KnowledgeChunkCreate, KnowledgeSearch, KundliRequest, MatchmakingRequest, MuhuratRequest, NakshatraRequest, NumerologyRequest, PrashnaRequest, PremiumReportRequest, ReportRequest, TimelineRequest, TransitRequest, UploadIntentRequest, VarshaphalRequest, YogaDoshaRequest
 from .studios import astrocartography, numerology
@@ -226,7 +227,15 @@ async def send_followups(x_internal_token: str | None = Header(default=None)) ->
 async def add_knowledge_chunk(request: KnowledgeChunkCreate, x_knowledge_secret: str | None = Header(default=None)) -> dict:
     if not settings.knowledge_admin_secret or x_knowledge_secret != settings.knowledge_admin_secret:
         raise HTTPException(status_code=401, detail="Invalid knowledge ingestion secret")
-    return {"id": await ingest_chunk(request.text, request.source, request.section, settings)}
+    return {"id": await ingest_chunk(request.text, request.source, request.section, settings, topic=request.topic, language=request.language, source_url=request.source_url, editorial_status=request.editorial_status)}
+
+@app.post("/v1/knowledge/seed")
+async def seed_approved_knowledge(x_knowledge_secret: str | None = Header(default=None)) -> dict:
+    """Upsert the app's original, reviewed starter corpus without duplicating records."""
+    if not settings.knowledge_admin_secret or x_knowledge_secret != settings.knowledge_admin_secret:
+        raise HTTPException(status_code=401, detail="Invalid knowledge ingestion secret")
+    identifiers = await ingest_curated_records(APPROVED_STARTER_KNOWLEDGE, settings, STARTER_KNOWLEDGE_VERSION)
+    return {"version": STARTER_KNOWLEDGE_VERSION, "upserted": len(identifiers), "ids": identifiers}
 
 @app.post("/v1/knowledge/search")
 async def search_knowledge(request: KnowledgeSearch) -> dict:
