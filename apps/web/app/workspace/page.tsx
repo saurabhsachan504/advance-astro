@@ -7,7 +7,7 @@ const PROFILE_STORAGE_KEY = "veda-saved-profiles";
 const ACTIVE_PROFILE_KEY = "veda-active-profile";
 // Kept in the server-rendered markup so a live deployment can be verified
 // without exposing a visual debug label to visitors.
-const WORKSPACE_RELEASE = "hindi-stream-render-20261128";
+const WORKSPACE_RELEASE = "hindi-stream-render-v2-20261128";
 
 type LocationResult = { label: string; latitude: number; longitude: number; timezone: string };
 type Profile = {
@@ -229,7 +229,7 @@ export default function WorkspacePage() {
           <section className="profile-chat-panel" id="astro-chat" aria-label={`VEDA Astro chat for ${selected.name}`}>
             <header className="profile-chat-header"><div><span className="profile-chat-avatar">ॐ</span><span><strong>VEDA Astro</strong><small>Online · Profile: {selected.name}</small></span></div><span className="profile-chat-time"><small>LEFT TIME</small><b>00:00:00</b></span></header>
             <div className="profile-chat-feed" ref={chatFeedRef}>
-              {chatMessages.length ? chatMessages.map((message, index) => <article className={`${message.from}${message.streaming ? " streaming" : ""}`} key={index}><b>{message.from === "guide" ? "VEDA Astro" : "You"}</b><div className="chat-message-content">{message.from === "guide" ? message.text ? formatAstroReply(message.text, Boolean(message.hindi)) : <span className="astro-thinking">Preparing your personalised reading</span> : message.text}</div></article>) : <article className="guide"><b>VEDA Astro</b><div className="chat-message-content">You are chatting for {selected.name}. Ask about Kundli, current Gochar, Dasha, Nakshatra, Yoga/Dosha or which report to open.</div></article>}
+              {chatMessages.length ? chatMessages.map((message, index) => <article className={`${message.from}${message.streaming ? " streaming" : ""}`} key={index}><b>{message.from === "guide" ? "VEDA Astro" : "You"}</b><div className="chat-message-content">{message.from === "guide" ? message.text ? formatAstroReply(message.text, Boolean(message.hindi) || /[\u0900-\u097f]/.test(message.text)) : <span className="astro-thinking">Preparing your personalised reading</span> : message.text}</div></article>) : <article className="guide"><b>VEDA Astro</b><div className="chat-message-content">You are chatting for {selected.name}. Ask about Kundli, current Gochar, Dasha, Nakshatra, Yoga/Dosha or which report to open.</div></article>}
             </div>
             <form className="profile-chat-input" onSubmit={sendChat}><input id="profile-chat-input" value={chatInput} onChange={(event) => setChatInput(event.target.value)} placeholder="Type your message here..." disabled={chatLoading}/><button type="submit" aria-label="Send message" disabled={chatLoading}>➤</button></form>
           </section>
