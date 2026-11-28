@@ -3,7 +3,7 @@ from fastapi import FastAPI, File, Form, Header, HTTPException, Query, UploadFil
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from .advanced import gochar, gochar_dashboard, jaimini, kp_studio, kundli, matchmaking, muhurat, panchang, panchang_month, prashna, strengths, varshaphal, vimshottari_dasha
-from .astro_chat import answer_astro_question, prepare_astro_chat, stream_astro_answer
+from .astro_chat import answer_astro_question, prepare_astro_chat, should_reply_in_hindi, stream_astro_answer
 from .astrology import calculate_chart, calculate_multi_system
 from .config import get_settings
 from .database import Base, engine
@@ -248,7 +248,7 @@ async def astro_chat_stream(request: AstroChatRequest) -> StreamingResponse:
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return StreamingResponse(
-        stream_astro_answer(messages, sources, settings),
+        stream_astro_answer(messages, sources, settings, normalize_hindi=should_reply_in_hindi(request.question)),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "Connection": "keep-alive", "X-Accel-Buffering": "no"},
     )

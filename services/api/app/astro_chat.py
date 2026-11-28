@@ -79,6 +79,60 @@ _HINDI_ASTRO_TERMS = {
     "uttara bhadrapada": "उत्तर भाद्रपद", "revati": "रेवती",
 }
 
+_HINDI_OUTPUT_TERMS = {
+    **_HINDI_ASTRO_TERMS,
+    "ascendant": "लग्न",
+    "house": "भाव",
+    "houses": "भाव",
+    "kundli": "कुंडली",
+    "nakshatra": "नक्षत्र",
+    "dasha": "दशा",
+    "antardasha": "अंतरदशा",
+    "gochar": "गोचर",
+    "transit": "गोचर",
+    "career": "करियर",
+    "business": "व्यवसाय",
+    "job": "नौकरी",
+    "finance": "वित्त",
+    "financial": "वित्तीय",
+    "relationship": "रिश्ता",
+    "relationships": "रिश्ते",
+    "personality": "व्यक्तित्व",
+    "balance": "संतुलन",
+    "harmony": "सामंजस्य",
+    "support": "सहयोग",
+    "communication": "संवाद",
+    "success": "सफलता",
+    "opportunity": "अवसर",
+    "focus": "ध्यान",
+    "future": "भविष्य",
+    "decision": "निर्णय",
+    "decisions": "निर्णय",
+    "current": "वर्तमान",
+    "positive": "सकारात्मक",
+    "negative": "नकारात्मक",
+    "energy": "ऊर्जा",
+    "growth": "विकास",
+    "family": "परिवार",
+    "marriage": "विवाह",
+    "love": "प्रेम",
+    "health": "स्वास्थ्य",
+    "education": "शिक्षा",
+    "money": "धन",
+    "wealth": "धन",
+    "home": "घर",
+    "self": "स्वयं",
+    "life": "जीवन",
+    "and": "और",
+    "or": "या",
+    "with": "के साथ",
+    "for": "के लिए",
+}
+_HINDI_OUTPUT_PATTERN = re.compile(
+    r"\b(" + "|".join(re.escape(term) for term in sorted(_HINDI_OUTPUT_TERMS, key=len, reverse=True)) + r")\b",
+    re.IGNORECASE,
+)
+
 
 def _response_language(question: str) -> str:
     """Return the visitor's desired answer language without relying on the model."""
@@ -90,10 +144,39 @@ def _response_language(question: str) -> str:
     return "English"
 
 
+def should_reply_in_hindi(question: str) -> bool:
+    return _response_language(question).startswith("Hindi")
+
+
 def _hindi_term(value: str | None) -> str | None:
     if value is None:
         return None
     return _HINDI_ASTRO_TERMS.get(value.casefold(), value)
+
+
+def _normalise_hindi_reply(text: str) -> str:
+    """Replace common English leftovers without changing an English conversation."""
+    return _HINDI_OUTPUT_PATTERN.sub(lambda match: _HINDI_OUTPUT_TERMS[match.group(0).casefold()], text)
+
+
+class _HindiReplyStreamNormalizer:
+    """Normalise complete words only, preserving visible streaming for the browser."""
+
+    def __init__(self) -> None:
+        self._pending = ""
+
+    def push(self, text: str) -> str:
+        self._pending += text
+        boundaries = [self._pending.rfind(character) for character in " \t\n,.;:!?।"]
+        boundary = max(boundaries)
+        if boundary < 0:
+            return ""
+        complete, self._pending = self._pending[: boundary + 1], self._pending[boundary + 1 :]
+        return _normalise_hindi_reply(complete)
+
+    def finish(self) -> str:
+        complete, self._pending = self._pending, ""
+        return _normalise_hindi_reply(complete)
 
 
 def _hindi_chart_context(chart_context: dict[str, Any]) -> dict[str, Any]:
@@ -236,6 +319,8 @@ async def answer_astro_question(request: AstroChatRequest, settings: Settings) -
         raise HTTPException(status_code=502, detail="Astro AI could not reply right now. Please try again in a moment.") from exc
     if not answer:
         raise HTTPException(status_code=502, detail="Astro AI returned an empty reply. Please try again.")
+    if should_reply_in_hindi(request.question):
+        answer = _normalise_hindi_reply(answer)
     return {"answer": answer, "sources": sources, "rag_used": bool(sources)}
 
 
@@ -243,9 +328,15 @@ def _sse(payload: dict[str, Any]) -> str:
     return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
 
 
-async def stream_astro_answer(messages: list[dict[str, str]], sources: list[str], settings: Settings) -> AsyncIterator[str]:
+async def stream_astro_answer(
+    messages: list[dict[str, str]],
+    sources: list[str],
+    settings: Settings,
+    normalize_hindi: bool = False,
+) -> AsyncIterator[str]:
     """Forward vLLM's OpenAI stream as small browser-safe Server-Sent Events."""
     payload = {"model": settings.llm_model, "messages": messages, "temperature": 0.55, "max_tokens": 700, "stream": True}
+    normalizer = _HindiReplyStreamNormalizer() if normalize_hindi else None
     try:
         async with httpx.AsyncClient(timeout=settings.llm_timeout_seconds) as client:
             async with client.stream("POST", f"{settings.llm_base_url.rstrip('/')}/chat/completions", headers=_completion_headers(settings), json=payload) as response:
@@ -262,8 +353,14 @@ async def stream_astro_answer(messages: list[dict[str, str]], sources: list[str]
                     except (json.JSONDecodeError, AttributeError, IndexError):
                         continue
                     if isinstance(delta, str) and delta:
-                        yield _sse({"delta": delta})
+                        visible_delta = normalizer.push(delta) if normalizer else delta
+                        if visible_delta:
+                            yield _sse({"delta": visible_delta})
     except httpx.HTTPError:
         yield _sse({"error": "Astro AI could not finish this reply. Please try again in a moment."})
         return
+    if normalizer:
+        visible_tail = normalizer.finish()
+        if visible_tail:
+            yield _sse({"delta": visible_tail})
     yield _sse({"done": True, "sources": sources, "rag_used": bool(sources)})
