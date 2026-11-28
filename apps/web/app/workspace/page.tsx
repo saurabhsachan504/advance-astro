@@ -24,7 +24,7 @@ function initials(name: string) { return name.trim().split(/\s+/).map((part) => 
 export default function WorkspacePage() {
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [selectedId, setSelectedId] = useState("");
-  const [profileView, setProfileView] = useState(false);
+  const [workspaceReady, setWorkspaceReady] = useState(false);
   const [draft, setDraft] = useState(emptyDraft());
   const [editingId, setEditingId] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
@@ -41,10 +41,6 @@ export default function WorkspacePage() {
   }, []);
 
   useEffect(() => {
-    setProfileView(new URLSearchParams(window.location.search).get("view") === "profiles");
-  }, []);
-
-  useEffect(() => {
     try {
       const saved = JSON.parse(window.localStorage.getItem(PROFILE_STORAGE_KEY) || "[]") as Profile[];
       if (!Array.isArray(saved)) return;
@@ -52,7 +48,7 @@ export default function WorkspacePage() {
       setProfiles(valid);
       const active = window.localStorage.getItem(ACTIVE_PROFILE_KEY);
       setSelectedId(valid.some((profile) => profile.id === active) ? active || "" : valid[0]?.id || "");
-    } catch { window.localStorage.removeItem(PROFILE_STORAGE_KEY); }
+    } catch { window.localStorage.removeItem(PROFILE_STORAGE_KEY); } finally { setWorkspaceReady(true); }
   }, []);
 
   useEffect(() => {
@@ -90,7 +86,7 @@ export default function WorkspacePage() {
     window.location.href = `/advanced/pro?tool=${encodeURIComponent(tool)}`;
   }
   function focusChat() { window.setTimeout(() => document.getElementById("profile-chat-input")?.focus(), 0); }
-  function openChat() { if (!selected) { openProfiles(); return; } window.localStorage.setItem(ACTIVE_PROFILE_KEY, selected.id); if (profileView) { focusChat(); return; } window.location.href = "/workspace?view=profiles#astro-chat"; }
+  function openChat() { if (!selected) { openProfiles(); return; } window.localStorage.setItem(ACTIVE_PROFILE_KEY, selected.id); focusChat(); }
   function openProfiles() { window.location.href = "/workspace?view=profiles"; }
   function openDaily() { if (!selected) { openProfiles(); return; } window.localStorage.setItem(ACTIVE_PROFILE_KEY, selected.id); window.location.href = "/workspace/daily"; }
   function sendChat(event: FormEvent<HTMLFormElement>) {
@@ -102,32 +98,7 @@ export default function WorkspacePage() {
     setChatInput("");
   }
 
-  if (!profileView) return <main className="workspace-page workspace-home-page">
-    <header className="workspace-header">
-      <a className="workspace-brand" href="/workspace?view=profiles"><span>✦</span> VEDA<i>/OS</i></a>
-      <a className="workspace-visual-link" href="/workspace/visual">✦ Palm &amp; Face</a>
-    </header>
-
-    <section className="workspace-home-shell">
-      <div className="workspace-home-copy">
-        <p>YOUR PRIVATE ASTROLOGY SPACE</p>
-        <h1>One place for every<br/><em>personal cosmos.</em></h1>
-        <span>Keep family birth profiles together, ask profile-aware questions, and view the day&apos;s calculated Panchang.</span>
-        <div className="workspace-selected-profile"><b>ACTIVE PROFILE</b><strong>{selected ? selected.name : "No profile selected"}</strong><small>{selected ? `${selected.relationship} · ${selected.place || selected.timezone}` : "Open Profile to add yourself or a family member."}</small></div>
-      </div>
-      <div className="workspace-home-visuals" aria-label="VEDA astrology workspace visuals">
-        <div className="workspace-orbit-card"><span className="workspace-visual-label top">SIDEREAL / KP / TROPICAL</span><div className="workspace-home-orbit"><i className="ring ring-one"/><i className="ring ring-two"/><i className="ring ring-three"/><b className="orbit-sun">Su</b><b className="orbit-moon">Mo</b><b className="orbit-mars">Ma</b><b className="orbit-venus">Ve</b><div className="workspace-orbit-core"><strong>ॐ</strong><small>VEDA</small></div></div><span className="workspace-visual-label bottom">A PERSONAL COSMOS</span></div>
-        <div className="workspace-astrolabe-card"><img src="/images/celestial-observatory-workspace.png" alt="Moonlit celestial observatory"/></div>
-      </div>
-      <div className="workspace-home-actions" aria-label="Workspace actions">
-        <button type="button" onClick={openProfiles}><b>◉</b><span><strong>Profile</strong><small>Add, edit and select family profiles</small></span></button>
-        <button type="button" onClick={openChat}><b>✦</b><span><strong>Ask AI Astro</strong><small>{selected ? `Chat for ${selected.name}` : "Select a profile to begin"}</small></span></button>
-        <button type="button" onClick={openDaily}><b>☀</b><span><strong>Daily Astro</strong><small>Sun, Moon, Tithi, Muhurat & horoscope</small></span></button>
-      </div>
-    </section>
-  </main>;
-
-  return <main className="workspace-page">
+  return <main className={`workspace-page${workspaceReady ? " workspace-ready" : " workspace-booting"}`}>
     <header className="workspace-header">
       <a className="workspace-brand" href="/workspace?view=profiles"><span>✦</span> VEDA<i>/OS</i></a>
       <a className="workspace-visual-link" href="/workspace/visual">✦ Palm &amp; Face</a>
