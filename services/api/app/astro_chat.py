@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from datetime import datetime
-from typing import Any
-from zoneinfo import ZoneInfo
 import json
+from datetime import datetime
+from typing import Any, AsyncIterator
+from zoneinfo import ZoneInfo
 
 import httpx
 from fastapi import HTTPException
@@ -95,7 +95,8 @@ async def _knowledge_context(question: str, settings: Settings) -> list[dict[str
         return []
 
 
-async def answer_astro_question(request: AstroChatRequest, settings: Settings) -> dict[str, Any]:
+async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> tuple[list[dict[str, str]], list[str]]:
+    """Prepare trusted calculation context before opening an LLM response stream."""
     if not settings.llm_base_url or not settings.llm_model:
         raise HTTPException(status_code=503, detail="Astro AI is not configured yet. Set LLM_BASE_URL and LLM_MODEL for the local vLLM server.")
 
@@ -133,17 +134,56 @@ async def answer_astro_question(request: AstroChatRequest, settings: Settings) -
         *history,
         {"role": "user", "content": f"Use this private profile context to answer the latest question.\n{json.dumps(user_context, ensure_ascii=False)}"},
     ]
+    return messages, [item["source"] for item in references]
+
+
+def _completion_headers(settings: Settings) -> dict[str, str]:
     headers = {"Content-Type": "application/json"}
     if settings.llm_api_key:
         headers["Authorization"] = f"Bearer {settings.llm_api_key}"
+    return headers
+
+
+async def answer_astro_question(request: AstroChatRequest, settings: Settings) -> dict[str, Any]:
+    messages, sources = await prepare_astro_chat(request, settings)
     payload = {"model": settings.llm_model, "messages": messages, "temperature": 0.55, "max_tokens": 700}
     try:
         async with httpx.AsyncClient(timeout=settings.llm_timeout_seconds) as client:
-            response = await client.post(f"{settings.llm_base_url.rstrip('/')}/chat/completions", headers=headers, json=payload)
+            response = await client.post(f"{settings.llm_base_url.rstrip('/')}/chat/completions", headers=_completion_headers(settings), json=payload)
             response.raise_for_status()
             answer = response.json()["choices"][0]["message"]["content"].strip()
     except (httpx.HTTPError, KeyError, IndexError, AttributeError) as exc:
         raise HTTPException(status_code=502, detail="Astro AI could not reply right now. Please try again in a moment.") from exc
     if not answer:
         raise HTTPException(status_code=502, detail="Astro AI returned an empty reply. Please try again.")
-    return {"answer": answer, "sources": [item["source"] for item in references], "rag_used": bool(references)}
+    return {"answer": answer, "sources": sources, "rag_used": bool(sources)}
+
+
+def _sse(payload: dict[str, Any]) -> str:
+    return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+
+async def stream_astro_answer(messages: list[dict[str, str]], sources: list[str], settings: Settings) -> AsyncIterator[str]:
+    """Forward vLLM's OpenAI stream as small browser-safe Server-Sent Events."""
+    payload = {"model": settings.llm_model, "messages": messages, "temperature": 0.55, "max_tokens": 700, "stream": True}
+    try:
+        async with httpx.AsyncClient(timeout=settings.llm_timeout_seconds) as client:
+            async with client.stream("POST", f"{settings.llm_base_url.rstrip('/')}/chat/completions", headers=_completion_headers(settings), json=payload) as response:
+                response.raise_for_status()
+                async for line in response.aiter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    event = line[5:].strip()
+                    if event == "[DONE]":
+                        break
+                    try:
+                        chunk = json.loads(event)
+                        delta = chunk.get("choices", [{}])[0].get("delta", {}).get("content", "")
+                    except (json.JSONDecodeError, AttributeError, IndexError):
+                        continue
+                    if isinstance(delta, str) and delta:
+                        yield _sse({"delta": delta})
+    except httpx.HTTPError:
+        yield _sse({"error": "Astro AI could not finish this reply. Please try again in a moment."})
+        return
+    yield _sse({"done": True, "sources": sources, "rag_used": bool(sources)})

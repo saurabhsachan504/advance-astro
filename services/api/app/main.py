@@ -3,7 +3,7 @@ from fastapi import FastAPI, File, Form, Header, HTTPException, Query, UploadFil
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from .advanced import gochar, gochar_dashboard, jaimini, kp_studio, kundli, matchmaking, muhurat, panchang, panchang_month, prashna, strengths, varshaphal, vimshottari_dasha
-from .astro_chat import answer_astro_question
+from .astro_chat import answer_astro_question, prepare_astro_chat, stream_astro_answer
 from .astrology import calculate_chart, calculate_multi_system
 from .config import get_settings
 from .database import Base, engine
@@ -239,4 +239,17 @@ async def astro_chat(request: AstroChatRequest) -> AstroChatResponse:
         return AstroChatResponse(**await answer_astro_question(request, settings))
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+@app.post("/v1/astro/chat/stream")
+async def astro_chat_stream(request: AstroChatRequest) -> StreamingResponse:
+    """Stream a local vLLM answer so the chat starts rendering immediately."""
+    try:
+        messages, sources = await prepare_astro_chat(request, settings)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return StreamingResponse(
+        stream_astro_answer(messages, sources, settings),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "Connection": "keep-alive", "X-Accel-Buffering": "no"},
+    )
 

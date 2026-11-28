@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 
 const PROFILE_STORAGE_KEY = "veda-saved-profiles";
 const ACTIVE_PROFILE_KEY = "veda-active-profile";
@@ -10,7 +10,7 @@ type Profile = {
   id: string; name: string; relationship: string; birth_datetime: string;
   place?: string; timezone: string; latitude: number; longitude: number; updated_at: string;
 };
-type ChatMessage = { from: "user" | "guide"; text: string };
+type ChatMessage = { from: "user" | "guide"; text: string; streaming?: boolean };
 
 const emptyDraft = (): Omit<Profile, "id" | "updated_at"> => ({
   name: "", relationship: "Self", birth_datetime: "1995-08-15T10:30", place: "",
@@ -20,6 +20,13 @@ const emptyDraft = (): Omit<Profile, "id" | "updated_at"> => ({
 const relationships = ["Self", "Father", "Mother", "Sister", "Brother", "Wife", "Husband", "Son", "Daughter", "Child", "Partner", "Friend", "Other"];
 
 function initials(name: string) { return name.trim().split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase() || "V"; }
+
+const highlightSplit = /(lagna|ascendant|dasha|mahadasha|antardasha|gochar|transit|nakshatra|kundli|rahu|ketu|shani|saturn|jupiter|career|relationship|remedy|upay|लग्न|दशा|गोचर|कुंडली|राहु|केतु|शनि|करियर|उपाय)/gi;
+const highlightWord = /^(lagna|ascendant|dasha|mahadasha|antardasha|gochar|transit|nakshatra|kundli|rahu|ketu|shani|saturn|jupiter|career|relationship|remedy|upay|लग्न|दशा|गोचर|कुंडली|राहु|केतु|शनि|करियर|उपाय)$/i;
+
+function formatAstroReply(text: string) {
+  return text.split(highlightSplit).map((part, index) => highlightWord.test(part) ? <mark key={index}>{part}</mark> : part);
+}
 
 export default function WorkspacePage() {
   const [profiles, setProfiles] = useState<Profile[]>([]);
@@ -31,9 +38,15 @@ export default function WorkspacePage() {
   const [chatInput, setChatInput] = useState("");
   const [conversations, setConversations] = useState<Record<string, ChatMessage[]>>({});
   const [chatLoading, setChatLoading] = useState(false);
+  const chatFeedRef = useRef<HTMLDivElement>(null);
 
   const selected = useMemo(() => profiles.find((profile) => profile.id === selectedId) || null, [profiles, selectedId]);
   const chatMessages = selected ? conversations[selected.id] || [] : [];
+
+  useEffect(() => {
+    const feed = chatFeedRef.current;
+    if (feed) feed.scrollTo({ top: feed.scrollHeight, behavior: chatLoading ? "auto" : "smooth" });
+  }, [chatMessages, chatLoading]);
 
   useEffect(() => {
     const previousTheme = document.documentElement.dataset.theme;
@@ -96,11 +109,11 @@ export default function WorkspacePage() {
     if (!question || !selected || chatLoading) return;
     const profile = selected;
     const priorMessages = chatMessages.slice(-8);
-    setConversations((current) => ({ ...current, [profile.id]: [...(current[profile.id] || []), { from: "user", text: question }] }));
+    setConversations((current) => ({ ...current, [profile.id]: [...(current[profile.id] || []), { from: "user", text: question }, { from: "guide", text: "", streaming: true }] }));
     setChatInput("");
     setChatLoading(true);
     try {
-      const response = await fetch("/api/v1/astro/chat", {
+      const response = await fetch("/api/v1/astro/chat/stream", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -114,12 +127,42 @@ export default function WorkspacePage() {
           history: priorMessages.map((message) => ({ role: message.from === "user" ? "user" : "assistant", content: message.text.slice(0, 1500) })),
         }),
       });
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok || typeof payload.answer !== "string") throw new Error(payload.detail || "Astro AI could not reply right now.");
-      setConversations((current) => ({ ...current, [profile.id]: [...(current[profile.id] || []), { from: "guide", text: payload.answer }] }));
+      if (!response.ok || !response.body) {
+        const payload = await response.json().catch(() => ({}));
+        throw new Error(payload.detail || "Astro AI could not reply right now.");
+      }
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let pending = "";
+      let answer = "";
+      const updateReply = (text: string, streaming: boolean) => setConversations((current) => {
+        const messages = current[profile.id] || [];
+        const last = messages.length - 1;
+        return { ...current, [profile.id]: messages.map((message, index) => index === last && message.from === "guide" ? { ...message, text, streaming } : message) };
+      });
+      while (true) {
+        const { value, done } = await reader.read();
+        pending += decoder.decode(value || new Uint8Array(), { stream: !done });
+        const events = pending.split("\n\n");
+        pending = events.pop() || "";
+        for (const event of events) {
+          const data = event.split("\n").find((line) => line.startsWith("data:"))?.slice(5).trim();
+          if (!data) continue;
+          const payload = JSON.parse(data) as { delta?: string; error?: string; done?: boolean };
+          if (payload.error) throw new Error(payload.error);
+          if (payload.delta) { answer += payload.delta; updateReply(answer, true); }
+          if (payload.done) updateReply(answer, false);
+        }
+        if (done) break;
+      }
+      if (!answer.trim()) throw new Error("Astro AI returned an empty reply. Please try again.");
     } catch (error) {
       const message = error instanceof Error ? error.message : "Astro AI could not reply right now.";
-      setConversations((current) => ({ ...current, [profile.id]: [...(current[profile.id] || []), { from: "guide", text: message }] }));
+      setConversations((current) => {
+        const messages = current[profile.id] || [];
+        const last = messages.length - 1;
+        return { ...current, [profile.id]: messages.map((item, index) => index === last && item.from === "guide" ? { ...item, text: message, streaming: false } : item) };
+      });
     } finally {
       setChatLoading(false);
     }
@@ -151,9 +194,8 @@ export default function WorkspacePage() {
           </section>
           <section className="profile-chat-panel" id="astro-chat" aria-label={`VEDA Astro chat for ${selected.name}`}>
             <header className="profile-chat-header"><div><span className="profile-chat-avatar">ॐ</span><span><strong>VEDA Astro</strong><small>Online · Profile: {selected.name}</small></span></div><span className="profile-chat-time"><small>LEFT TIME</small><b>00:00:00</b></span></header>
-            <div className="profile-chat-feed">
-              {chatMessages.length ? chatMessages.map((message, index) => <article className={message.from} key={index}><b>{message.from === "guide" ? "VEDA Astro" : "You"}</b><p>{message.text}</p></article>) : <article className="guide"><b>VEDA Astro</b><p>You are chatting for {selected.name}. Ask about Kundli, current Gochar, Dasha, Nakshatra, Yoga/Dosha or which report to open.</p></article>}
-              {chatLoading && <article className="guide" aria-live="polite"><b>VEDA Astro</b><p>Looking at your chart…</p></article>}
+            <div className="profile-chat-feed" ref={chatFeedRef}>
+              {chatMessages.length ? chatMessages.map((message, index) => <article className={`${message.from}${message.streaming ? " streaming" : ""}`} key={index}><b>{message.from === "guide" ? "VEDA Astro" : "You"}</b><p>{message.from === "guide" ? message.text ? formatAstroReply(message.text) : <span className="astro-thinking">Preparing your personalised reading</span> : message.text}</p></article>) : <article className="guide"><b>VEDA Astro</b><p>You are chatting for {selected.name}. Ask about Kundli, current Gochar, Dasha, Nakshatra, Yoga/Dosha or which report to open.</p></article>}
             </div>
             <form className="profile-chat-input" onSubmit={sendChat}><input id="profile-chat-input" value={chatInput} onChange={(event) => setChatInput(event.target.value)} placeholder="Type your message here..." disabled={chatLoading}/><button type="submit" aria-label="Send message" disabled={chatLoading}>➤</button></form>
           </section>

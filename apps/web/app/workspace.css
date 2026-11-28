@@ -41,5 +41,15 @@ main.workspace-kundli-page{max-width:none!important;min-height:100vh;padding:20p
 
 @media(min-width:721px){.workspace-main:has(.profile-chat-panel){gap:6px;padding:10px 14px}.workspace-main:has(.profile-chat-panel) .workspace-intro h2{font-size:clamp(23px,2.15vw,30px)}.workspace-main:has(.profile-chat-panel) .birth-snapshot{grid-template-columns:53px 1fr auto;padding:7px 10px}.workspace-main:has(.profile-chat-panel) .snapshot-wheel{width:47px;height:47px}.workspace-main:has(.profile-chat-panel) .snapshot-wheel:before{inset:7px}.workspace-main:has(.profile-chat-panel) .snapshot-wheel:after{inset:14px}.workspace-main:has(.profile-chat-panel) .snapshot-wheel span{font-size:17px}.workspace-main:has(.profile-chat-panel) .birth-snapshot h3{font-size:13px}.workspace-main:has(.profile-chat-panel) .birth-snapshot span{font-size:9px}.profile-tool-actions button{min-height:58px;padding:6px 8px}.profile-tool-actions b{width:24px;height:24px;font-size:12px}.profile-tool-actions strong{font-size:13px}.profile-tool-actions small{font-size:8px}main.workspace-page~.location-search{top:12px;right:275px;bottom:auto;left:auto}main.workspace-page~.location-search .location-search-panel{position:absolute;top:47px;right:0;margin-bottom:0}main.workspace-page~.language-toggle{top:12px;right:142px;bottom:auto}}
 
+/* Streaming AI replies are calm, readable cards rather than dense chat bubbles. */
+.profile-chat-feed article.guide{width:100%;max-width:none;padding:17px 19px;border:1px solid #ead8ca;border-left:4px solid #c96536;border-radius:13px;background:#fff;color:#243149;box-shadow:0 5px 16px rgba(67,48,29,.08)}
+.profile-chat-feed article.guide>b{color:#b65531;font-size:11px;letter-spacing:.45px}
+.profile-chat-feed article.guide p{color:#26354d;font-size:14px;line-height:1.7;white-space:pre-wrap}
+.profile-chat-feed article.guide mark{padding:1px 5px;border-radius:5px;background:#fae5c5;color:#a24b29;font-weight:800}
+.profile-chat-feed article.guide.streaming{border-left-color:#7a53ad}
+.astro-thinking{display:inline-flex;align-items:center;gap:7px;color:#6e6381;font-style:italic}.astro-thinking:after{content:"";width:5px;height:5px;border-radius:50%;background:#c96536;box-shadow:10px 0 #d69a65,20px 0 #e6c59d;animation:astro-typing 1.05s infinite ease-in-out}
+@keyframes astro-typing{50%{opacity:.25;transform:translateY(2px)}}
+@media(min-width:721px){.profile-chat-feed article.guide{padding:14px 16px}.profile-chat-feed article.guide p{font-size:12px;line-height:1.65}}
+
 /* Do not paint an incorrect route while browser-local profiles are being restored. */
 main.workspace-page.workspace-booting,main.workspace-page.workspace-booting~.location-search,main.workspace-page.workspace-booting~.language-toggle{visibility:hidden}
