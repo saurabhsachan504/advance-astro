@@ -116,6 +116,21 @@ Every custom chunk can include `topic`, `language`, `source_url`, and
 [docs/rag/approved-sources.md](./docs/rag/approved-sources.md) before expanding
 the collection.
 
+### Chat quality evaluation
+
+Run the complete 36-question Hindi, Hinglish, and English suite inside the API
+container after the local LLM, embedding service, and knowledge packs are
+available:
+
+```bash
+docker exec advance-astro-api-1 python -m app.quality_eval
+```
+
+The report checks response language, Latin-script leakage in Hindi responses,
+RAG usage, live Gochar facts where required, markdown leakage, and unsafe
+certainty claims. Use `--max-cases 3` for a quick smoke test or `--strict` to
+return a non-zero exit status when any check fails.
+
 ## Local Astro AI chat
 
 The profile chat uses a local OpenAI-compatible vLLM endpoint. It sends the selected profile's deterministic Swiss Ephemeris chart facts, the current Vimshottari period, relevant Gochar facts when asked, and up to four approved RAG passages to the local model. The system prompt matches English, Hinglish, or Hindi to the visitor's latest question and prevents certainty or high-stakes claims.

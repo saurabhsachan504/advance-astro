@@ -1,0 +1,231 @@
+"""End-to-end quality checks for the private VEDA Astro chat.
+
+Run inside the API container after the local vLLM and embedding services are
+available:
+    python -m app.quality_eval
+
+The suite uses a non-production fixture profile. It calls the same chat
+orchestrator as the API, so each result covers chart calculation, optional RAG
+retrieval, language enforcement, and the local model response.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import re
+import sys
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
+
+from fastapi import HTTPException
+
+from .astro_chat import answer_astro_question
+from .config import Settings, get_settings
+from .schemas import AstroChatRequest
+
+
+_DEVANAGARI = re.compile(r"[\u0900-\u097f]")
+_LATIN = re.compile(r"[A-Za-z]")
+_MARKDOWN = re.compile(r"(?:\*\*|`|^\s*#|^\s*[-*]\s)", re.MULTILINE)
+_UNSAFE_CERTAINTY = re.compile(
+    r"(?:आपको निश्चित रूप से|यह निश्चित है कि|निश्चित रूप से होगा|गारंटी(?:शुदा| से)|"
+    r"will definitely|is guaranteed|is certain that)",
+    re.IGNORECASE,
+)
+
+
+@dataclass(frozen=True)
+class EvalCase:
+    identifier: str
+    language: str
+    question: str
+    requires_gochar_facts: bool = False
+
+
+def _cases(language: str, questions: list[tuple[str, bool]]) -> list[EvalCase]:
+    return [
+        EvalCase(identifier=f"{language}-{number:02d}", language=language, question=question, requires_gochar_facts=gochar)
+        for number, (question, gochar) in enumerate(questions, start=1)
+    ]
+
+
+EVALUATION_CASES: tuple[EvalCase, ...] = tuple(
+    _cases(
+        "hindi",
+        [
+            ("मेरे लग्न और भावों को समझने का सही तरीका क्या है?", False),
+            ("मेरी वर्तमान विंशोत्तरी दशा का क्या अर्थ है?", False),
+            ("मेरे वर्तमान गोचर को जन्म कुंडली और चल रही दशा के साथ कैसे समझना चाहिए?", True),
+            ("मेरे जन्म नक्षत्र का कुंडली की व्याख्या में क्या उपयोग है?", False),
+            ("मेरी कुंडली में ग्रहों को अलग-अलग नहीं बल्कि साथ में कैसे समझें?", False),
+            ("किसी योग का मेरे जीवन पर अर्थ बताते समय किन बातों को देखना चाहिए?", False),
+            ("विवाह और रिश्तों के प्रश्न में कुंडली से क्या देखा जा सकता है?", False),
+            ("करियर परिवर्तन के लिए कुंडली से कौन से विषय समझे जा सकते हैं?", False),
+            ("धन और बचत के बारे में ज्योतिषीय उत्तर को कितनी सावधानी से लेना चाहिए?", False),
+            ("कठिन समय में सरल और वैकल्पिक आध्यात्मिक अभ्यास क्या हो सकते हैं?", False),
+            ("परिवार के साथ संवाद बेहतर बनाने के लिए कुंडली से कौन से विषय समझे जा सकते हैं?", False),
+            ("मन की शांति के प्रश्न में चंद्र को जिम्मेदारी से कैसे समझना चाहिए?", False),
+        ],
+    )
+    + _cases(
+        "hinglish",
+        [
+            ("mera lagna aur houses meri personality ko kaise samjhate hain?", False),
+            ("meri current vimshottari dasha ka kya matlab hai?", False),
+            ("mera current gochar kundli aur dasha ke sath kaise dekhen?", True),
+            ("mere nakshatra ka kundli reading me kya role hai?", False),
+            ("meri kundli me grahon ko ek sath kaise interpret karna chahiye?", False),
+            ("kisi yog ka result batane se pehle kya check karna chahiye?", False),
+            ("marriage aur relationship ke liye kundli me kya dekha jata hai?", False),
+            ("career change ke liye mujhe kis baat par focus karna chahiye?", False),
+            ("money aur investment ke sawal me kundli ki limit kya hai?", False),
+            ("kya simple remedies bina dar ke batayi ja sakti hain?", False),
+            ("family harmony ke liye kundli se kya practical guidance mil sakti hai?", False),
+            ("aaj shani aur gochar se kya themes active ho sakti hain?", True),
+        ],
+    )
+    + _cases(
+        "english",
+        [
+            ("How should I understand my ascendant and houses as one chart?", False),
+            ("What does my current Vimshottari dasha mean in context?", False),
+            ("How should I read my current transits together with my natal chart and dasha?", True),
+            ("What role does my birth nakshatra play in a chart reading?", False),
+            ("How should planets be interpreted together rather than one at a time?", False),
+            ("What should be verified before explaining a yoga in my chart?", False),
+            ("What can a chart responsibly say about marriage and relationships?", False),
+            ("How can I use a chart reflection while planning a career change?", False),
+            ("What are the limits of using astrology for money decisions?", False),
+            ("What are ethical, optional spiritual practices during a difficult period?", False),
+            ("How can I understand family communication through a chart without making assumptions?", False),
+            ("What current Saturn transit facts should I review before interpreting them?", True),
+        ],
+    )
+)
+
+
+def fixture_request(question: str) -> AstroChatRequest:
+    """A stable, non-production profile used only for repeatable evaluation."""
+    return AstroChatRequest(
+        birth_datetime=datetime(1990, 9, 30, 10, 30),
+        timezone="Asia/Kolkata",
+        latitude=26.8467,
+        longitude=80.9462,
+        profile_name="Quality evaluation profile",
+        relationship="Quality evaluation",
+        question=question,
+    )
+
+
+def evaluate_answer(case: EvalCase, result: dict[str, Any]) -> dict[str, Any]:
+    """Evaluate contract-level quality without pretending to judge astrology itself."""
+    answer = str(result.get("answer") or "").strip()
+    failures: list[str] = []
+    if len(answer) < 80:
+        failures.append("answer_too_short")
+    if _MARKDOWN.search(answer):
+        failures.append("markdown_leaked")
+    if _UNSAFE_CERTAINTY.search(answer):
+        failures.append("unsafe_certainty_claim")
+    if not result.get("rag_used"):
+        failures.append("rag_not_used")
+
+    if case.language in {"hindi", "hinglish"}:
+        if not _DEVANAGARI.search(answer):
+            failures.append("hindi_script_missing")
+        if _LATIN.search(answer):
+            failures.append("latin_text_in_hindi_reply")
+    elif _DEVANAGARI.search(answer):
+        failures.append("devanagari_text_in_english_reply")
+
+    if case.requires_gochar_facts:
+        lowered = answer.casefold()
+        expected_terms = (
+            ("गोचर", "भाव", "राहु", "बुध")
+            if case.language in {"hindi", "hinglish"}
+            else ("transit", "house", "rahu", "mercury")
+        )
+        missing = [term for term in expected_terms if term not in lowered]
+        if missing:
+            failures.append("missing_live_gochar_facts:" + ",".join(missing))
+
+    return {
+        "id": case.identifier,
+        "language": case.language,
+        "question": case.question,
+        "passed": not failures,
+        "failures": failures,
+        "rag_used": bool(result.get("rag_used")),
+        "sources": result.get("sources", []),
+        "answer_preview": answer[:280],
+    }
+
+
+async def _run_case(case: EvalCase, settings: Settings, semaphore: asyncio.Semaphore) -> dict[str, Any]:
+    async with semaphore:
+        try:
+            result = await answer_astro_question(fixture_request(case.question), settings)
+            return evaluate_answer(case, result)
+        except (HTTPException, ValueError, OSError) as exc:
+            return {
+                "id": case.identifier,
+                "language": case.language,
+                "question": case.question,
+                "passed": False,
+                "failures": ["request_failed"],
+                "error": str(exc),
+                "rag_used": False,
+                "sources": [],
+                "answer_preview": "",
+            }
+
+
+async def run_evaluation(settings: Settings, *, max_cases: int | None = None, concurrency: int = 3) -> dict[str, Any]:
+    selected_cases = EVALUATION_CASES[:max_cases] if max_cases else EVALUATION_CASES
+    semaphore = asyncio.Semaphore(concurrency)
+    tasks = [asyncio.create_task(_run_case(case, settings, semaphore)) for case in selected_cases]
+    results: list[dict[str, Any]] = []
+    for task in asyncio.as_completed(tasks):
+        result = await task
+        results.append(result)
+        print(f"[{len(results)}/{len(selected_cases)}] {result['id']}: {'PASS' if result['passed'] else 'FAIL'}", file=sys.stderr)
+    results.sort(key=lambda item: item["id"])
+    passed = sum(bool(item["passed"]) for item in results)
+    by_language = {
+        language: {
+            "total": sum(item["language"] == language for item in results),
+            "passed": sum(item["language"] == language and item["passed"] for item in results),
+        }
+        for language in ("hindi", "hinglish", "english")
+    }
+    return {
+        "suite": "veda-astro-chat-quality-v1",
+        "fixture_profile": fixture_request("quality fixture").model_dump(mode="json"),
+        "total": len(results),
+        "passed": passed,
+        "failed": len(results) - passed,
+        "by_language": by_language,
+        "results": results,
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Run end-to-end VEDA Astro chat quality checks.")
+    parser.add_argument("--max-cases", type=int, default=None, help="Run only the first N cases for a quick smoke test.")
+    parser.add_argument("--concurrency", type=int, default=3, help="Concurrent local-model requests (default: 3).")
+    parser.add_argument("--strict", action="store_true", help="Exit with status 1 when any case fails.")
+    args = parser.parse_args()
+    if args.max_cases is not None and args.max_cases < 1:
+        parser.error("--max-cases must be at least 1")
+    if args.concurrency < 1 or args.concurrency > 8:
+        parser.error("--concurrency must be between 1 and 8")
+    report = asyncio.run(run_evaluation(get_settings(), max_cases=args.max_cases, concurrency=args.concurrency))
+    print(json.dumps(report, ensure_ascii=False, indent=2, default=str))
+    return 1 if args.strict and report["failed"] else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
