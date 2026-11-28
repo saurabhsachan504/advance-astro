@@ -35,3 +35,6 @@ main.workspace-kundli-page{max-width:none!important;min-height:100vh;padding:20p
 @media(min-width:721px){main.workspace-page:not(.workspace-home-page){padding-left:16px!important;padding-right:16px!important}.workspace-page:not(.workspace-home-page) .workspace-header,.workspace-page:not(.workspace-home-page) .workspace-shell{width:100%;max-width:none}.workspace-page:not(.workspace-home-page) .workspace-shell{grid-template-columns:250px minmax(0,1fr)}.workspace-page:not(.workspace-home-page) .profile-list{flex:1;overflow-y:auto;overscroll-behavior:contain;padding-right:3px}.profile-chat-feed{overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable}.profile-chat-panel{width:100%}}
 
 .profile-tool-actions button{grid-template-columns:auto minmax(0,1fr);align-items:center;align-content:center;column-gap:9px;row-gap:0}.profile-tool-actions button>span{min-width:0}.profile-tool-actions button strong{line-height:1.08}.profile-tool-actions button small{line-height:1.25}
+
+/* Keep saved profiles as compact cards at the top of the sidebar. */
+.profiles-panel .profile-list{align-content:start;grid-auto-rows:min-content}.profiles-panel .profile-item{min-height:0;align-self:start}
