@@ -77,7 +77,7 @@ export default function AstroChatPage() {
     </header>
 
     <section className="astro-chat-shell">
-      <section className="chat-window" aria-label={`Astro chat for ${profileLabel}`}>
+      <section className="chat-window" aria-label={`Astro chat for ${profileLabel}`} data-no-translate>
         <header className="bot-header"><span className="bot-avatar">ॐ</span><div><strong>VEDA Astro</strong><small>Online · Profile: {profileLabel}</small></div><div className="time-left"><small>Left Time</small><strong>{displayTime(seconds)}</strong></div><a href="/workspace" aria-label="Close chat">×</a></header>
         <div className="chat-profile-label">Chatting for <b>{profileLabel}</b>{profile && <span> · {profile.relationship || "Profile"}</span>}</div>
         <div className="chat-body">
