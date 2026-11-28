@@ -264,8 +264,15 @@ async def astro_chat_stream(request: AstroChatRequest) -> StreamingResponse:
         messages, sources = await prepare_astro_chat(request, settings)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    is_hindi_request = should_reply_in_hindi(request.question)
     return StreamingResponse(
-        stream_astro_answer(messages, sources, settings, normalize_hindi=should_reply_in_hindi(request.question)),
+        stream_astro_answer(
+            messages,
+            sources,
+            settings,
+            normalize_hindi=is_hindi_request,
+            require_english=not is_hindi_request,
+        ),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "Connection": "keep-alive", "X-Accel-Buffering": "no"},
     )

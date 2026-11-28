@@ -69,6 +69,24 @@ _HINDI_MARKERS = frozenset(
         "swabhav", "vivah", "yog",
     }
 )
+_HINGLISH_RETRIEVAL_CONCEPTS = {
+    "kundli": "birth chart lagna houses",
+    "lagna": "lagna ascendant houses",
+    "dasha": "vimshottari dasha timing",
+    "gochar": "gochar transit timing",
+    "transit": "gochar transit timing",
+    "nakshatra": "nakshatra moon",
+    "grah": "planets graha",
+    "yog": "yoga combinations",
+    "marriage": "marriage relationships",
+    "relationship": "relationships family marriage",
+    "career": "career work",
+    "money": "wealth money finance",
+    "investment": "wealth money finance",
+    "remed": "remedies practices",
+    "family": "relationships family",
+    "shani": "saturn gochar transit",
+}
 
 _HINDI_ASTRO_TERMS = {
     "aries": "मेष", "taurus": "वृषभ", "gemini": "मिथुन", "cancer": "कर्क", "leo": "सिंह",
@@ -330,11 +348,42 @@ async def _knowledge_context(question: str, settings: Settings) -> list[dict[str
     if not is_configured(settings):
         return []
     try:
-        return await retrieve(question, 4, settings)
+        original = await retrieve(question, 4, settings)
+        expanded_query = _retrieval_query(question)
+        if expanded_query == question:
+            return original
+
+        # Retain the visitor's exact phrasing, then supplement it with a
+        # canonical multilingual query. This is especially important for
+        # Roman Hinglish terms such as "kundli" and "gochar".
+        expanded = await retrieve(expanded_query, 4, settings)
+        merged: dict[tuple[str, str], dict[str, Any]] = {}
+        for item in [*original, *expanded]:
+            key = (str(item.get("source") or ""), str(item.get("section") or ""))
+            if key not in merged or float(item.get("score") or 0) > float(merged[key].get("score") or 0):
+                merged[key] = item
+        return sorted(merged.values(), key=lambda item: float(item.get("score") or 0), reverse=True)[:4]
     except (HTTPException, httpx.HTTPError):
         # The chat remains useful from calculated chart data while the optional
         # knowledge service is being populated or restarted.
         return []
+
+
+def _retrieval_query(question: str) -> str:
+    """Expand Roman Hinglish with canonical topic terms for multilingual retrieval.
+
+    BGE-M3 handles Hindi and English well, but a Romanised Hindi spelling such
+    as ``kundli`` or ``gochar`` can otherwise score below the safety threshold
+    against an editorial Hindi/English passage. The original question is
+    retrieved separately; this query makes its intended topic explicit.
+    """
+    if not should_reply_in_hindi(question) or _contains_devanagari(question):
+        return question
+    lowered = question.casefold()
+    concepts = [concept for token, concept in _HINGLISH_RETRIEVAL_CONCEPTS.items() if token in lowered]
+    if not concepts:
+        return question
+    return f"Semantic retrieval topics: {' '.join(dict.fromkeys(concepts))}"
 
 
 async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> tuple[list[dict[str, str]], list[str]]:
@@ -392,20 +441,53 @@ def _completion_headers(settings: Settings) -> dict[str, str]:
     return headers
 
 
-async def answer_astro_question(request: AstroChatRequest, settings: Settings) -> dict[str, Any]:
-    messages, sources = await prepare_astro_chat(request, settings)
-    payload = {"model": settings.llm_model, "messages": messages, "temperature": 0.55, "max_tokens": 700}
+async def _complete_astro_answer(messages: list[dict[str, str]], settings: Settings) -> str:
+    """Request one non-streaming completion from the local model."""
+    payload = {"model": settings.llm_model, "messages": messages, "temperature": 0.35, "max_tokens": 700}
     try:
         async with httpx.AsyncClient(timeout=settings.llm_timeout_seconds) as client:
-            response = await client.post(f"{settings.llm_base_url.rstrip('/')}/chat/completions", headers=_completion_headers(settings), json=payload)
+            response = await client.post(
+                f"{settings.llm_base_url.rstrip('/')}/chat/completions",
+                headers=_completion_headers(settings),
+                json=payload,
+            )
             response.raise_for_status()
             answer = response.json()["choices"][0]["message"]["content"].strip()
     except (httpx.HTTPError, KeyError, IndexError, AttributeError) as exc:
         raise HTTPException(status_code=502, detail="Astro AI could not reply right now. Please try again in a moment.") from exc
     if not answer:
         raise HTTPException(status_code=502, detail="Astro AI returned an empty reply. Please try again.")
+    return answer
+
+
+async def _english_only_retry(messages: list[dict[str, str]], settings: Settings) -> str:
+    """Correct the occasional wrong-language reply without changing chart facts."""
+    retry_messages = [
+        *messages,
+        {
+            "role": "system",
+            "content": (
+                "Rewrite the answer in English only. The visitor asked in English. "
+                "Do not use Devanagari characters. Preserve only the calculation facts and "
+                "retrieved knowledge already supplied in the conversation."
+            ),
+        },
+    ]
+    return await _complete_astro_answer(retry_messages, settings)
+
+
+def _english_fallback() -> str:
+    return "I’m sorry, the local model did not return an English reply. Please try again."
+
+
+async def answer_astro_question(request: AstroChatRequest, settings: Settings) -> dict[str, Any]:
+    messages, sources = await prepare_astro_chat(request, settings)
+    answer = await _complete_astro_answer(messages, settings)
     if should_reply_in_hindi(request.question):
         answer = _normalise_hindi_reply(answer)
+    elif _contains_devanagari(answer):
+        retry = await _english_only_retry(messages, settings)
+        answer = retry if not _contains_devanagari(retry) else _english_fallback()
     return {"answer": answer, "sources": sources, "rag_used": bool(sources)}
 
 
@@ -418,9 +500,10 @@ async def stream_astro_answer(
     sources: list[str],
     settings: Settings,
     normalize_hindi: bool = False,
+    require_english: bool = False,
 ) -> AsyncIterator[str]:
     """Forward vLLM's OpenAI stream as small browser-safe Server-Sent Events."""
-    payload = {"model": settings.llm_model, "messages": messages, "temperature": 0.55, "max_tokens": 700, "stream": True}
+    payload = {"model": settings.llm_model, "messages": messages, "temperature": 0.35, "max_tokens": 700, "stream": True}
     normalizer = _HindiReplyStreamNormalizer() if normalize_hindi else None
     raw_answer_parts: list[str] = []
     try:
@@ -451,9 +534,17 @@ async def stream_astro_answer(
         if visible_tail:
             yield _sse({"delta": visible_tail})
     raw_answer = "".join(raw_answer_parts)
-    if raw_answer and (normalize_hindi or _contains_devanagari(raw_answer)):
+    if raw_answer and normalize_hindi:
         # The browser receives an authoritative final replacement after streaming.
         # This keeps the first response responsive while guaranteeing that a Hindi
         # answer cannot retain a Latin-script word split across stream chunks.
         yield _sse({"replace": _normalise_hindi_reply(raw_answer)})
+    elif raw_answer and require_english and _contains_devanagari(raw_answer):
+        try:
+            retry = await _english_only_retry(messages, settings)
+        except HTTPException:
+            retry = ""
+        # Preserve streaming responsiveness, then replace only a wrong-language
+        # answer before completion so an English visitor never keeps Hindi text.
+        yield _sse({"replace": retry if retry and not _contains_devanagari(retry) else _english_fallback()})
     yield _sse({"done": True, "sources": sources, "rag_used": bool(sources)})
