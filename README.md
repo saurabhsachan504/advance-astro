@@ -98,5 +98,13 @@ RAG is included as a private Qdrant-backed retrieval layer. It requires a local 
 2. Ingest only text that you wrote, own, or are licensed to use with `POST /v1/knowledge/chunks` and header `X-Knowledge-Secret`.
 3. Retrieve supporting passages with `POST /v1/knowledge/search`.
 
-This starter deliberately returns sources and passages rather than claiming that a language model's output is an astrological fact. Connect a local LLM only after you have selected, evaluated and documented a model.
+## Local Astro AI chat
+
+The profile chat uses a local OpenAI-compatible vLLM endpoint. It sends the selected profile's deterministic Swiss Ephemeris chart facts, the current Vimshottari period, relevant Gochar facts when asked, and up to four approved RAG passages to the local model. The system prompt matches English, Hinglish, or Hindi to the visitor's latest question and prevents certainty or high-stakes claims.
+
+1. Set `LLM_BASE_URL`, `LLM_MODEL`, and, if your vLLM server requires it, `LLM_API_KEY` in `.env`. The URL must end with `/v1`, for example `http://vllm:8000/v1`.
+2. Keep `EMBEDDING_BASE_URL` and `EMBEDDING_MODEL` configured and ingest approved knowledge chunks to enable RAG. Chat still works from calculated chart facts while the knowledge base is empty or unavailable.
+3. Keep vLLM, Qdrant, the embedding server, and the API on the private network; expose only the web service through the reverse proxy.
+
+The chat is spiritual guidance, not a guarantee or medical, legal, financial, or emergency advice.
 

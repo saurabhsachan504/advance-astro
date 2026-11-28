@@ -21,6 +21,7 @@ export default function AstroChatPage() {
   const [notice, setNotice] = useState("");
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     const previousTheme = document.documentElement.dataset.theme;
@@ -50,10 +51,19 @@ export default function AstroChatPage() {
   const conversation = useMemo<Message[]>(() => messages.length ? messages : [{ from: "guide", text: `You are chatting for ${profileLabel}. Ask about Kundli, current Gochar, Dasha, Nakshatra, Yoga/Dosha or which report to open.` }], [messages, profileLabel]);
 
   function choosePlan(plan: Plan) { setSelectedPlan(plan); setPlansOpen(false); setNotice(`₹${plan.price} / ${plan.minutes} min selected. Connect a payment gateway to activate this paid time credit.`); }
-  function sendMessage(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); const question = input.trim(); if (!question) return;
-    setMessages((current) => [...current, { from: "user", text: question }, { from: "guide", text: `For ${profileLabel}, I recommend opening ${question.toLowerCase().includes("gochar") || question.toLowerCase().includes("today") ? "Today Horoscope for live Gochar" : "the relevant profile tool"}. This workspace keeps the selected profile ready for Kundli, Dasha, reports and Advanced studies.` }]);
-    setInput("");
+  async function sendMessage(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); const question = input.trim(); if (!question || !profile || loading) return;
+    const priorMessages = messages.slice(-8);
+    setMessages((current) => [...current, { from: "user", text: question }]);
+    setInput(""); setLoading(true);
+    try {
+      const response = await fetch("/api/v1/astro/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question, profile_name: profile.name, relationship: profile.relationship || "Profile", birth_datetime: profile.birth_datetime, timezone: profile.timezone, latitude: profile.latitude, longitude: profile.longitude, history: priorMessages.map((message) => ({ role: message.from === "user" ? "user" : "assistant", content: message.text.slice(0, 1500) })) }) });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || typeof payload.answer !== "string") throw new Error(payload.detail || "Astro AI could not reply right now.");
+      setMessages((current) => [...current, { from: "guide", text: payload.answer }]);
+    } catch (error) {
+      setMessages((current) => [...current, { from: "guide", text: error instanceof Error ? error.message : "Astro AI could not reply right now." }]);
+    } finally { setLoading(false); }
   }
   return <main className="astro-chat-page">
     <header className="astro-chat-topbar">
@@ -71,9 +81,9 @@ export default function AstroChatPage() {
         <div className="chat-profile-label">Chatting for <b>{profileLabel}</b>{profile && <span> · {profile.relationship || "Profile"}</span>}</div>
         <div className="chat-body">
           {notice && <div className="chat-notice" role="status"><span>{notice}</span><button type="button" onClick={() => setNotice("")}>×</button></div>}
-          <div className="full-chat-feed">{conversation.map((message, index) => <article className={message.from} key={index}><b>{message.from === "guide" ? "VEDA Astro" : "You"}</b><p>{message.text}</p></article>)}</div>
+          <div className="full-chat-feed">{conversation.map((message, index) => <article className={message.from} key={index}><b>{message.from === "guide" ? "VEDA Astro" : "You"}</b><p>{message.text}</p></article>)}{loading && <article className="guide" aria-live="polite"><b>VEDA Astro</b><p>Looking at your chart…</p></article>}</div>
         </div>
-        <form className="full-chat-input" onSubmit={sendMessage}><input value={input} onChange={(event) => setInput(event.target.value)} placeholder="Type your message here…"/><button type="submit" aria-label="Send message">➤</button></form>
+        <form className="full-chat-input" onSubmit={sendMessage}><input value={input} onChange={(event) => setInput(event.target.value)} placeholder="Type your message here…" disabled={loading}/><button type="submit" aria-label="Send message" disabled={loading}>➤</button></form>
         <footer className="chat-powered">Powered by <b>VEDA/OS</b></footer>
       </section>
       {selectedPlan && <p className="payment-footnote">Selected: ₹{selectedPlan.price} for {selectedPlan.minutes} minutes. A payment provider is required before paid minutes can be credited.</p>}

@@ -30,6 +30,7 @@ export default function WorkspacePage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [chatInput, setChatInput] = useState("");
   const [conversations, setConversations] = useState<Record<string, ChatMessage[]>>({});
+  const [chatLoading, setChatLoading] = useState(false);
 
   const selected = useMemo(() => profiles.find((profile) => profile.id === selectedId) || null, [profiles, selectedId]);
   const chatMessages = selected ? conversations[selected.id] || [] : [];
@@ -89,13 +90,39 @@ export default function WorkspacePage() {
   function openChat() { if (!selected) { openProfiles(); return; } window.localStorage.setItem(ACTIVE_PROFILE_KEY, selected.id); focusChat(); }
   function openProfiles() { window.location.href = "/workspace?view=profiles"; }
   function openDaily() { if (!selected) { openProfiles(); return; } window.localStorage.setItem(ACTIVE_PROFILE_KEY, selected.id); window.location.href = "/workspace/daily"; }
-  function sendChat(event: FormEvent<HTMLFormElement>) {
+  async function sendChat(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const question = chatInput.trim();
-    if (!question || !selected) return;
-    const reply = question.toLowerCase().includes("kundli") ? "I can open the Kundli studio for this profile. Use My Kundli to view the birth chart." : question.toLowerCase().includes("daily") || question.toLowerCase().includes("today") ? "Use Daily Astro for this profile's Panchang, Muhurat and current Gochar." : `For ${selected.name}, I can help with Kundli, current Gochar, Dasha, Nakshatra, Yoga/Dosha and the right report to open.`;
-    setConversations((current) => ({ ...current, [selected.id]: [...(current[selected.id] || []), { from: "user", text: question }, { from: "guide", text: reply }] }));
+    if (!question || !selected || chatLoading) return;
+    const profile = selected;
+    const priorMessages = chatMessages.slice(-8);
+    setConversations((current) => ({ ...current, [profile.id]: [...(current[profile.id] || []), { from: "user", text: question }] }));
     setChatInput("");
+    setChatLoading(true);
+    try {
+      const response = await fetch("/api/v1/astro/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          question,
+          profile_name: profile.name,
+          relationship: profile.relationship,
+          birth_datetime: profile.birth_datetime,
+          timezone: profile.timezone,
+          latitude: profile.latitude,
+          longitude: profile.longitude,
+          history: priorMessages.map((message) => ({ role: message.from === "user" ? "user" : "assistant", content: message.text.slice(0, 1500) })),
+        }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || typeof payload.answer !== "string") throw new Error(payload.detail || "Astro AI could not reply right now.");
+      setConversations((current) => ({ ...current, [profile.id]: [...(current[profile.id] || []), { from: "guide", text: payload.answer }] }));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Astro AI could not reply right now.";
+      setConversations((current) => ({ ...current, [profile.id]: [...(current[profile.id] || []), { from: "guide", text: message }] }));
+    } finally {
+      setChatLoading(false);
+    }
   }
 
   return <main className={`workspace-page${workspaceReady ? " workspace-ready" : " workspace-booting"}`}>
@@ -126,8 +153,9 @@ export default function WorkspacePage() {
             <header className="profile-chat-header"><div><span className="profile-chat-avatar">ॐ</span><span><strong>VEDA Astro</strong><small>Online · Profile: {selected.name}</small></span></div><span className="profile-chat-time"><small>LEFT TIME</small><b>00:00:00</b></span></header>
             <div className="profile-chat-feed">
               {chatMessages.length ? chatMessages.map((message, index) => <article className={message.from} key={index}><b>{message.from === "guide" ? "VEDA Astro" : "You"}</b><p>{message.text}</p></article>) : <article className="guide"><b>VEDA Astro</b><p>You are chatting for {selected.name}. Ask about Kundli, current Gochar, Dasha, Nakshatra, Yoga/Dosha or which report to open.</p></article>}
+              {chatLoading && <article className="guide" aria-live="polite"><b>VEDA Astro</b><p>Looking at your chart…</p></article>}
             </div>
-            <form className="profile-chat-input" onSubmit={sendChat}><input id="profile-chat-input" value={chatInput} onChange={(event) => setChatInput(event.target.value)} placeholder="Type your message here..."/><button type="submit" aria-label="Send message">➤</button></form>
+            <form className="profile-chat-input" onSubmit={sendChat}><input id="profile-chat-input" value={chatInput} onChange={(event) => setChatInput(event.target.value)} placeholder="Type your message here..." disabled={chatLoading}/><button type="submit" aria-label="Send message" disabled={chatLoading}>➤</button></form>
           </section>
         </> : <section className="workspace-welcome"><p>YOUR PRIVATE ASTROLOGY WORKSPACE</p><h2>Start with someone&apos;s birth details.</h2><span>Create a profile to unlock Kundli, Today Horoscope, Advanced studies and reports for that person.</span><button type="button" onClick={addProfile}>Add your first profile</button></section>}
       </section>

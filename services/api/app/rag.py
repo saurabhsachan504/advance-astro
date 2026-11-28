@@ -5,8 +5,12 @@ from .config import Settings
 
 COLLECTION = "astro_knowledge"
 
+def is_configured(settings: Settings) -> bool:
+    """Whether the optional local embedding service is ready for retrieval."""
+    return bool(settings.embedding_base_url and settings.embedding_model)
+
 async def _embed(text: str, settings: Settings) -> list[float]:
-    if not settings.embedding_base_url or not settings.embedding_model:
+    if not is_configured(settings):
         raise HTTPException(status_code=503, detail="Local embedding service is not configured")
     headers = {"Content-Type": "application/json"}
     if settings.embedding_api_key: headers["Authorization"] = f"Bearer {settings.embedding_api_key}"

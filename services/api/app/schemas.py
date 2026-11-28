@@ -69,6 +69,24 @@ class KnowledgeSearch(BaseModel):
     limit: int = Field(default=5, ge=1, le=10)
 
 
+class AstroChatHistoryMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=1500)
+
+
+class AstroChatRequest(ChartRequest):
+    question: str = Field(min_length=2, max_length=1200)
+    profile_name: str = Field(default="this profile", min_length=1, max_length=80)
+    relationship: str = Field(default="Profile", min_length=1, max_length=60)
+    history: list[AstroChatHistoryMessage] = Field(default_factory=list, max_length=8)
+
+
+class AstroChatResponse(BaseModel):
+    answer: str
+    sources: list[str] = Field(default_factory=list)
+    rag_used: bool = False
+
+
 class DashaRequest(ChartRequest):
     years: int = Field(default=20, ge=1, le=120)
 
