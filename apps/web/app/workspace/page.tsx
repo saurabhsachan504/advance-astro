@@ -10,6 +10,7 @@ type Profile = {
   id: string; name: string; relationship: string; birth_datetime: string;
   place?: string; timezone: string; latitude: number; longitude: number; updated_at: string;
 };
+type ChatMessage = { from: "user" | "guide"; text: string };
 
 const emptyDraft = (): Omit<Profile, "id" | "updated_at"> => ({
   name: "", relationship: "Self", birth_datetime: "1995-08-15T10:30", place: "",
@@ -27,8 +28,11 @@ export default function WorkspacePage() {
   const [draft, setDraft] = useState(emptyDraft());
   const [editingId, setEditingId] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
+  const [chatInput, setChatInput] = useState("");
+  const [conversations, setConversations] = useState<Record<string, ChatMessage[]>>({});
 
   const selected = useMemo(() => profiles.find((profile) => profile.id === selectedId) || null, [profiles, selectedId]);
+  const chatMessages = selected ? conversations[selected.id] || [] : [];
 
   useEffect(() => {
     const previousTheme = document.documentElement.dataset.theme;
@@ -71,8 +75,8 @@ export default function WorkspacePage() {
     const profile: Profile = { ...draft, name: draft.name.trim(), id: editingId || globalThis.crypto?.randomUUID?.() || `profile-${Date.now()}`, updated_at: new Date().toISOString() };
     const next = editingId ? profiles.map((item) => item.id === editingId ? profile : item) : [profile, ...profiles];
     persist(next); chooseProfile(profile.id); setModalOpen(false);
-    // New profiles begin directly in their profile-aware chat; edits remain here.
-    if (!editingId) window.location.href = "/workspace/chat";
+    // New profiles begin in their own integrated profile chat; edits remain here.
+    if (!editingId) window.location.href = "/workspace?view=profiles#astro-chat";
   }
   function removeProfile() {
     if (!selected || !window.confirm(`Remove ${selected.name} from this browser?`)) return;
@@ -85,9 +89,18 @@ export default function WorkspacePage() {
     if (tool === "kundli") { window.location.href = "/advanced/pro?tool=kundli&direct=1"; return; }
     window.location.href = `/advanced/pro?tool=${encodeURIComponent(tool)}`;
   }
-  function openChat() { if (!selected) { openProfiles(); return; } window.localStorage.setItem(ACTIVE_PROFILE_KEY, selected.id); window.location.href = "/workspace/chat"; }
+  function focusChat() { window.setTimeout(() => document.getElementById("profile-chat-input")?.focus(), 0); }
+  function openChat() { if (!selected) { openProfiles(); return; } window.localStorage.setItem(ACTIVE_PROFILE_KEY, selected.id); if (profileView) { focusChat(); return; } window.location.href = "/workspace?view=profiles#astro-chat"; }
   function openProfiles() { window.location.href = "/workspace?view=profiles"; }
   function openDaily() { if (!selected) { openProfiles(); return; } window.localStorage.setItem(ACTIVE_PROFILE_KEY, selected.id); window.location.href = "/workspace/daily"; }
+  function sendChat(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const question = chatInput.trim();
+    if (!question || !selected) return;
+    const reply = question.toLowerCase().includes("kundli") ? "I can open the Kundli studio for this profile. Use My Kundli to view the birth chart." : question.toLowerCase().includes("daily") || question.toLowerCase().includes("today") ? "Use Daily Astro for this profile's Panchang, Muhurat and current Gochar." : `For ${selected.name}, I can help with Kundli, current Gochar, Dasha, Nakshatra, Yoga/Dosha and the right report to open.`;
+    setConversations((current) => ({ ...current, [selected.id]: [...(current[selected.id] || []), { from: "user", text: question }, { from: "guide", text: reply }] }));
+    setChatInput("");
+  }
 
   if (!profileView) return <main className="workspace-page workspace-home-page">
     <header className="workspace-header">
@@ -132,13 +145,19 @@ export default function WorkspacePage() {
         {selected ? <>
           <div className="workspace-intro"><div><p>SELECTED PROFILE</p><h2>{selected.name}&apos;s cosmic workspace</h2><span>{selected.relationship} · {selected.place || `${selected.latitude.toFixed(4)}, ${selected.longitude.toFixed(4)}`} · {selected.timezone}</span></div><div className="profile-actions"><button type="button" onClick={editProfile}>Edit profile</button><button type="button" onClick={removeProfile}>Remove</button></div></div>
           <section className="birth-snapshot"><div className="snapshot-wheel" aria-hidden="true"><span>ॐ</span><i>RASHI</i></div><div><p>BIRTH REFERENCE</p><h3>{new Date(selected.birth_datetime).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</h3><span>{selected.place || "Location saved"} · {selected.latitude.toFixed(4)}, {selected.longitude.toFixed(4)}</span></div><button type="button" onClick={() => openTool("kundli")}>Open Kundli studio</button></section>
-          <section className="workspace-actions" aria-label="Selected profile actions">
-            <button className="action-chat" type="button" onClick={openChat}><b>✦</b><span><strong>Ask AI Astro</strong><small>Open profile-aware chat</small></span></button>
+          <section className="workspace-actions profile-tool-actions" aria-label="Selected profile actions">
+            <button className="action-chat" type="button" onClick={focusChat}><b>✦</b><span><strong>Ask AI Astro</strong><small>Ask about this profile</small></span></button>
             <button type="button" onClick={() => openTool("kundli")}><b>◇</b><span><strong>My Kundli</strong><small>North, South & wheel charts</small></span></button>
             <button type="button" onClick={openDaily}><b>☼</b><span><strong>Daily Astro</strong><small>Panchang, Muhurat & transits</small></span></button>
             <button className="action-advanced" type="button" onClick={() => openTool("dasha")}><b>⌘</b><span><strong>Advanced</strong><small>Open all 16 astrology studios</small></span></button>
           </section>
-          <section className="daily-panel"><div><p>DAILY ASTRO</p><h3>One profile. Every useful next step.</h3><span>Use Today Horoscope for live transits or Advanced for Dasha, KP, Jaimini, Nakshatra, Yoga/Dosha, reports and more.</span></div><div className="daily-orbit" aria-hidden="true"><i/><i/><b>☾</b></div></section>
+          <section className="profile-chat-panel" id="astro-chat" aria-label={`VEDA Astro chat for ${selected.name}`}>
+            <header className="profile-chat-header"><div><span className="profile-chat-avatar">ॐ</span><span><strong>VEDA Astro</strong><small>Online · Profile: {selected.name}</small></span></div><span className="profile-chat-time"><small>LEFT TIME</small><b>00:00:00</b></span></header>
+            <div className="profile-chat-feed">
+              {chatMessages.length ? chatMessages.map((message, index) => <article className={message.from} key={index}><b>{message.from === "guide" ? "VEDA Astro" : "You"}</b><p>{message.text}</p></article>) : <article className="guide"><b>VEDA Astro</b><p>You are chatting for {selected.name}. Ask about Kundli, current Gochar, Dasha, Nakshatra, Yoga/Dosha or which report to open.</p></article>}
+            </div>
+            <form className="profile-chat-input" onSubmit={sendChat}><input id="profile-chat-input" value={chatInput} onChange={(event) => setChatInput(event.target.value)} placeholder="Type your message here..."/><button type="submit" aria-label="Send message">➤</button></form>
+          </section>
         </> : <section className="workspace-welcome"><p>YOUR PRIVATE ASTROLOGY WORKSPACE</p><h2>Start with someone&apos;s birth details.</h2><span>Create a profile to unlock Kundli, Today Horoscope, Advanced studies and reports for that person.</span><button type="button" onClick={addProfile}>Add your first profile</button></section>}
       </section>
     </section>
