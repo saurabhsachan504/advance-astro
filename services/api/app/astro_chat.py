@@ -52,6 +52,12 @@ Do not invent placements, dashas, transit events, sources, remedies, mantras, or
 medical, legal, financial, gambling, self-harm, or emergency advice; respond kindly and recommend a qualified
 professional for such decisions. If the question is outside astrology, say you can help with astrology-related
 guidance and invite an astrology question.
+
+When calculated_chart_facts contains current_gochar, the visitor asked about a live transit. Lead with a short
+"current calculated facts" paragraph: state the local calculation time, the current dasha/antardasha when
+available, and two to four actual transit placements with their sign and natal-lagna house. Then explain their
+traditional meaning cautiously. Use only the supplied calculated facts, never replace them with generic transit
+language, and never invent a transit that is absent from the context.
 """
 
 
@@ -232,6 +238,49 @@ def _hindi_chart_context(chart_context: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _hindi_gochar_context(gochar_context: dict[str, Any]) -> dict[str, Any]:
+    """Translate transit values before they reach a Hindi-only model response."""
+    phase = {
+        "Rising phase": "आरंभिक चरण",
+        "Peak phase": "मध्य चरण",
+        "Setting phase": "अंतिम चरण",
+        "Outside Sade Sati": "साढ़ेसाती से बाहर",
+    }
+    aspects = {
+        "conjunction": "युति",
+        "square": "चतुर्थ कोण",
+        "trine": "त्रिकोण",
+        "opposition": "सामने का कोण",
+    }
+    return {
+        "calculation_time": gochar_context["at"],
+        "planet_positions_from_natal_lagna": [
+            {
+                "planet": _hindi_term(planet["name"]),
+                "sign": _hindi_term(planet["sign"]),
+                "house_from_lagna": planet["house_from_lagna"],
+                "degrees_in_sign": planet["degrees_in_sign"],
+                "retrograde": "हाँ" if planet["retrograde"] else "नहीं",
+            }
+            for planet in gochar_context["planets"]
+        ],
+        "sade_sati": {
+            "natal_moon_sign": _hindi_term(gochar_context["sade_sati"]["natal_moon_sign"]),
+            "transit_saturn_sign": _hindi_term(gochar_context["sade_sati"]["transit_saturn_sign"]),
+            "phase": phase.get(gochar_context["sade_sati"]["phase"], "निर्धारित नहीं"),
+        },
+        "major_contacts": [
+            {
+                "transit": _hindi_term(contact["transit"]),
+                "natal": _hindi_term(contact["natal"]),
+                "aspect": aspects.get(contact["aspect"], contact["aspect"]),
+                "orb": contact["orb"],
+            }
+            for contact in gochar_context["major_contacts"]
+        ],
+    }
+
+
 def _compact_chart_context(request: AstroChatRequest, settings: Settings) -> dict[str, Any]:
     chart = calculate_chart(request, settings)
     dasha = vimshottari_dasha(
@@ -270,7 +319,10 @@ def _compact_chart_context(request: AstroChatRequest, settings: Settings) -> dic
 
 def _needs_transit(question: str) -> bool:
     text = question.lower()
-    keywords = ("gochar", "transit", "today", "today's", "aaj", "abhi", "current", "sade sati", "shani")
+    keywords = (
+        "gochar", "transit", "today", "today's", "aaj", "abhi", "current", "sade sati", "shani",
+        "गोचर", "आज", "अभी", "वर्तमान", "साढ़े साती", "शनि",
+    )
     return any(keyword in text for keyword in keywords)
 
 
@@ -303,6 +355,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         )
         chart_context["current_gochar"] = {
             "at": transit["transit_local_datetime"],
+            "planets": transit["planets"],
             "sade_sati": transit["sade_sati"],
             "major_contacts": transit["major_contacts"][:8],
         }
@@ -314,11 +367,14 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         for item in passages
     ]
     history = [{"role": item.role, "content": item.content} for item in request.history[-8:]]
+    calculated_facts = _hindi_chart_context(chart_context) if response_language.startswith("Hindi") else chart_context
+    if response_language.startswith("Hindi") and chart_context.get("current_gochar"):
+        calculated_facts["current_gochar"] = _hindi_gochar_context(chart_context["current_gochar"])
     user_context = {
         "profile": {"name": request.profile_name, "relationship": request.relationship},
         "question": request.question,
         "response_language": response_language,
-        "calculated_chart_facts": _hindi_chart_context(chart_context) if response_language.startswith("Hindi") else chart_context,
+        "calculated_chart_facts": calculated_facts,
         "retrieved_reference_passages": references,
     }
     messages = [

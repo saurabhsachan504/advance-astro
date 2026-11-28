@@ -1,6 +1,7 @@
 from datetime import date, datetime
 from typing import Literal
-from pydantic import BaseModel, Field, field_validator
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 class ChartRequest(BaseModel):
     birth_datetime: datetime
@@ -15,6 +16,18 @@ class ChartRequest(BaseModel):
         if value.tzinfo is not None:
             raise ValueError("birth_datetime must be local time without an offset; send timezone separately")
         return value
+
+    @model_validator(mode="after")
+    def validate_birth_context(self) -> "ChartRequest":
+        """Reject impossible profile inputs before any chart or transit calculation."""
+        try:
+            zone = ZoneInfo(self.timezone)
+        except ZoneInfoNotFoundError as exc:
+            raise ValueError("timezone must be a valid IANA zone, e.g. Asia/Kolkata") from exc
+        local_now = datetime.now(zone).replace(tzinfo=None)
+        if self.birth_datetime > local_now:
+            raise ValueError("birth_datetime cannot be in the future")
+        return self
 
 class Planet(BaseModel):
     name: str

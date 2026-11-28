@@ -354,7 +354,7 @@ def gochar(request: TransitRequest, settings: Settings) -> dict:
         code = PLANETS.get(body.name)
         # Ketu is derived as the point opposite Rahu, so it has Rahu's motion.
         speed = rahu_speed if body.name == "Ketu" else swe.calc_ut(transit_jd, code, flags)[0][3]
-        rows.append({"name": body.name, "longitude": body.longitude, "sign": body.sign, "house_from_lagna": _whole_sign_house(body.longitude, natal_asc), "speed_longitude_deg_day": round(speed, 6), "retrograde": speed < 0, "natal_sign": next(item.sign for item in natal if item.name == body.name)})
+        rows.append({"name": body.name, "longitude": body.longitude, "degrees_in_sign": round(body.longitude % 30, 4), "sign": body.sign, "house_from_lagna": _whole_sign_house(body.longitude, natal_asc), "speed_longitude_deg_day": round(speed, 6), "retrograde": speed < 0, "natal_sign": next(item.sign for item in natal if item.name == body.name)})
     natal_moon = next(item for item in natal if item.name == "Moon")
     transit_saturn = next(item for item in transit if item.name == "Saturn")
     moon_sign, saturn_sign = int(natal_moon.longitude // 30), int(transit_saturn.longitude // 30)
