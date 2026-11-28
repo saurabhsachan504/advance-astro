@@ -1,7 +1,7 @@
 const HINGLISH_MARKERS = new Set([
   "aaj", "abhi", "acha", "achha", "aapka", "apka", "aur", "batao", "bataiye", "hai", "hain", "hoga", "hogi",
-  "kya", "ka", "ki", "ke", "kab", "kaise", "kyu", "kyun", "kundli", "lagna", "mera", "meri", "mere", "mujhe",
-  "rahu", "ketu", "dasha", "gochar", "shadi", "shaadi", "swabhav", "vivah", "yog",
+  "kya", "ka", "ki", "ke", "kab", "kaise", "kyu", "kyun", "mera", "meri", "mere", "mujhe",
+  "shadi", "shaadi", "swabhav", "vivah",
 ]);
 
 const HINDI_WORDS: Record<string, string> = {
