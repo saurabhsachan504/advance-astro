@@ -76,3 +76,10 @@ main.workspace-page.workspace-booting,main.workspace-page.workspace-booting~.loc
 /* Original VEDA guide artwork: a fictional Jyotishi avatar, not a real guru or deity. */
 .profile-chat-avatar,.bot-avatar{overflow:hidden;background:#2e216b!important;flex:none}
 .profile-chat-avatar img,.bot-avatar img{display:block;width:100%;height:100%;object-fit:cover}
+
+/* Keep the shared location and language controls together at the workspace's right edge. */
+@media(min-width:721px){
+  main.workspace-page~.language-toggle{top:12px;right:12px;bottom:auto}
+  main.workspace-page~.location-search{top:12px;right:108px;bottom:auto;left:auto}
+  main.workspace-page~.location-search .location-search-panel{position:absolute;top:47px;right:0;margin-bottom:0}
+}
