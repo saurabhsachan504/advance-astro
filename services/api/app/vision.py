@@ -33,6 +33,17 @@ def visual_consultation_prompt(subject: str) -> str:
         "Do not predict the visitor's future from the image alone."
     )
 
+
+def visual_context_for_chart(subject: str, interpretation: str) -> str:
+    """Keep visual symbolism clearly subordinate to deterministic chart facts."""
+    return (
+        f"The visitor also shared an optional {subject} image. Its traditional visual-symbolism note was: "
+        f"{interpretation}\n\n"
+        "Treat this note only as cautious entertainment context. Do not use it as evidence for a person's "
+        "character, health, future, marriage, job, money, or exact timing. Any event or timing statement must "
+        "come only from the calculated birth chart, dasha, and gochar facts supplied for this profile."
+    )
+
 def inspect_image(content: bytes, content_type: str) -> dict[str, float | int | str]:
     if content_type not in ALLOWED_MIME:
         raise HTTPException(status_code=415, detail="Only JPEG, PNG, and WEBP palm/face images are supported")

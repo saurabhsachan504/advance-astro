@@ -22,7 +22,7 @@ from .reports import chart_report, premium_report
 from .schemas import AstroChatRequest, AstroChatResponse, AstrocartographyRequest, CalendarMonthRequest, CalendarRequest, ChartRequest, ChartResponse, DashaRequest, FeedbackCreate, ForecastCreate, ForecastResponse, GocharDashboardRequest, JaiminiRequest, KPRequest, KnowledgeChunkCreate, KnowledgeSearch, KundliRequest, MatchmakingRequest, MuhuratRequest, NakshatraRequest, NumerologyRequest, PrashnaRequest, PremiumReportRequest, ReportRequest, TimelineRequest, TransitRequest, UploadIntentRequest, VarshaphalRequest, YogaDoshaRequest
 from .studios import astrocartography, numerology
 from .timeline import dasha_gochar_timeline
-from .vision import interpret_symbolic_image
+from .vision import interpret_symbolic_image, visual_context_for_chart
 
 settings = get_settings()
 app = FastAPI(title=settings.app_name, version=settings.engine_version, docs_url="/docs")
@@ -202,6 +202,13 @@ async def visual_reading(
     image: UploadFile = File(...),
     subject: str = Form(..., pattern="^(palm|face)$"),
     consent_visual_analysis: bool = Form(...),
+    question: str | None = Form(default=None),
+    profile_name: str | None = Form(default=None),
+    relationship: str | None = Form(default=None),
+    birth_datetime: datetime | None = Form(default=None),
+    timezone: str | None = Form(default=None),
+    latitude: float | None = Form(default=None),
+    longitude: float | None = Form(default=None),
 ) -> dict:
     """Runs a local vision model; raw images are never written to disk in this MVP."""
     if not consent_visual_analysis:
@@ -210,7 +217,28 @@ async def visual_reading(
     if len(content) > settings.max_upload_bytes:
         raise HTTPException(status_code=413, detail="Image exceeds 10 MB limit")
     result = await interpret_symbolic_image(content, image.content_type or "", subject, settings)
-    return {"subject": subject, **result, "notice": "Visual symbolism is optional spiritual guidance; it is not identity, medical, personality, or future verification."}
+    question = (question or "").strip()
+    chart_fields = (profile_name, relationship, birth_datetime, timezone, latitude, longitude)
+    response = {"subject": subject, **result, "notice": "Visual symbolism is optional spiritual guidance; it is not identity, medical, personality, or future verification."}
+    if not question:
+        return response
+    if not all(field is not None and field != "" for field in chart_fields):
+        raise HTTPException(status_code=422, detail="Select a complete birth profile before asking a personal visual-guidance question")
+    chart_request = AstroChatRequest(
+        question=question,
+        profile_name=profile_name,
+        relationship=relationship,
+        birth_datetime=birth_datetime,
+        timezone=timezone,
+        latitude=latitude,
+        longitude=longitude,
+        history=[{"role": "assistant", "content": visual_context_for_chart(subject, result["interpretation"])}],
+    )
+    consultation = await answer_astro_question(chart_request, settings)
+    response["profile_consultation"] = consultation["answer"]
+    response["sources"] = consultation["sources"]
+    response["rag_used"] = consultation["rag_used"]
+    return response
 
 @app.post("/v1/forecasts", response_model=ForecastResponse)
 def add_forecast(request: ForecastCreate) -> ForecastResponse:

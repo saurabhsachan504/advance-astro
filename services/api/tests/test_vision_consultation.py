@@ -1,4 +1,4 @@
-from app.vision import VISUAL_CONSULTATION_SYSTEM_PROMPT, visual_consultation_prompt
+from app.vision import VISUAL_CONSULTATION_SYSTEM_PROMPT, visual_consultation_prompt, visual_context_for_chart
 
 
 def test_visual_consultation_uses_a_warm_but_bounded_style():
@@ -14,3 +14,11 @@ def test_visual_prompt_keeps_the_image_subject_explicit():
 
     assert "user-consented palm image" in prompt
     assert "Do not predict" in prompt
+
+
+def test_visual_context_cannot_be_used_as_a_timing_source():
+    context = visual_context_for_chart("palm", "A line is visibly curved.")
+
+    assert "optional palm image" in context
+    assert "not use it as evidence" in context
+    assert "only from the calculated birth chart, dasha, and gochar facts" in context
