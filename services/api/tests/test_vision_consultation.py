@@ -16,6 +16,12 @@ def test_visual_prompt_keeps_the_image_subject_explicit():
     assert "Do not predict" in prompt
 
 
+def test_visual_prompt_can_classify_the_uploaded_subject_for_chat():
+    prompt = visual_consultation_prompt("auto")
+
+    assert "determine whether the uploaded image is a palm or a face" in prompt
+
+
 def test_visual_context_cannot_be_used_as_a_timing_source():
     context = visual_context_for_chart("palm", "A line is visibly curved.")
 

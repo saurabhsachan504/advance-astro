@@ -200,7 +200,7 @@ def upload_intent(request: UploadIntentRequest) -> dict:
 @app.post("/v1/visual-readings")
 async def visual_reading(
     image: UploadFile = File(...),
-    subject: str = Form(..., pattern="^(palm|face)$"),
+    subject: str = Form(..., pattern="^(palm|face|auto)$"),
     consent_visual_analysis: bool = Form(...),
     question: str | None = Form(default=None),
     profile_name: str | None = Form(default=None),

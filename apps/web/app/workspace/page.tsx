@@ -5,6 +5,7 @@ import { normaliseHindiChatReply, shouldUseHindiReply } from "../hindi-chat";
 
 const PROFILE_STORAGE_KEY = "veda-saved-profiles";
 const ACTIVE_PROFILE_KEY = "veda-active-profile";
+const VISUAL_CONSENT_KEY = "veda-visual-analysis-consent-v1";
 // Kept in the server-rendered markup so a live deployment can be verified
 // without exposing a visual debug label to visitors.
 const WORKSPACE_RELEASE = "source-indicator-v2-20261128";
@@ -75,9 +76,7 @@ export default function WorkspacePage() {
   const [chatLoading, setChatLoading] = useState(false);
   const [visualFile, setVisualFile] = useState<File | null>(null);
   const [visualPreview, setVisualPreview] = useState("");
-  const [visualSubject, setVisualSubject] = useState<"palm" | "face">("palm");
-  const [visualConsent, setVisualConsent] = useState(false);
-  const [visualError, setVisualError] = useState("");
+  const [visualConsentModal, setVisualConsentModal] = useState(false);
   const chatFeedRef = useRef<HTMLDivElement>(null);
   const visualInputRef = useRef<HTMLInputElement>(null);
 
@@ -148,22 +147,23 @@ export default function WorkspacePage() {
     const next = event.target.files?.[0] || null;
     event.target.value = "";
     if (!next) return;
-    setVisualFile(next); setVisualPreview(URL.createObjectURL(next)); setVisualConsent(false); setVisualError("");
+    setVisualFile(next); setVisualPreview(URL.createObjectURL(next));
+    if (window.localStorage.getItem(VISUAL_CONSENT_KEY) !== "accepted") setVisualConsentModal(true);
   }
-  function clearVisualImage() { setVisualFile(null); setVisualPreview(""); setVisualConsent(false); setVisualError(""); }
+  function clearVisualImage() { setVisualFile(null); setVisualPreview(""); setVisualConsentModal(false); }
   async function sendVisualChat() {
     if (!selected || !visualFile || chatLoading) return;
-    if (!visualConsent) { setVisualError("Please confirm consent before analysing the image."); return; }
+    if (window.localStorage.getItem(VISUAL_CONSENT_KEY) !== "accepted") { setVisualConsentModal(true); return; }
     const profile = selected;
     const image = visualFile;
     const preview = visualPreview;
     const question = chatInput.trim();
-    const imageLabel = question || `${visualSubject === "palm" ? "Palm" : "Face"} image shared for traditional guidance.`;
+    const imageLabel = question || "Image shared for traditional guidance.";
     setConversations((current) => ({ ...current, [profile.id]: [...(current[profile.id] || []), { from: "user", text: imageLabel, imagePreview: preview }, { from: "guide", text: "", streaming: true, hindi: true }] }));
     setChatInput(""); clearVisualImage(); setChatLoading(true);
     try {
       const form = new FormData();
-      form.append("image", image); form.append("subject", visualSubject); form.append("consent_visual_analysis", "true");
+      form.append("image", image); form.append("subject", "auto"); form.append("consent_visual_analysis", "true");
       form.append("profile_name", profile.name); form.append("relationship", profile.relationship);
       form.append("birth_datetime", profile.birth_datetime); form.append("timezone", profile.timezone);
       form.append("latitude", String(profile.latitude)); form.append("longitude", String(profile.longitude));
@@ -186,6 +186,7 @@ export default function WorkspacePage() {
   }
   async function sendChat(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (visualFile) { await sendVisualChat(); return; }
     const question = chatInput.trim();
     if (!question || !selected || chatLoading) return;
     const profile = selected;
@@ -285,13 +286,14 @@ export default function WorkspacePage() {
             <div className="profile-chat-feed" ref={chatFeedRef}>
               {chatMessages.length ? chatMessages.map((message, index) => <article className={`${message.from}${message.from === "guide" ? " consultation-reply" : ""}${message.streaming ? " streaming" : ""}`} key={index}><b>{message.from === "guide" ? "VEDA Astro" : "You"}</b><div className="chat-message-content">{message.from === "guide" ? message.text ? formatAstroReply(message.text, Boolean(message.hindi) || /[\u0900-\u097f]/.test(message.text)) : <span className="astro-thinking">Preparing your personalised reading</span> : <>{message.imagePreview ? <img src={message.imagePreview} alt="Uploaded palm or face" style={{ display: "block", width: "min(190px, 100%)", maxHeight: "190px", marginBottom: "7px", borderRadius: "8px", objectFit: "cover" }}/> : null}{message.text}</>}</div>{message.from === "guide" && message.ragUsed && message.sources?.length ? <aside className="chat-knowledge-sources" aria-label="Referenced knowledge"><span>{message.hindi ? "संदर्भित ज्ञान" : "Referenced knowledge"}</span><div>{message.sources.slice(0, 3).map((source) => <small key={source}>{source}</small>)}</div></aside> : null}</article>) : <article className="guide consultation-reply"><b>VEDA Astro</b><div className="chat-message-content">You are chatting for {selected.name}. Ask about Kundli, current Gochar, Dasha, Nakshatra, Yoga/Dosha or which report to open.</div></article>}
             </div>
-            {visualFile ? <div style={{ display: "flex", alignItems: "center", gap: "8px", padding: "7px 10px", borderTop: "1px solid #e0e3e9", background: "#fffaf8", fontSize: "10px", color: "#4c5870" }}><img src={visualPreview} alt="Selected visual upload" style={{ width: "34px", height: "34px", borderRadius: "6px", objectFit: "cover" }}/><button type="button" onClick={() => setVisualSubject("palm")} style={{ border: 0, borderRadius: "6px", padding: "5px 7px", background: visualSubject === "palm" ? "#7b42b8" : "#eeeaf2", color: visualSubject === "palm" ? "#fff" : "#445" }}>Palm</button><button type="button" onClick={() => setVisualSubject("face")} style={{ border: 0, borderRadius: "6px", padding: "5px 7px", background: visualSubject === "face" ? "#7b42b8" : "#eeeaf2", color: visualSubject === "face" ? "#fff" : "#445" }}>Face</button><label style={{ display: "flex", alignItems: "center", gap: "4px", marginLeft: "auto" }}><input type="checkbox" checked={visualConsent} onChange={(event) => setVisualConsent(event.target.checked)}/> Consent</label><button type="button" onClick={sendVisualChat} disabled={chatLoading} style={{ border: 0, borderRadius: "6px", padding: "6px 8px", background: "#7b42b8", color: "#fff", fontWeight: 800, fontSize: "10px" }}>Analyse in chat</button><button type="button" onClick={clearVisualImage} aria-label="Remove selected image" style={{ border: 0, background: "transparent", color: "#8d5360", fontSize: "16px" }}>×</button></div> : null}{visualError ? <p style={{ margin: 0, padding: "5px 10px", background: "#fff0ee", color: "#a2463b", fontSize: "10px" }}>{visualError}</p> : null}
-            <form className="profile-chat-input" onSubmit={sendChat}><input id="profile-chat-input" value={chatInput} onChange={(event) => setChatInput(event.target.value)} placeholder={visualFile ? "Optional question: job, marriage or another topic..." : "Type your message here..."} disabled={chatLoading}/><input ref={visualInputRef} type="file" accept="image/jpeg,image/png,image/webp" onChange={chooseVisualImage} style={{ display: "none" }}/><button className="profile-chat-visual" style={{ width: "auto", minWidth: "94px", padding: "0 9px", background: "#f3eafe", color: "#713a9d", fontSize: "10px", fontWeight: 800, whiteSpace: "nowrap" }} type="button" onClick={() => visualInputRef.current?.click()} aria-label="Attach a palm or face image" disabled={chatLoading}>✋ Palm &amp; Face</button><button type="submit" aria-label="Send message" disabled={chatLoading}>➤</button></form>
+            {visualFile ? <div style={{ display: "flex", alignItems: "center", gap: "8px", padding: "6px 10px", borderTop: "1px solid #e0e3e9", background: "#fff" }}><img src={visualPreview} alt="Selected image" style={{ width: "32px", height: "32px", borderRadius: "6px", objectFit: "cover" }}/><span style={{ color: "#58657b", fontSize: "10px" }}>Photo ready · Press Enter to send</span><button type="button" onClick={clearVisualImage} aria-label="Remove selected image" style={{ marginLeft: "auto", border: 0, background: "transparent", color: "#8d5360", fontSize: "16px" }}>×</button></div> : null}
+            <form className="profile-chat-input" onSubmit={sendChat}><input id="profile-chat-input" value={chatInput} onChange={(event) => setChatInput(event.target.value)} placeholder={visualFile ? "Ask about job, marriage, career or another topic..." : "Type your message here..."} disabled={chatLoading}/><input ref={visualInputRef} type="file" accept="image/jpeg,image/png,image/webp" onChange={chooseVisualImage} style={{ display: "none" }}/><button className="profile-chat-visual" style={{ width: "36px", minWidth: "36px", padding: 0, background: "#f3eafe", color: "#713a9d", fontSize: "16px" }} type="button" onClick={() => visualInputRef.current?.click()} aria-label="Attach a palm or face image" title="Attach Palm or Face image" disabled={chatLoading}>📎</button><button type="submit" aria-label="Send message" disabled={chatLoading}>➤</button></form>
           </section>
         </> : <section className="workspace-welcome"><p>YOUR PRIVATE ASTROLOGY WORKSPACE</p><h2>Start with someone&apos;s birth details.</h2><span>Create a profile to unlock Kundli, Today Horoscope, Advanced studies and reports for that person.</span><button type="button" onClick={addProfile}>Add your first profile</button></section>}
       </section>
     </section>
 
+    {visualConsentModal && <div style={{ position: "fixed", inset: 0, zIndex: 30, display: "grid", placeItems: "center", padding: "18px", background: "rgba(27,24,38,.45)" }} role="presentation"><section role="dialog" aria-modal="true" aria-label="Visual analysis consent" style={{ width: "min(420px, 100%)", padding: "22px", borderRadius: "16px", background: "#fff", color: "#26354b", boxShadow: "0 20px 55px rgba(0,0,0,.24)" }}><p style={{ margin: 0, color: "#7a42a9", fontSize: "10px", fontWeight: 900, letterSpacing: "1px" }}>ONE-TIME PHOTO CONSENT</p><h2 style={{ margin: "8px 0", fontFamily: "Georgia, serif" }}>Use Palm &amp; Face guidance?</h2><p style={{ margin: 0, color: "#5b687d", fontSize: "13px", lineHeight: 1.55 }}>Your image will be processed for optional spiritual entertainment and is not stored by this app. It is not used for identity, health, legal, financial, or guaranteed future claims.</p><div style={{ display: "flex", justifyContent: "flex-end", gap: "8px", marginTop: "18px" }}><button type="button" onClick={clearVisualImage} style={{ padding: "9px 12px", border: "1px solid #d9d1e0", borderRadius: "8px", background: "#fff", color: "#526078", fontWeight: 800 }}>Cancel</button><button type="button" onClick={() => { window.localStorage.setItem(VISUAL_CONSENT_KEY, "accepted"); setVisualConsentModal(false); }} style={{ padding: "9px 12px", border: 0, borderRadius: "8px", background: "linear-gradient(135deg,#7440b2,#b52fcf)", color: "#fff", fontWeight: 900 }}>I Agree</button></div></section></div>}
     {modalOpen && <div className="profile-modal-backdrop" role="presentation"><section className="profile-modal" role="dialog" aria-modal="true" aria-labelledby="profile-modal-title"><header><div><p>{editingId ? "EDIT PROFILE" : "NEW PROFILE"}</p><h2 id="profile-modal-title">{editingId ? "Update profile" : "Add profile"}</h2></div><button type="button" onClick={() => setModalOpen(false)} aria-label="Close">×</button></header><form onSubmit={saveProfile}><label className="wide"><span>Name</span><input required value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} placeholder="e.g. Vinay Pathak" maxLength={60}/></label><label><span>Date & time of birth</span><input required type="datetime-local" value={draft.birth_datetime} onChange={(event) => setDraft({ ...draft, birth_datetime: event.target.value })}/></label><label><span>Relationship</span><select value={draft.relationship} onChange={(event) => setDraft({ ...draft, relationship: event.target.value })}>{relationships.map((relation) => <option key={relation}>{relation}</option>)}</select></label><label className="wide"><span>Birth place / location</span><div className="place-input"><input value={draft.place || ""} onChange={(event) => setDraft({ ...draft, place: event.target.value })} placeholder="Search with Set location or type a place"/><button type="button" onClick={openLocation}>Set location</button></div></label><label><span>Latitude</span><input required type="number" step="any" value={draft.latitude} onChange={(event) => setDraft({ ...draft, latitude: Number(event.target.value) })}/></label><label><span>Longitude</span><input required type="number" step="any" value={draft.longitude} onChange={(event) => setDraft({ ...draft, longitude: Number(event.target.value) })}/></label><label className="wide"><span>Time zone</span><input required value={draft.timezone} onChange={(event) => setDraft({ ...draft, timezone: event.target.value })}/></label><p className="location-help">Set location opens the existing city search. Selecting a city fills place, coordinates and time zone automatically.</p><footer><button type="button" onClick={() => setModalOpen(false)}>Cancel</button><button type="submit">{editingId ? "Save changes" : "Save profile"}</button></footer></form></section></div>}
   </main>;
 }

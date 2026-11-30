@@ -27,8 +27,14 @@ claim of scientific or professional verification. This is optional spiritual ent
 
 
 def visual_consultation_prompt(subject: str) -> str:
+    subject_instruction = (
+        "First determine whether the uploaded image is a palm or a face, and use only the corresponding "
+        "visible traditional symbolism."
+        if subject == "auto" else
+        f"This is a user-consented {subject} image."
+    )
     return (
-        f"This is a user-consented {subject} image. Give a careful traditional visual-symbolism consultation "
+        f"{subject_instruction} Give a careful traditional visual-symbolism consultation "
         "that follows the system instructions. Keep every observation grounded in what is visible. "
         "Do not predict the visitor's future from the image alone."
     )
@@ -36,8 +42,9 @@ def visual_consultation_prompt(subject: str) -> str:
 
 def visual_context_for_chart(subject: str, interpretation: str) -> str:
     """Keep visual symbolism clearly subordinate to deterministic chart facts."""
+    subject_label = "palm or face" if subject == "auto" else subject
     return (
-        f"The visitor also shared an optional {subject} image. Its traditional visual-symbolism note was: "
+        f"The visitor also shared an optional {subject_label} image. Its traditional visual-symbolism note was: "
         f"{interpretation}\n\n"
         "Treat this note only as cautious entertainment context. Do not use it as evidence for a person's "
         "character, health, future, marriage, job, money, or exact timing. Any event or timing statement must "
