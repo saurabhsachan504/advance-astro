@@ -54,11 +54,13 @@ main.workspace-kundli-page{max-width:none!important;min-height:100vh;padding:20p
 /* Natural Consultation Mode: short paragraphs stay together in one clear reply card. */
 .profile-chat-feed article.guide.consultation-reply .chat-message-content{display:grid;gap:10px}
 .profile-chat-feed article.guide.consultation-reply .chat-message-content>p{margin:0}
+.profile-chat-feed article.guide.consultation-reply .chat-message-content>.astro-direct-answer{padding:10px 12px;border:1px solid #d8bbed;border-left:4px solid #7b42b8;border-radius:9px;background:linear-gradient(90deg,#f5edff,#fcf8ff);color:#2d1d43;font-weight:650;line-height:1.65}
+.profile-chat-feed article.guide.consultation-reply .chat-message-content>.astro-direct-answer>span{display:inline-block;margin-right:7px;color:#6b32a7;font-weight:900}
 .profile-chat-feed article.guide.consultation-reply .chat-message-content>.astro-list-item{display:grid;grid-template-columns:auto 1fr;gap:7px;color:#26354d;font-size:14px;line-height:1.6}
 .profile-chat-feed article.guide.consultation-reply .chat-message-content>.astro-list-item>span{color:#b65531;font-weight:900}
 .full-chat-feed article.guide.consultation-reply{gap:10px}
 .full-chat-feed article.guide.consultation-reply>p{margin:0;line-height:1.55}
-@media(min-width:721px){.profile-chat-feed article.guide.consultation-reply .chat-message-content{gap:8px}.profile-chat-feed article.guide.consultation-reply .chat-message-content>.astro-list-item{font-size:12px;line-height:1.55}}
+@media(min-width:721px){.profile-chat-feed article.guide.consultation-reply .chat-message-content{gap:8px}.profile-chat-feed article.guide.consultation-reply .chat-message-content>.astro-direct-answer{padding:8px 10px;font-size:12px;line-height:1.6}.profile-chat-feed article.guide.consultation-reply .chat-message-content>.astro-list-item{font-size:12px;line-height:1.55}}
 
 /* Do not paint an incorrect route while browser-local profiles are being restored. */
 main.workspace-page.workspace-booting,main.workspace-page.workspace-booting~.location-search,main.workspace-page.workspace-booting~.language-toggle{visibility:hidden}
