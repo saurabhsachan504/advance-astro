@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { ChangeEvent, FormEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { normaliseHindiChatReply, shouldUseHindiReply } from "../hindi-chat";
 
 const PROFILE_STORAGE_KEY = "veda-saved-profiles";
@@ -16,7 +16,7 @@ type Profile = {
 };
 type ChatMessage = {
   from: "user" | "guide"; text: string; streaming?: boolean; hindi?: boolean;
-  sources?: string[]; ragUsed?: boolean;
+  sources?: string[]; ragUsed?: boolean; imagePreview?: string;
 };
 
 const emptyDraft = (): Omit<Profile, "id" | "updated_at"> => ({
@@ -73,7 +73,13 @@ export default function WorkspacePage() {
   const [chatInput, setChatInput] = useState("");
   const [conversations, setConversations] = useState<Record<string, ChatMessage[]>>({});
   const [chatLoading, setChatLoading] = useState(false);
+  const [visualFile, setVisualFile] = useState<File | null>(null);
+  const [visualPreview, setVisualPreview] = useState("");
+  const [visualSubject, setVisualSubject] = useState<"palm" | "face">("palm");
+  const [visualConsent, setVisualConsent] = useState(false);
+  const [visualError, setVisualError] = useState("");
   const chatFeedRef = useRef<HTMLDivElement>(null);
+  const visualInputRef = useRef<HTMLInputElement>(null);
 
   const selected = useMemo(() => profiles.find((profile) => profile.id === selectedId) || null, [profiles, selectedId]);
   const chatMessages = selected ? conversations[selected.id] || [] : [];
@@ -138,7 +144,46 @@ export default function WorkspacePage() {
   function openChat() { if (!selected) { openProfiles(); return; } window.localStorage.setItem(ACTIVE_PROFILE_KEY, selected.id); focusChat(); }
   function openProfiles() { window.location.href = "/workspace?view=profiles"; }
   function openDaily() { if (!selected) { openProfiles(); return; } window.localStorage.setItem(ACTIVE_PROFILE_KEY, selected.id); window.location.href = "/workspace/daily"; }
-  function openVisualForProfile() { if (!selected) { openProfiles(); return; } window.localStorage.setItem(ACTIVE_PROFILE_KEY, selected.id); window.location.href = "/workspace/visual"; }
+  function chooseVisualImage(event: ChangeEvent<HTMLInputElement>) {
+    const next = event.target.files?.[0] || null;
+    event.target.value = "";
+    if (!next) return;
+    setVisualFile(next); setVisualPreview(URL.createObjectURL(next)); setVisualConsent(false); setVisualError("");
+  }
+  function clearVisualImage() { setVisualFile(null); setVisualPreview(""); setVisualConsent(false); setVisualError(""); }
+  async function sendVisualChat() {
+    if (!selected || !visualFile || chatLoading) return;
+    if (!visualConsent) { setVisualError("Please confirm consent before analysing the image."); return; }
+    const profile = selected;
+    const image = visualFile;
+    const preview = visualPreview;
+    const question = chatInput.trim();
+    const imageLabel = question || `${visualSubject === "palm" ? "Palm" : "Face"} image shared for traditional guidance.`;
+    setConversations((current) => ({ ...current, [profile.id]: [...(current[profile.id] || []), { from: "user", text: imageLabel, imagePreview: preview }, { from: "guide", text: "", streaming: true, hindi: true }] }));
+    setChatInput(""); clearVisualImage(); setChatLoading(true);
+    try {
+      const form = new FormData();
+      form.append("image", image); form.append("subject", visualSubject); form.append("consent_visual_analysis", "true");
+      form.append("profile_name", profile.name); form.append("relationship", profile.relationship);
+      form.append("birth_datetime", profile.birth_datetime); form.append("timezone", profile.timezone);
+      form.append("latitude", String(profile.latitude)); form.append("longitude", String(profile.longitude));
+      if (question) form.append("question", question);
+      const response = await fetch("/api/v1/visual-readings", { method: "POST", body: form });
+      const payload = await response.json().catch(() => ({})) as { interpretation?: string; profile_consultation?: string; sources?: string[]; detail?: string };
+      if (!response.ok || typeof payload.interpretation !== "string") throw new Error(payload.detail || "Visual reading unavailable");
+      const answer = [payload.interpretation, payload.profile_consultation].filter(Boolean).join("\n\n");
+      setConversations((current) => {
+        const messages = current[profile.id] || []; const last = messages.length - 1;
+        return { ...current, [profile.id]: messages.map((message, index) => index === last && message.from === "guide" ? { ...message, text: normaliseHindiChatReply(answer), streaming: false, hindi: true, sources: Array.isArray(payload.sources) ? payload.sources : [], ragUsed: Boolean(payload.sources?.length) } : message) };
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Visual reading unavailable";
+      setConversations((current) => {
+        const messages = current[profile.id] || []; const last = messages.length - 1;
+        return { ...current, [profile.id]: messages.map((item, index) => index === last && item.from === "guide" ? { ...item, text: message, streaming: false, hindi: false } : item) };
+      });
+    } finally { setChatLoading(false); }
+  }
   async function sendChat(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const question = chatInput.trim();
@@ -238,9 +283,10 @@ export default function WorkspacePage() {
           <section className="profile-chat-panel" id="astro-chat" aria-label={`VEDA Astro chat for ${selected.name}`} data-no-translate>
             <header className="profile-chat-header"><div><span className="profile-chat-avatar"><img src="/images/avatars/veda-jyotishi-avatar.png" alt="VEDA Astro guide" /></span><span><strong>VEDA Astro</strong><small>Online · Profile: {selected.name}</small></span></div><span className="profile-chat-time"><small>LEFT TIME</small><b>00:00:00</b></span></header>
             <div className="profile-chat-feed" ref={chatFeedRef}>
-              {chatMessages.length ? chatMessages.map((message, index) => <article className={`${message.from}${message.from === "guide" ? " consultation-reply" : ""}${message.streaming ? " streaming" : ""}`} key={index}><b>{message.from === "guide" ? "VEDA Astro" : "You"}</b><div className="chat-message-content">{message.from === "guide" ? message.text ? formatAstroReply(message.text, Boolean(message.hindi) || /[\u0900-\u097f]/.test(message.text)) : <span className="astro-thinking">Preparing your personalised reading</span> : message.text}</div>{message.from === "guide" && message.ragUsed && message.sources?.length ? <aside className="chat-knowledge-sources" aria-label="Referenced knowledge"><span>{message.hindi ? "संदर्भित ज्ञान" : "Referenced knowledge"}</span><div>{message.sources.slice(0, 3).map((source) => <small key={source}>{source}</small>)}</div></aside> : null}</article>) : <article className="guide consultation-reply"><b>VEDA Astro</b><div className="chat-message-content">You are chatting for {selected.name}. Ask about Kundli, current Gochar, Dasha, Nakshatra, Yoga/Dosha or which report to open.</div></article>}
+              {chatMessages.length ? chatMessages.map((message, index) => <article className={`${message.from}${message.from === "guide" ? " consultation-reply" : ""}${message.streaming ? " streaming" : ""}`} key={index}><b>{message.from === "guide" ? "VEDA Astro" : "You"}</b><div className="chat-message-content">{message.from === "guide" ? message.text ? formatAstroReply(message.text, Boolean(message.hindi) || /[\u0900-\u097f]/.test(message.text)) : <span className="astro-thinking">Preparing your personalised reading</span> : <>{message.imagePreview ? <img src={message.imagePreview} alt="Uploaded palm or face" style={{ display: "block", width: "min(190px, 100%)", maxHeight: "190px", marginBottom: "7px", borderRadius: "8px", objectFit: "cover" }}/> : null}{message.text}</>}</div>{message.from === "guide" && message.ragUsed && message.sources?.length ? <aside className="chat-knowledge-sources" aria-label="Referenced knowledge"><span>{message.hindi ? "संदर्भित ज्ञान" : "Referenced knowledge"}</span><div>{message.sources.slice(0, 3).map((source) => <small key={source}>{source}</small>)}</div></aside> : null}</article>) : <article className="guide consultation-reply"><b>VEDA Astro</b><div className="chat-message-content">You are chatting for {selected.name}. Ask about Kundli, current Gochar, Dasha, Nakshatra, Yoga/Dosha or which report to open.</div></article>}
             </div>
-            <form className="profile-chat-input" onSubmit={sendChat}><input id="profile-chat-input" value={chatInput} onChange={(event) => setChatInput(event.target.value)} placeholder="Type your message here..." disabled={chatLoading}/><button className="profile-chat-visual" style={{ width: "auto", minWidth: "94px", padding: "0 9px", background: "#f3eafe", color: "#713a9d", fontSize: "10px", fontWeight: 800, whiteSpace: "nowrap" }} type="button" onClick={openVisualForProfile} aria-label="Open Palm and Face analysis" disabled={chatLoading}>✋ Palm &amp; Face</button><button type="submit" aria-label="Send message" disabled={chatLoading}>➤</button></form>
+            {visualFile ? <div style={{ display: "flex", alignItems: "center", gap: "8px", padding: "7px 10px", borderTop: "1px solid #e0e3e9", background: "#fffaf8", fontSize: "10px", color: "#4c5870" }}><img src={visualPreview} alt="Selected visual upload" style={{ width: "34px", height: "34px", borderRadius: "6px", objectFit: "cover" }}/><button type="button" onClick={() => setVisualSubject("palm")} style={{ border: 0, borderRadius: "6px", padding: "5px 7px", background: visualSubject === "palm" ? "#7b42b8" : "#eeeaf2", color: visualSubject === "palm" ? "#fff" : "#445" }}>Palm</button><button type="button" onClick={() => setVisualSubject("face")} style={{ border: 0, borderRadius: "6px", padding: "5px 7px", background: visualSubject === "face" ? "#7b42b8" : "#eeeaf2", color: visualSubject === "face" ? "#fff" : "#445" }}>Face</button><label style={{ display: "flex", alignItems: "center", gap: "4px", marginLeft: "auto" }}><input type="checkbox" checked={visualConsent} onChange={(event) => setVisualConsent(event.target.checked)}/> Consent</label><button type="button" onClick={sendVisualChat} disabled={chatLoading} style={{ border: 0, borderRadius: "6px", padding: "6px 8px", background: "#7b42b8", color: "#fff", fontWeight: 800, fontSize: "10px" }}>Analyse in chat</button><button type="button" onClick={clearVisualImage} aria-label="Remove selected image" style={{ border: 0, background: "transparent", color: "#8d5360", fontSize: "16px" }}>×</button></div> : null}{visualError ? <p style={{ margin: 0, padding: "5px 10px", background: "#fff0ee", color: "#a2463b", fontSize: "10px" }}>{visualError}</p> : null}
+            <form className="profile-chat-input" onSubmit={sendChat}><input id="profile-chat-input" value={chatInput} onChange={(event) => setChatInput(event.target.value)} placeholder={visualFile ? "Optional question: job, marriage or another topic..." : "Type your message here..."} disabled={chatLoading}/><input ref={visualInputRef} type="file" accept="image/jpeg,image/png,image/webp" onChange={chooseVisualImage} style={{ display: "none" }}/><button className="profile-chat-visual" style={{ width: "auto", minWidth: "94px", padding: "0 9px", background: "#f3eafe", color: "#713a9d", fontSize: "10px", fontWeight: 800, whiteSpace: "nowrap" }} type="button" onClick={() => visualInputRef.current?.click()} aria-label="Attach a palm or face image" disabled={chatLoading}>✋ Palm &amp; Face</button><button type="submit" aria-label="Send message" disabled={chatLoading}>➤</button></form>
           </section>
         </> : <section className="workspace-welcome"><p>YOUR PRIVATE ASTROLOGY WORKSPACE</p><h2>Start with someone&apos;s birth details.</h2><span>Create a profile to unlock Kundli, Today Horoscope, Advanced studies and reports for that person.</span><button type="button" onClick={addProfile}>Add your first profile</button></section>}
       </section>
