@@ -148,8 +148,10 @@ _READING_DOMAINS: dict[str, dict[str, Any]] = {
 
 _TIMING_DOMAINS = frozenset({"career", "relationships"})
 _TIMING_KEYWORDS = (
-    "when", "timing", "month", "year", "kab", "tak", "kab tak", "kab hoga", "kab lagegi",
-    "कब", "तक", "महीना", "माह", "साल", "वर्ष", "समय-सीमा",
+    "when", "timing", "month", "months", "year", "years", "next", "upcoming", "period", "window",
+    "within", "by", "kab", "tak", "kab tak", "kab hoga", "kab lagegi",
+    "कब", "तक", "महीना", "महीनों", "माह", "साल", "वर्ष", "अगले", "आने वाले", "अवधि", "समय-सीमा",
+    "समय सीमा", "संभावित अवधि",
 )
 
 _HINDI_ASTRO_TERMS = {
@@ -600,7 +602,75 @@ def _retrieval_query(question: str, topics: tuple[str, ...] | None = None) -> st
     return expand_query(question, resolved_topics)
 
 
-async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> tuple[list[dict[str, str]], list[str]]:
+_HINDI_MONTHS = (
+    "जनवरी", "फ़रवरी", "मार्च", "अप्रैल", "मई", "जून",
+    "जुलाई", "अगस्त", "सितंबर", "अक्टूबर", "नवंबर", "दिसंबर",
+)
+
+
+def _format_timing_boundary(value: str, hindi: bool) -> str:
+    instant = datetime.fromisoformat(value)
+    if hindi:
+        return f"{_HINDI_MONTHS[instant.month - 1]} {instant.year}"
+    return instant.strftime("%B %Y")
+
+
+def _timing_addendum(timing: dict[str, Any] | None, response_language: str) -> str:
+    """Render deterministic timing windows so an LLM cannot silently omit them."""
+    if timing is None:
+        return ""
+
+    hindi = response_language.startswith("Hindi")
+    windows = timing.get("candidate_windows") or []
+    if not windows:
+        return (
+            "\n\nसमय-सीमा की गणना: उपलब्ध दशा-अंतरदशा के आधार पर अगले 24 महीनों में "
+            "कोई पर्याप्त स्पष्ट संभावित अवधि नहीं बन रही है; इसलिए निश्चित माह या वर्ष बताना उचित नहीं है."
+            if hindi else
+            "\n\nTiming calculation: the available dasha and antardasha data does not yield a sufficiently clear "
+            "potential period in the next 24 months, so a specific month or year would not be responsible."
+        )
+
+    rendered = [
+        f"{_format_timing_boundary(item['start'], hindi)} से {_format_timing_boundary(item['end'], hindi)}"
+        if hindi else
+        f"{_format_timing_boundary(item['start'], hindi)} to {_format_timing_boundary(item['end'], hindi)}"
+        for item in windows
+    ]
+    basis = [
+        f"{_hindi_term(str(item['mahadasha_lord']))}–{_hindi_term(str(item['antardasha_lord']))}"
+        if hindi else f"{item['mahadasha_lord']}–{item['antardasha_lord']}"
+        for item in windows
+    ]
+    if hindi:
+        entries = "\n".join(
+            f"• {window} — {period} दशा-अंतरदशा का गणना-आधार"
+            for window, period in zip(rendered, basis, strict=True)
+        )
+        return (
+            "\n\nगणना से चुनी संभावित अनुकूल अवधि:\n"
+            f"{entries}\nइन अवधियों को तैयारी, आवेदन और साक्षात्कार के लिए अपेक्षाकृत सहायक समय की तरह लें, "
+            "न कि नौकरी मिलने की गारंटी की तरह।"
+        )
+    entries = "\n".join(
+        f"• {window} — calculated {period} dasha/antardasha basis"
+        for window, period in zip(rendered, basis, strict=True)
+    )
+    return (
+        "\n\nCalculated potentially supportive periods:\n"
+        f"{entries}\nTreat these as relatively supportive windows for preparation, applications, and interviews, "
+        "not as a guarantee of employment."
+    )
+
+
+def _with_timing_addendum(answer: str, timing_addendum: str) -> str:
+    """Put an auditable timing result before model prose when a visitor asks when."""
+    if not timing_addendum:
+        return answer
+    return f"{timing_addendum.strip()}\n\n{answer}"
+
+
+async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> tuple[list[dict[str, str]], list[str], str]:
     """Prepare trusted calculation context before opening an LLM response stream."""
     if not settings.llm_base_url or not settings.llm_model:
         raise HTTPException(status_code=503, detail="Astro AI is not configured yet. Set LLM_BASE_URL and LLM_MODEL for the local vLLM server.")
@@ -663,7 +733,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         f"{item['source']} · {item['section']}" if item["section"] else item["source"]
         for item in references
     ))
-    return messages, sources
+    return messages, sources, _timing_addendum(timing, response_language)
 
 
 def _completion_headers(settings: Settings) -> dict[str, str]:
@@ -713,7 +783,7 @@ def _english_fallback() -> str:
 
 
 async def answer_astro_question(request: AstroChatRequest, settings: Settings) -> dict[str, Any]:
-    messages, sources = await prepare_astro_chat(request, settings)
+    messages, sources, timing_addendum = await prepare_astro_chat(request, settings)
     answer = await _complete_astro_answer(messages, settings)
     if should_reply_in_hindi(request.question):
         answer = _normalise_hindi_reply(answer)
@@ -721,6 +791,7 @@ async def answer_astro_question(request: AstroChatRequest, settings: Settings) -
         retry = await _english_only_retry(messages, settings)
         answer = retry if not _contains_devanagari(retry) else _english_fallback()
     answer = _clean_chat_markdown(answer)
+    answer = _with_timing_addendum(answer, timing_addendum)
     return {"answer": answer, "sources": sources, "rag_used": bool(sources)}
 
 
@@ -734,6 +805,7 @@ async def stream_astro_answer(
     settings: Settings,
     normalize_hindi: bool = False,
     require_english: bool = False,
+    timing_addendum: str = "",
 ) -> AsyncIterator[str]:
     """Forward vLLM's OpenAI stream as small browser-safe Server-Sent Events."""
     payload = {"model": settings.llm_model, "messages": messages, "temperature": 0.20, "max_tokens": 560, "stream": True}
@@ -772,7 +844,7 @@ async def stream_astro_answer(
         # The browser receives an authoritative final replacement after streaming.
         # This keeps the first response responsive while guaranteeing that a Hindi
         # answer cannot retain a Latin-script word split across stream chunks.
-        yield _sse({"replace": _normalise_hindi_reply(cleaned_answer)})
+        yield _sse({"replace": _with_timing_addendum(_normalise_hindi_reply(cleaned_answer), timing_addendum)})
     elif raw_answer and require_english and _contains_devanagari(raw_answer):
         try:
             retry = await _english_only_retry(messages, settings)
@@ -781,9 +853,9 @@ async def stream_astro_answer(
         # Preserve streaming responsiveness, then replace only a wrong-language
         # answer before completion so an English visitor never keeps Hindi text.
         replacement = retry if retry and not _contains_devanagari(retry) else _english_fallback()
-        yield _sse({"replace": _clean_chat_markdown(replacement)})
-    elif raw_answer and cleaned_answer != raw_answer:
+        yield _sse({"replace": _with_timing_addendum(_clean_chat_markdown(replacement), timing_addendum)})
+    elif raw_answer and (cleaned_answer != raw_answer or timing_addendum):
         # Keep normal token streaming responsive, then replace formatting leaked
         # by the model before the browser marks the reply as complete.
-        yield _sse({"replace": cleaned_answer})
+        yield _sse({"replace": _with_timing_addendum(cleaned_answer, timing_addendum)})
     yield _sse({"done": True, "sources": sources, "rag_used": bool(sources)})

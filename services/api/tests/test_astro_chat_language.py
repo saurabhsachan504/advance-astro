@@ -1,4 +1,4 @@
-from app.astro_chat import SYSTEM_PROMPT, _clean_chat_markdown, _contains_devanagari, _english_fallback, _response_language, _retrieval_query
+from app.astro_chat import SYSTEM_PROMPT, _clean_chat_markdown, _contains_devanagari, _english_fallback, _question_intent, _response_language, _retrieval_query, _timing_addendum
 
 
 def test_roman_hinglish_retrieval_query_has_canonical_topics():
@@ -29,6 +29,31 @@ def test_english_question_with_dasha_term_remains_english():
 
 def test_roman_hinglish_question_remains_hindi_response():
     assert _response_language("meri current dasha ka kya matlab hai?").startswith("Hindi")
+
+
+def test_hindi_upcoming_period_question_is_treated_as_timing():
+    question = "मेरी कुंडली, वर्तमान दशा और गोचर के आधार पर नई नौकरी मिलने के लिए अगले चौबीस महीनों में कौन-सी संभावित अनुकूल अवधि बनती है?"
+    assert _question_intent(question) == "timing"
+
+
+def test_hindi_timing_addendum_shows_the_calculated_window():
+    result = _timing_addendum(
+        {
+            "candidate_windows": [
+                {
+                    "start": "2026-12-01T00:00:00+05:30",
+                    "end": "2027-04-30T00:00:00+05:30",
+                    "mahadasha_lord": "Rahu",
+                    "antardasha_lord": "Mercury",
+                }
+            ]
+        },
+        "Hindi",
+    )
+
+    assert "दिसंबर 2026 से अप्रैल 2027" in result
+    assert "राहु–बुध" in result
+    assert "गारंटी" in result
 
 
 def test_english_fallback_never_contains_hindi_script():
