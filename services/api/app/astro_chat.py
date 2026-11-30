@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, AsyncIterator
 from zoneinfo import ZoneInfo
 
@@ -84,6 +84,14 @@ medical, legal, financial, gambling, self-harm, or emergency advice; respond kin
 professional for such decisions. If the question is outside astrology, say you can help with astrology-related
 guidance and invite an astrology question.
 
+The context contains an answer_blueprint. Follow its required flow instead of
+writing a generic report. For a timing question, use a month/year or date range
+only when potential_timing_windows is supplied. Call it a possible or relatively
+supportive period, name its calculated dasha/antardasha basis in plain language,
+and say it is not a promise of the event. If no candidate window is supplied,
+state plainly that the available calculation does not support a responsible
+timing window. Never turn a current transit alone into an exact future date.
+
 When calculated_chart_facts contains current_gochar, the visitor asked about a live transit. Naturally anchor
 the reading with the current dasha/antardasha when available and two to four actual transit placements with
 their sign and natal-lagna house. State the exact calculation time only when the visitor asks for dates,
@@ -137,6 +145,12 @@ _READING_DOMAINS: dict[str, dict[str, Any]] = {
         "significators": (),
     },
 }
+
+_TIMING_DOMAINS = frozenset({"career", "relationships"})
+_TIMING_KEYWORDS = (
+    "when", "timing", "month", "year", "kab", "tak", "kab tak", "kab hoga", "kab lagegi",
+    "कब", "तक", "महीना", "माह", "साल", "वर्ष", "समय-सीमा",
+)
 
 _HINDI_ASTRO_TERMS = {
     "aries": "मेष", "taurus": "वृषभ", "gemini": "मिथुन", "cancer": "कर्क", "leo": "सिंह",
@@ -392,11 +406,84 @@ def _compact_chart_context(request: AstroChatRequest, settings: Settings) -> dic
                     break
             break
 
+    upcoming_antardashas = []
+    horizon = now + timedelta(days=730)
+    for period in dasha.get("periods", []):
+        for antar in period.get("antardashas", []):
+            antar_start = datetime.fromisoformat(antar["start"])
+            antar_end = datetime.fromisoformat(antar["end"])
+            if antar_end < now or antar_start > horizon:
+                continue
+            upcoming_antardashas.append({
+                "mahadasha_lord": period["lord"],
+                "antardasha_lord": antar["lord"],
+                "start": max(antar_start, now).isoformat(),
+                "end": min(antar_end, horizon).isoformat(),
+            })
+
     return {
         "calculation_system": "Swiss Ephemeris, Lahiri sidereal, whole-sign Vedic houses",
         "ascendant": {"sign": chart.ascendant.sign, "nakshatra": chart.ascendant.nakshatra},
         "planets": [{"name": item.name, "sign": item.sign, "nakshatra": item.nakshatra} for item in chart.planets],
         "current_vimshottari_period": active_period,
+        "next_24_month_antardashas": upcoming_antardashas,
+    }
+
+
+def _question_intent(question: str) -> str:
+    """Classify the reply shape; this is not an astrological judgement."""
+    lowered = question.casefold()
+    if any(keyword in lowered for keyword in _TIMING_KEYWORDS):
+        return "timing"
+    if any(keyword in lowered for keyword in ("क्या कर", "kya kar", "what should", "what can i do", "उपाय", "remedy", "advice")):
+        return "guidance"
+    if any(keyword in lowered for keyword in ("कैसे", "kaise", "how", "समझ", "understand", "meaning", "अर्थ")):
+        return "explanation"
+    return "reading"
+
+
+def _timing_windows(question: str, chart_context: dict[str, Any]) -> dict[str, Any] | None:
+    """Return transparent, bounded dasha windows for supported life domains.
+
+    These are reproducible calculation aids, not an event-prediction engine.
+    A period is included only because its dasha/antardasha lord overlaps with a
+    relevant house lord or a conventional natural significator.
+    """
+    topics = infer_topics(question)
+    domain = next((topic for topic in ("career", "relationships") if topic in topics), None)
+    if _question_intent(question) != "timing" or domain not in _TIMING_DOMAINS:
+        return None
+
+    specification = _READING_DOMAINS[domain]
+    ascendant_index = SIGNS.index(str(chart_context["ascendant"]["sign"]))
+    relevant_lords = {
+        SIGN_LORDS[SIGNS[(ascendant_index + house - 1) % 12]]
+        for house in specification["houses"]
+    }
+    significators = set(specification["significators"])
+    candidates = []
+    for period in chart_context.get("next_24_month_antardashas", []):
+        maha = str(period["mahadasha_lord"])
+        antar = str(period["antardasha_lord"])
+        score = (2 if antar in relevant_lords else 0) + (1 if maha in relevant_lords else 0)
+        score += 1 if antar in significators else 0
+        score += 1 if maha in significators else 0
+        if score:
+            candidates.append({**period, "support_score": score})
+
+    candidates.sort(key=lambda item: (-int(item["support_score"]), str(item["start"])))
+    return {
+        "domain": specification["label"],
+        "relevant_houses": list(specification["houses"]),
+        "relevant_house_lords": sorted(relevant_lords),
+        "natural_significators": sorted(significators),
+        "candidate_windows": candidates[:3],
+        "method_notice": (
+            "Candidate windows are limited to the next 24 months and are selected from "
+            "calculated Vimshottari dasha/antardasha lord overlap with the stated house "
+            "lords and natural significators. Current transit is contextual only; this "
+            "does not promise that an event will occur."
+        ),
     }
 
 
@@ -466,6 +553,8 @@ def _verified_reading_lens(question: str, chart_context: dict[str, Any]) -> dict
 
 
 def _needs_transit(question: str) -> bool:
+    if _question_intent(question) == "timing":
+        return True
     text = question.lower()
     keywords = (
         "gochar", "transit", "today", "today's", "aaj", "abhi", "current", "sade sati", "shani",
@@ -545,12 +634,25 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     if response_language.startswith("Hindi") and chart_context.get("current_gochar"):
         calculated_facts["current_gochar"] = _hindi_gochar_context(chart_context["current_gochar"])
     calculated_facts["verified_reading_lens"] = _verified_reading_lens(request.question, chart_context)
+    timing = _timing_windows(request.question, chart_context)
+    if timing:
+        calculated_facts["potential_timing_windows"] = timing
+    answer_blueprint = {
+        "intent": _question_intent(request.question),
+        "required_flow": (
+            ["direct answer", "calculated basis", "bounded potential timing window", "practical next step"]
+            if timing else
+            ["direct answer", "relevant calculated basis", "cautious traditional interpretation", "practical next step"]
+        ),
+        "style": "two to four short paragraphs; explain technical terms only when useful",
+    }
     user_context = {
         "profile": {"name": request.profile_name, "relationship": request.relationship},
         "question": request.question,
         "response_language": response_language,
         "calculated_chart_facts": calculated_facts,
         "retrieved_reference_passages": references,
+        "answer_blueprint": answer_blueprint,
     }
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
