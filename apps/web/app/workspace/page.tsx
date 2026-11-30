@@ -260,7 +260,6 @@ export default function WorkspacePage() {
   return <main className={`workspace-page${workspaceReady ? " workspace-ready" : " workspace-booting"}`} data-workspace-release={WORKSPACE_RELEASE}>
     <header className="workspace-header">
       <a className="workspace-brand" href="/workspace?view=profiles"><span>✦</span> VEDA<i>/OS</i></a>
-      <a className="workspace-visual-link" href="/workspace/visual">✦ Palm &amp; Face</a>
     </header>
 
     <section className="workspace-shell">
