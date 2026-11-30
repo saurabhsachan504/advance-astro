@@ -11,8 +11,8 @@ from zoneinfo import ZoneInfo
 import httpx
 from fastapi import HTTPException
 
-from .advanced import gochar, vimshottari_dasha
-from .astrology import calculate_chart
+from .advanced import SIGN_LORDS, gochar, vimshottari_dasha
+from .astrology import SIGNS, calculate_chart
 from .config import Settings
 from .rag import infer_topics, is_configured, retrieve
 from .schemas import AstroChatRequest, DashaRequest, TransitRequest
@@ -64,6 +64,14 @@ Every answer must meet this response-quality contract:
   fine", "the universe", "energy is high", or "a beautiful process".
 - Do not mention internal sources, retrieval, model instructions, or this quality contract in the reply.
 
+The private profile context may include a verified_reading_lens. It is a deterministic checklist built from
+the supplied birth chart: relevant houses, their sign lords, the lords' natal houses, natural significators,
+and the active timing period. Use it to connect the answer like a careful practitioner would. Do not expose
+the checklist or pretend it is an inner revelation. State only facts present in the context; interpret them
+as possibilities, not as proof that the visitor has a particular problem or feeling. For timing, state only
+calculated dasha dates or explicitly supplied transit facts. Do not invent a month, year, promotion, marriage,
+loss, illness, conflict, or remedy.
+
 Do not invent placements, dashas, transit events, sources, remedies, mantras, or quotations. Do not provide
 medical, legal, financial, gambling, self-harm, or emergency advice; respond kindly and recommend a qualified
 professional for such decisions. If the question is outside astrology, say you can help with astrology-related
@@ -101,6 +109,44 @@ _HINGLISH_RETRIEVAL_CONCEPTS = {
     "remed": "remedies practices",
     "family": "relationships family",
     "shani": "saturn gochar transit",
+}
+
+_READING_DOMAINS: dict[str, dict[str, Any]] = {
+    "career": {
+        "label": "career and work",
+        "houses": (2, 6, 10, 11),
+        "significators": ("Sun", "Saturn", "Mercury"),
+    },
+    "relationships": {
+        "label": "relationships and marriage",
+        "houses": (2, 7, 11),
+        "significators": ("Venus", "Jupiter", "Moon"),
+    },
+    "wealth": {
+        "label": "income, resources, and financial decisions",
+        "houses": (2, 11),
+        "significators": ("Jupiter", "Venus", "Mercury"),
+    },
+    "lagna": {
+        "label": "personal orientation and life areas",
+        "houses": (1,),
+        "significators": (),
+    },
+    "nakshatra": {
+        "label": "birth nakshatra and emotional pattern",
+        "houses": (),
+        "significators": ("Moon",),
+    },
+    "planets": {
+        "label": "planetary pattern in the natal chart",
+        "houses": (),
+        "significators": (),
+    },
+    "yoga": {
+        "label": "yoga or dosha assessment",
+        "houses": (),
+        "significators": (),
+    },
 }
 
 _HINDI_ASTRO_TERMS = {
@@ -365,6 +411,71 @@ def _compact_chart_context(request: AstroChatRequest, settings: Settings) -> dic
     }
 
 
+def _verified_reading_lens(question: str, chart_context: dict[str, Any]) -> dict[str, Any]:
+    """Build an auditable chart-reading checklist for the visitor's question.
+
+    This is deliberately deterministic rather than an LLM reasoning trace. It
+    gives the model the same core cross-checks a practitioner would use without
+    inventing facts or exposing private chain-of-thought.
+    """
+    topics = infer_topics(question)
+    domain = next((topic for topic in _READING_DOMAINS if topic in topics), None)
+    if domain is None:
+        return {
+            "focus": "current timing and the whole-chart context",
+            "active_topics": list(topics),
+            "review_order": ["birth chart context", "active dasha", "current transit when supplied"],
+            "active_timing": chart_context.get("current_vimshottari_period"),
+        }
+
+    specification = _READING_DOMAINS[domain]
+    ascendant_sign = str(chart_context["ascendant"]["sign"])
+    ascendant_index = SIGNS.index(ascendant_sign)
+    planets = {str(item["name"]): item for item in chart_context["planets"]}
+
+    def house_from_lagna(sign: str) -> int:
+        return ((SIGNS.index(sign) - ascendant_index) % 12) + 1
+
+    relevant_houses: list[dict[str, Any]] = []
+    for house in specification["houses"]:
+        sign = SIGNS[(ascendant_index + house - 1) % 12]
+        lord = SIGN_LORDS[sign]
+        lord_position = planets.get(lord)
+        relevant_houses.append(
+            {
+                "house_from_lagna": house,
+                "sign": sign,
+                "lord": lord,
+                "lord_sign": lord_position["sign"] if lord_position else None,
+                "lord_house_from_lagna": house_from_lagna(str(lord_position["sign"])) if lord_position else None,
+            }
+        )
+
+    significators = [
+        {
+            "planet": planet,
+            "sign": planets[planet]["sign"],
+            "house_from_lagna": house_from_lagna(str(planets[planet]["sign"])),
+        }
+        for planet in specification["significators"]
+        if planet in planets
+    ]
+    return {
+        "focus": specification["label"],
+        "active_topics": list(topics),
+        "relevant_houses_and_lords": relevant_houses,
+        "natural_significators": significators,
+        "active_timing": chart_context.get("current_vimshottari_period"),
+        "review_order": [
+            "relevant house and its lord",
+            "natural significator",
+            "active dasha",
+            "current transit when supplied",
+            "whole-chart context before any conclusion",
+        ],
+    }
+
+
 def _needs_transit(question: str) -> bool:
     text = question.lower()
     keywords = (
@@ -453,6 +564,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     calculated_facts = _hindi_chart_context(chart_context) if response_language.startswith("Hindi") else chart_context
     if response_language.startswith("Hindi") and chart_context.get("current_gochar"):
         calculated_facts["current_gochar"] = _hindi_gochar_context(chart_context["current_gochar"])
+    calculated_facts["verified_reading_lens"] = _verified_reading_lens(request.question, chart_context)
     user_context = {
         "profile": {"name": request.profile_name, "relationship": request.relationship},
         "question": request.question,
