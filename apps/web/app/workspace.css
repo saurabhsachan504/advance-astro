@@ -51,19 +51,14 @@ main.workspace-kundli-page{max-width:none!important;min-height:100vh;padding:20p
 @keyframes astro-typing{50%{opacity:.25;transform:translateY(2px)}}
 @media(min-width:721px){.profile-chat-feed article.guide{padding:14px 16px}.profile-chat-feed article.guide p{font-size:12px;line-height:1.65}}
 
-/* Natural Consultation Mode: every compact paragraph reads like one calm chat turn. */
-.profile-chat-feed article.guide.consultation-reply{width:min(86%,660px);padding:0;border:0;border-left:0;background:transparent;box-shadow:none}
-.profile-chat-feed article.guide.consultation-reply>b{margin:0 0 1px 5px}
-.profile-chat-feed article.guide.consultation-reply .chat-message-content{display:grid;gap:8px}
-.profile-chat-feed article.guide.consultation-reply .chat-message-content>p,.profile-chat-feed article.guide.consultation-reply .chat-message-content>.astro-list-item{margin:0;padding:11px 13px;border:1px solid #ead8ca;border-left:3px solid #c96536;border-radius:12px 12px 12px 3px;background:#fff;box-shadow:0 3px 10px rgba(67,48,29,.07)}
+/* Natural Consultation Mode: short paragraphs stay together in one clear reply card. */
+.profile-chat-feed article.guide.consultation-reply .chat-message-content{display:grid;gap:10px}
+.profile-chat-feed article.guide.consultation-reply .chat-message-content>p{margin:0}
 .profile-chat-feed article.guide.consultation-reply .chat-message-content>.astro-list-item{display:grid;grid-template-columns:auto 1fr;gap:7px;color:#26354d;font-size:14px;line-height:1.6}
 .profile-chat-feed article.guide.consultation-reply .chat-message-content>.astro-list-item>span{color:#b65531;font-weight:900}
-.profile-chat-feed article.guide.consultation-reply .chat-knowledge-sources{margin:3px 0 0 4px;padding-top:10px}
-.full-chat-feed article.guide.consultation-reply{background:transparent;border:0;box-shadow:none;gap:8px}
-.full-chat-feed article.guide.consultation-reply>b{margin-left:6px}
-.full-chat-feed article.guide.consultation-reply>p{margin:0;max-width:min(88%,560px);padding:12px 14px;border:1px solid rgba(255,255,255,.22);border-left:3px solid #f2c5bc;border-radius:14px 14px 14px 3px;background:rgba(255,255,255,.09);line-height:1.55}
-.full-chat-feed article.guide.consultation-reply .chat-knowledge-sources{margin-top:2px}
-@media(min-width:721px){.profile-chat-feed article.guide.consultation-reply{padding:0}.profile-chat-feed article.guide.consultation-reply .chat-message-content>p{padding:9px 11px;font-size:12px;line-height:1.55}.profile-chat-feed article.guide.consultation-reply .chat-message-content>.astro-list-item{padding:9px 11px;font-size:12px;line-height:1.55}}
+.full-chat-feed article.guide.consultation-reply{gap:10px}
+.full-chat-feed article.guide.consultation-reply>p{margin:0;line-height:1.55}
+@media(min-width:721px){.profile-chat-feed article.guide.consultation-reply .chat-message-content{gap:8px}.profile-chat-feed article.guide.consultation-reply .chat-message-content>.astro-list-item{font-size:12px;line-height:1.55}}
 
 /* Do not paint an incorrect route while browser-local profiles are being restored. */
 main.workspace-page.workspace-booting,main.workspace-page.workspace-booting~.location-search,main.workspace-page.workspace-booting~.language-toggle{visibility:hidden}
