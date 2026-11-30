@@ -45,6 +45,7 @@ def test_only_a_real_timing_request_gets_timing_intent():
 def test_hindi_timing_addendum_shows_the_calculated_window():
     result = _timing_addendum(
         {
+            "domain": "marriage and relationships",
             "candidate_windows": [
                 {
                     "start": "2026-12-01T00:00:00+05:30",
@@ -57,19 +58,16 @@ def test_hindi_timing_addendum_shows_the_calculated_window():
         "Hindi",
     )
 
-    assert "संभावित समय" in result
     assert "दिसंबर 2026 से अप्रैल 2027" in result
-    assert "राहु–बुध" in result
-    assert "गारंटी" in result
+    assert "विवाह और रिश्ते" in result
 
 
 def test_timing_without_a_clear_candidate_still_gives_a_broad_window():
     result = _timing_addendum(
-        {"candidate_windows": [], "broad_window": {"start": "2026-12-01T00:00:00+05:30", "end": "2028-11-30T00:00:00+05:30"}},
+        {"domain": "marriage and relationships", "candidate_windows": [], "broad_window": {"start": "2026-12-01T00:00:00+05:30", "end": "2028-11-30T00:00:00+05:30"}},
         "Hindi",
     )
 
-    assert "संभावित समय" in result
     assert "दिसंबर 2026 से नवंबर 2028" in result
     assert "व्यापक संभावना" in result
 

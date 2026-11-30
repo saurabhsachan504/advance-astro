@@ -40,7 +40,10 @@ function highlightAstroTerms(text: string, keyPrefix: string): ReactNode[] {
 }
 
 function formatInlineAstroReply(text: string, keyPrefix: string): ReactNode[] {
-  return text.replace(/__(.*?)__/g, "**$1**").split(/(\*\*[^*]+?\*\*)/g).map((part, index) => {
+  return text.replace(/__(.*?)__/g, "**$1**").split(/(\[\[TIMING::.+?\]\]|\*\*[^*]+?\*\*)/g).map((part, index) => {
+    if (part.startsWith("[[TIMING::") && part.endsWith("]]")) {
+      return <span className="astro-timing-inline" key={`${keyPrefix}-timing-${index}`}>{part.slice(10, -2)}</span>;
+    }
     if (part.startsWith("**") && part.endsWith("**")) {
       return <strong key={`${keyPrefix}-bold-${index}`}>{highlightAstroTerms(part.slice(2, -2), `${keyPrefix}-bold-${index}`)}</strong>;
     }
@@ -56,11 +59,6 @@ function formatAstroReply(text: string, forceHindi = false): ReactNode[] {
   const lines = safeText.replace(/\r/g, "").split("\n").map((line) => line.trim()).filter(Boolean);
   return (lines.length ? lines : [safeText]).map((line, index) => {
     const cleanLine = line.replace(/^#{1,6}\s*/, "");
-    const timingAnswer = cleanLine.match(/^\*\*(?:संभावित समय|Possible timing):\*\*\s*(.+)$/i);
-    if (timingAnswer) {
-      const timingLabel = cleanLine.includes("Possible timing") ? "Possible timing:" : "संभावित समय:";
-      return <p className="astro-timing-answer" key={`line-${index}`}><span>{timingLabel}</span>{formatInlineAstroReply(timingAnswer[1], `line-${index}`)}</p>;
-    }
     const listItem = cleanLine.match(/^(?:\d+[.)]|[-*•])\s+(.+)$/);
     if (listItem) {
       return <div className="astro-list-item" key={`line-${index}`}><span aria-hidden="true">•</span><div>{formatInlineAstroReply(listItem[1], `line-${index}`)}</div></div>;

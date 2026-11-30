@@ -678,12 +678,25 @@ def _format_timing_boundary(value: str, hindi: bool) -> str:
     return instant.strftime("%B %Y")
 
 
+def _timing_subject(timing: dict[str, Any], hindi: bool) -> str:
+    domain = str(timing.get("domain") or "")
+    if hindi:
+        return {
+            "marriage and relationships": "विवाह और रिश्ते",
+            "career and work": "नौकरी या करियर",
+            "children and family growth": "संतान से जुड़ी बात",
+            "money and resources": "धन और कामकाज",
+        }.get(domain, "इस विषय")
+    return domain or "this question"
+
+
 def _timing_addendum(timing: dict[str, Any] | None, response_language: str) -> str:
-    """Render one concise, calculation-backed timing line for timing questions."""
+    """Render an inline, month-year timing sentence for the final answer paragraph."""
     if timing is None:
         return ""
 
     hindi = response_language.startswith("Hindi")
+    subject = _timing_subject(timing, hindi)
     windows = timing.get("candidate_windows") or []
     if not windows:
         broad_window = timing.get("broad_window")
@@ -691,43 +704,27 @@ def _timing_addendum(timing: dict[str, Any] | None, response_language: str) -> s
             start = _format_timing_boundary(str(broad_window["start"]), hindi)
             end = _format_timing_boundary(str(broad_window["end"]), hindi)
             return (
-                f"\n\n**संभावित समय:** {start} से {end} के बीच व्यापक संभावना बनती है, "
-                "लेकिन उपलब्ध गणना किसी एक महीने को अधिक स्पष्ट नहीं करती।"
+                f"{start} से {end} के बीच {subject} के लिए व्यापक संभावना बनती है।"
                 if hindi else
-                f"\n\n**Possible timing:** a broad possibility is visible from {start} to {end}, "
-                "but the available calculation does not distinguish one specific month."
+                f"A broad possibility for {subject} is visible from {start} to {end}."
             )
-        return (
-            "\n\n**संभावित समय:** उपलब्ध दशा-अंतरदशा से अभी कोई स्पष्ट अवधि नहीं निकल रही है; "
-            "इसलिए केवल व्यापक संभावना ही मानी जा सकती है।"
-            if hindi else
-            "\n\n**Possible timing:** the available dasha and antardasha data does not yet identify a clear period; "
-            "only a broad possibility can be stated."
-        )
+        return ""
 
     selected = windows[0]
     start = _format_timing_boundary(str(selected["start"]), hindi)
     end = _format_timing_boundary(str(selected["end"]), hindi)
-    basis = (
-        f"{_hindi_term(str(selected['mahadasha_lord']))}–{_hindi_term(str(selected['antardasha_lord']))}"
-        if hindi else f"{selected['mahadasha_lord']}–{selected['antardasha_lord']}"
-    )
     if hindi:
-        return (
-            f"\n\n**संभावित समय:** {start} से {end}। यह {basis} की गणना पर आधारित अपेक्षाकृत अनुकूल अवधि है, "
-            "गारंटी नहीं।"
-        )
+        return f"{start} से {end} के बीच {subject} के लिए अपेक्षाकृत अनुकूल संभावना बनती है।"
     return (
-        f"\n\n**Possible timing:** {start} to {end}. This is a relatively supportive period based on the "
-        f"calculated {basis} dasha/antardasha, not a guarantee."
+        f"A relatively supportive possibility for {subject} is visible from {start} to {end}."
     )
 
 
 def _with_timing_addendum(answer: str, timing_addendum: str) -> str:
-    """Append the deterministic timing line after the focused model response."""
+    """Embed the server-calculated timing sentence inside the final reply paragraph."""
     if not timing_addendum:
         return answer
-    return f"{answer}\n\n{timing_addendum.strip()}"
+    return f"{answer.rstrip()} [[TIMING::{timing_addendum.strip()}]]"
 
 
 async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> tuple[list[dict[str, str]], list[str], str]:
