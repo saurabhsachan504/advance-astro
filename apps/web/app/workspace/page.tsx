@@ -56,9 +56,10 @@ function formatAstroReply(text: string, forceHindi = false): ReactNode[] {
   const lines = safeText.replace(/\r/g, "").split("\n").map((line) => line.trim()).filter(Boolean);
   return (lines.length ? lines : [safeText]).map((line, index) => {
     const cleanLine = line.replace(/^#{1,6}\s*/, "");
-    const directAnswer = cleanLine.match(/^(?:उत्तर|जवाब|Answer)\s*:\s*(.+)$/i);
-    if (directAnswer) {
-      return <p className="astro-direct-answer" key={`line-${index}`}><span>{forceHindi ? "उत्तर" : cleanLine.startsWith("Answer") ? "Answer" : "उत्तर"}</span>{formatInlineAstroReply(directAnswer[1], `line-${index}`)}</p>;
+    const timingAnswer = cleanLine.match(/^\*\*(?:संभावित समय|Possible timing):\*\*\s*(.+)$/i);
+    if (timingAnswer) {
+      const timingLabel = cleanLine.includes("Possible timing") ? "Possible timing:" : "संभावित समय:";
+      return <p className="astro-timing-answer" key={`line-${index}`}><span>{timingLabel}</span>{formatInlineAstroReply(timingAnswer[1], `line-${index}`)}</p>;
     }
     const listItem = cleanLine.match(/^(?:\d+[.)]|[-*•])\s+(.+)$/);
     if (listItem) {

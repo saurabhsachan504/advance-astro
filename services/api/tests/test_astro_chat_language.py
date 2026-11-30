@@ -87,7 +87,7 @@ def test_chat_markdown_is_removed_before_rendering():
 def test_consultation_style_is_part_of_the_model_contract():
     assert "natural, respectful Pandit ji consultation" in SYSTEM_PROMPT
     assert "Natural Consultation Mode is always on" in SYSTEM_PROMPT
-    assert 'beginning with "उत्तर:"' in SYSTEM_PROMPT
+    assert "two to four very short plain-text calculation lines" in SYSTEM_PROMPT
     assert "Manglik" in SYSTEM_PROMPT
     assert "unless that exact fact is explicitly present" in SYSTEM_PROMPT
     assert "calculation report." in SYSTEM_PROMPT
