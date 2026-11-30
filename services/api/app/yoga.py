@@ -1,7 +1,8 @@
 import swisseph as swe
 
-from .astrology import _positions, _utc_and_jd
+from .astrology import SIGNS, _positions, _utc_and_jd
 from .config import Settings
+from .rule_engine import evaluate_rule_engine
 from .schemas import YogaDoshaRequest
 
 
@@ -25,6 +26,11 @@ def yoga_dosha_analyzer(request: YogaDoshaRequest, settings: Settings) -> dict:
         julian_day, request.latitude, request.longitude, b"W", swe.FLG_SIDEREAL
     )[1][0] % 360
     planets = {planet.name: planet for planet in _positions(julian_day, sidereal=True)}
+
+    engine = evaluate_rule_engine(
+        ascendant_sign=SIGNS[int(ascendant // 30)],
+        planet_rows=[{"name": item.name, "sign": item.sign} for item in planets.values()],
+    )
 
     def house(name: str) -> int:
         return int(((planets[name].longitude - ascendant) % 360) // 30) + 1
@@ -90,6 +96,7 @@ def yoga_dosha_analyzer(request: YogaDoshaRequest, settings: Settings) -> dict:
     return {
         "yogas": yogas,
         "doshas": doshas,
+        "rule_engine": engine,
         "chart_basis": {"ayanamsa": "Lahiri sidereal", "ascendant_longitude": round(ascendant, 4)},
-        "notice": "Yoga and Dosha Analyzer shows transparent, compact classical screening rules. It is not a complete chart judgement, compatibility conclusion, or guaranteed outcome.",
+        "notice": "Yoga and Dosha Analyzer now includes an additive Lahiri-Parashari rule screen with conditions, exceptions and transparent strength factors. It is not a complete chart judgement, compatibility conclusion, or guaranteed outcome.",
     }

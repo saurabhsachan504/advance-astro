@@ -15,6 +15,7 @@ from .advanced import SIGN_LORDS, gochar, vimshottari_dasha
 from .astrology import SIGNS, calculate_chart
 from .config import Settings
 from .rag import expand_query, infer_topics, is_configured, retrieve
+from .rule_engine import evaluate_rule_engine, focus_rule_summary
 from .schemas import AstroChatRequest, DashaRequest, TransitRequest
 
 
@@ -99,11 +100,12 @@ Every answer must meet this response-quality contract:
 
 The private profile context may include a verified_reading_lens. It is a deterministic checklist built from
 the supplied birth chart: relevant houses, their sign lords, the lords' natal houses, natural significators,
-and the active timing period. Use it to connect the answer like a careful practitioner would. Do not expose
-the checklist or pretend it is an inner revelation. State only facts present in the context; interpret them
-as possibilities, not as proof that the visitor has a particular problem or feeling. For timing, state only
-calculated dasha dates or explicitly supplied transit facts. Do not invent a month, year, promotion, marriage,
-loss, illness, conflict, or remedy.
+the active timing period, and an optional rule-engine review. Use it to connect the answer like a careful
+practitioner would. Rule-engine exceptions and strength bands are review facts, not automatic cancellation
+or proof of an outcome. Do not expose the checklist or pretend it is an inner revelation. State only facts
+present in the context; interpret them as possibilities, not as proof that the visitor has a particular
+problem or feeling. For timing, state only calculated dasha dates or explicitly supplied transit facts. Do
+not invent a month, year, promotion, marriage, loss, illness, conflict, or remedy.
 
 Do not invent placements, dashas, transit events, sources, remedies, mantras, or quotations. Do not provide
 medical, legal, financial, gambling, self-harm, or emergency advice; respond kindly and recommend a qualified
@@ -455,13 +457,15 @@ def _compact_chart_context(request: AstroChatRequest, settings: Settings) -> dic
                 "end": min(antar_end, horizon).isoformat(),
             })
 
-    return {
+    context = {
         "calculation_system": "Swiss Ephemeris, Lahiri sidereal, whole-sign Vedic houses",
         "ascendant": {"sign": chart.ascendant.sign, "nakshatra": chart.ascendant.nakshatra},
         "planets": [{"name": item.name, "sign": item.sign, "nakshatra": item.nakshatra} for item in chart.planets],
         "current_vimshottari_period": active_period,
         "next_24_month_antardashas": upcoming_antardashas,
     }
+    context["rule_engine"] = evaluate_rule_engine(chart.ascendant.sign, context["planets"])
+    return context
 
 
 def _question_intent(question: str) -> str:
@@ -552,12 +556,14 @@ def _verified_reading_lens(question: str, chart_context: dict[str, Any]) -> dict
     """
     topics = infer_topics(question)
     domain = _reading_domain(question, topics)
+    rule_summary = focus_rule_summary(chart_context["rule_engine"], domain) if chart_context.get("rule_engine") else None
     if domain is None:
         return {
             "focus": "current timing and the whole-chart context",
             "active_topics": list(topics),
             "review_order": ["birth chart context", "active dasha", "current transit when supplied"],
             "active_timing": chart_context.get("current_vimshottari_period"),
+            "rule_engine_review": None,
         }
 
     specification = _READING_DOMAINS[domain]
@@ -601,10 +607,12 @@ def _verified_reading_lens(question: str, chart_context: dict[str, Any]) -> dict
         "review_order": [
             "relevant house and its lord",
             "natural significator",
+            "rule conditions, exceptions and strength screen",
             "active dasha",
             "current transit when supplied",
             "whole-chart context before any conclusion",
         ],
+        "rule_engine_review": rule_summary,
     }
 
 
