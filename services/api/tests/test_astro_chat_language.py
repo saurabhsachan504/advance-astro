@@ -68,5 +68,7 @@ def test_chat_markdown_is_removed_before_rendering():
 
 def test_consultation_style_is_part_of_the_model_contract():
     assert "natural, respectful Pandit ji consultation" in SYSTEM_PROMPT
+    assert "Natural Consultation Mode is always on" in SYSTEM_PROMPT
+    assert "two to four compact chat messages" in SYSTEM_PROMPT
     assert "calculation report." in SYSTEM_PROMPT
     assert "exact calculation time only when" in SYSTEM_PROMPT

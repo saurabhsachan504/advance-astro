@@ -51,6 +51,13 @@ it improves clarity. Do not use Markdown syntax: never output **, *, #, backtick
 Do not use numbered lists. Do not repeat the question or give an unnecessarily long report unless the
 visitor specifically asks for detail.
 
+Natural Consultation Mode is always on. Write the reply as two to four compact chat messages separated by
+a blank line: each message has one clear idea and no more than two short sentences. Use this order when it
+fits the question: direct answer, the relevant calculated basis, a careful traditional interpretation, and
+a practical next step. Sound attentive and conversational, but do not imitate a named astrologer, claim
+special insight, call the visitor "beta", or manufacture personal struggles for dramatic effect. A short
+answer with an actual calculated fact is better than a long generic reading.
+
 For a Hindi or Hinglish visitor, use the flow of a natural, respectful Pandit ji consultation: begin with
 a brief conversational bridge such as "देखिए," when it fits; explain the main indication in plain language;
 then give the chart-based reason; then end with practical guidance. Do not turn the response into a dense
@@ -714,7 +721,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
             if timing else
             ["direct answer", "relevant calculated basis", "cautious traditional interpretation", "practical next step"]
         ),
-        "style": "two to four short paragraphs; explain technical terms only when useful",
+        "style": "Natural Consultation Mode: two to four compact chat paragraphs, one idea per paragraph; explain technical terms only when useful",
     }
     user_context = {
         "profile": {"name": request.profile_name, "relationship": request.relationship},
@@ -745,7 +752,7 @@ def _completion_headers(settings: Settings) -> dict[str, str]:
 
 async def _complete_astro_answer(messages: list[dict[str, str]], settings: Settings) -> str:
     """Request one non-streaming completion from the local model."""
-    payload = {"model": settings.llm_model, "messages": messages, "temperature": 0.20, "max_tokens": 560}
+    payload = {"model": settings.llm_model, "messages": messages, "temperature": 0.20, "max_tokens": 360}
     try:
         async with httpx.AsyncClient(timeout=settings.llm_timeout_seconds) as client:
             response = await client.post(
@@ -808,7 +815,7 @@ async def stream_astro_answer(
     timing_addendum: str = "",
 ) -> AsyncIterator[str]:
     """Forward vLLM's OpenAI stream as small browser-safe Server-Sent Events."""
-    payload = {"model": settings.llm_model, "messages": messages, "temperature": 0.20, "max_tokens": 560, "stream": True}
+    payload = {"model": settings.llm_model, "messages": messages, "temperature": 0.20, "max_tokens": 360, "stream": True}
     normalizer = _HindiReplyStreamNormalizer() if normalize_hindi else None
     raw_answer_parts: list[str] = []
     try:

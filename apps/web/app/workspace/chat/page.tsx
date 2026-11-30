@@ -13,6 +13,7 @@ type Plan = { price: number; minutes: number };
 const plans: Plan[] = [{ price: 30, minutes: 15 }, { price: 55, minutes: 30 }, { price: 90, minutes: 60 }];
 
 const displayTime = (seconds: number) => `${Math.floor(seconds / 3600).toString().padStart(2, "0")}:${Math.floor((seconds % 3600) / 60).toString().padStart(2, "0")}:${(seconds % 60).toString().padStart(2, "0")}`;
+const consultationParagraphs = (text: string) => text.split(/\n\s*\n/).map((paragraph) => paragraph.trim()).filter(Boolean);
 
 export default function AstroChatPage() {
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -83,7 +84,7 @@ export default function AstroChatPage() {
         <div className="chat-profile-label">Chatting for <b>{profileLabel}</b>{profile && <span> · {profile.relationship || "Profile"}</span>}</div>
         <div className="chat-body">
           {notice && <div className="chat-notice" role="status"><span>{notice}</span><button type="button" onClick={() => setNotice("")}>×</button></div>}
-          <div className="full-chat-feed">{conversation.map((message, index) => <article className={message.from} key={index}><b>{message.from === "guide" ? "VEDA Astro" : "You"}</b><p>{message.text}</p>{message.from === "guide" && message.ragUsed && message.sources?.length ? <aside className="chat-knowledge-sources" aria-label="Referenced knowledge"><span>{message.hindi ? "संदर्भित ज्ञान" : "Referenced knowledge"}</span><div>{message.sources.slice(0, 3).map((source) => <small key={source}>{source}</small>)}</div></aside> : null}</article>)}{loading && <article className="guide" aria-live="polite"><b>VEDA Astro</b><p>Looking at your chart…</p></article>}</div>
+          <div className="full-chat-feed">{conversation.map((message, index) => <article className={`${message.from}${message.from === "guide" ? " consultation-reply" : ""}`} key={index}><b>{message.from === "guide" ? "VEDA Astro" : "You"}</b>{consultationParagraphs(message.text).map((paragraph, paragraphIndex) => <p key={paragraphIndex}>{paragraph}</p>)}{message.from === "guide" && message.ragUsed && message.sources?.length ? <aside className="chat-knowledge-sources" aria-label="Referenced knowledge"><span>{message.hindi ? "संदर्भित ज्ञान" : "Referenced knowledge"}</span><div>{message.sources.slice(0, 3).map((source) => <small key={source}>{source}</small>)}</div></aside> : null}</article>)}{loading && <article className="guide consultation-reply" aria-live="polite"><b>VEDA Astro</b><p>Looking at your chart…</p></article>}</div>
         </div>
         <form className="full-chat-input" onSubmit={sendMessage}><input value={input} onChange={(event) => setInput(event.target.value)} placeholder="Type your message here…" disabled={loading}/><button type="submit" aria-label="Send message" disabled={loading}>➤</button></form>
         <footer className="chat-powered">Powered by <b>VEDA/OS</b></footer>
