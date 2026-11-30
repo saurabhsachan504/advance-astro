@@ -104,15 +104,6 @@ class AstroChatResponse(BaseModel):
     rag_used: bool = False
 
 
-class ChatFeedbackCreate(BaseModel):
-    message_id: str = Field(min_length=8, max_length=96)
-    rating: Literal["helpful", "not_helpful"]
-    question_excerpt: str = Field(min_length=2, max_length=1200)
-    answer_excerpt: str = Field(min_length=2, max_length=4000)
-    comment: str | None = Field(default=None, max_length=1000)
-    language: Literal["hindi", "hinglish", "english", "unknown"] = "unknown"
-
-
 class DashaRequest(ChartRequest):
     years: int = Field(default=20, ge=1, le=120)
 

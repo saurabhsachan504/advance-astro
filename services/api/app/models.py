@@ -23,16 +23,3 @@ class RuleFeedbackStat(Base):
     confirmed_count: Mapped[int] = mapped_column(Integer, default=0)
     declined_count: Mapped[int] = mapped_column(Integer, default=0)
     uncertain_count: Mapped[int] = mapped_column(Integer, default=0)
-
-
-class ChatFeedback(Base):
-    """Visitor-rated chat samples for editorial and quality review."""
-    __tablename__ = "chat_feedback"
-    id: Mapped[str] = mapped_column(String(36), primary_key=True)
-    message_id: Mapped[str] = mapped_column(String(96), index=True)
-    rating: Mapped[str] = mapped_column(String(24), index=True)
-    question_excerpt: Mapped[str] = mapped_column(Text)
-    answer_excerpt: Mapped[str] = mapped_column(Text)
-    comment: Mapped[str | None] = mapped_column(Text, nullable=True)
-    language: Mapped[str] = mapped_column(String(16), default="unknown")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, index=True)
