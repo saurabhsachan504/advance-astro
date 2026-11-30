@@ -2,11 +2,20 @@ from app.astro_chat import SYSTEM_PROMPT, _clean_chat_markdown, _contains_devana
 
 
 def test_roman_hinglish_retrieval_query_has_canonical_topics():
-    expanded = _retrieval_query("mera current gochar kundli aur dasha ke sath kaise dekhen?")
+    question = "mera current gochar kundli aur dasha ke sath kaise dekhen?"
+    expanded = _retrieval_query(question)
 
-    assert "gochar transit timing" in expanded
+    assert question in expanded
+    assert "gochar transit current planetary movement" in expanded
     assert "birth chart lagna houses" in expanded
-    assert "vimshottari dasha timing" in expanded
+    assert "vimshottari dasha mahadasha antardasha" in expanded
+
+
+def test_devanagari_question_is_expanded_with_matching_topics():
+    expanded = _retrieval_query("मेरे करियर और वर्तमान दशा को कैसे समझना चाहिए?")
+
+    assert "career work job business" in expanded
+    assert "vimshottari dasha mahadasha antardasha" in expanded
 
 
 def test_english_retrieval_query_is_not_rewritten():

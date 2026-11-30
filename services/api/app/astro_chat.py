@@ -14,7 +14,7 @@ from fastapi import HTTPException
 from .advanced import SIGN_LORDS, gochar, vimshottari_dasha
 from .astrology import SIGNS, calculate_chart
 from .config import Settings
-from .rag import infer_topics, is_configured, retrieve
+from .rag import expand_query, infer_topics, is_configured, retrieve
 from .schemas import AstroChatRequest, DashaRequest, TransitRequest
 
 
@@ -100,25 +100,6 @@ _HINDI_MARKERS = frozenset(
         "mere", "mujhe", "puchna", "shadi", "shaadi", "swabhav", "vivah",
     }
 )
-_HINGLISH_RETRIEVAL_CONCEPTS = {
-    "kundli": "birth chart lagna houses",
-    "lagna": "lagna ascendant houses",
-    "dasha": "vimshottari dasha timing",
-    "gochar": "gochar transit timing",
-    "transit": "gochar transit timing",
-    "nakshatra": "nakshatra moon",
-    "grah": "planets graha",
-    "yog": "yoga combinations",
-    "marriage": "marriage relationships",
-    "relationship": "relationships family marriage",
-    "career": "career work",
-    "money": "wealth money finance",
-    "investment": "wealth money finance",
-    "remed": "remedies practices",
-    "family": "relationships family",
-    "shani": "saturn gochar transit",
-}
-
 _READING_DOMAINS: dict[str, dict[str, Any]] = {
     "career": {
         "label": "career and work",
@@ -499,7 +480,7 @@ async def _knowledge_context(question: str, settings: Settings) -> list[dict[str
     try:
         topics = infer_topics(question)
         original = await retrieve(question, 4, settings, topics=topics)
-        expanded_query = _retrieval_query(question)
+        expanded_query = _retrieval_query(question, topics)
         if expanded_query == question:
             return original
 
@@ -522,21 +503,12 @@ async def _knowledge_context(question: str, settings: Settings) -> list[dict[str
         return []
 
 
-def _retrieval_query(question: str) -> str:
-    """Expand Roman Hinglish with canonical topic terms for multilingual retrieval.
-
-    BGE-M3 handles Hindi and English well, but a Romanised Hindi spelling such
-    as ``kundli`` or ``gochar`` can otherwise score below the safety threshold
-    against an editorial Hindi/English passage. The original question is
-    retrieved separately; this query makes its intended topic explicit.
-    """
-    if not should_reply_in_hindi(question) or _contains_devanagari(question):
+def _retrieval_query(question: str, topics: tuple[str, ...] | None = None) -> str:
+    """Expand Hindi and Hinglish without losing the visitor's exact wording."""
+    resolved_topics = topics if topics is not None else infer_topics(question)
+    if not resolved_topics or (not should_reply_in_hindi(question) and not _contains_devanagari(question)):
         return question
-    lowered = question.casefold()
-    concepts = [concept for token, concept in _HINGLISH_RETRIEVAL_CONCEPTS.items() if token in lowered]
-    if not concepts:
-        return question
-    return f"Semantic retrieval topics: {' '.join(dict.fromkeys(concepts))}"
+    return expand_query(question, resolved_topics)
 
 
 async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> tuple[list[dict[str, str]], list[str]]:

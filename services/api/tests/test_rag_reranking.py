@@ -1,4 +1,4 @@
-from app.rag import _matches_topics, _rerank, infer_topics
+from app.rag import _matches_topics, _rerank, expand_query, infer_topics
 
 
 def test_infer_topics_covers_english_hinglish_and_hindi_domains():
@@ -34,3 +34,42 @@ def test_general_timing_query_excludes_life_domain_packs():
 
     assert _matches_topics(marriage_timing, timing_topics) is False
     assert _matches_topics(gochar_method, timing_topics) is True
+
+
+def test_hindi_topics_are_detected_from_real_devanagari_terms():
+    topics = infer_topics("मेरे करियर और वर्तमान दशा के बारे में क्या संकेत हैं?")
+
+    assert {"career", "dasha"}.issubset(topics)
+
+
+def test_query_expansion_preserves_the_original_question():
+    question = "मेरे विवाह और दशा को साथ में कैसे समझना चाहिए?"
+
+    expanded = expand_query(question)
+
+    assert question in expanded
+    assert "marriage relationship family" in expanded
+    assert "vimshottari dasha mahadasha antardasha" in expanded
+
+
+def test_multilingual_reranking_prefers_matching_hindi_topic():
+    records = [
+        {
+            "score": 0.69,
+            "topic": "wealth money finance",
+            "section": "धन और निवेश",
+            "text": "धन से जुड़े निर्णयों में व्यावहारिक जाँच आवश्यक है।",
+            "language": "hi",
+        },
+        {
+            "score": 0.63,
+            "topic": "career work",
+            "section": "करियर: कुंडली की पद्धति",
+            "text": "करियर के प्रश्न में कर्म भाव और दशा को संदर्भ के साथ देखें।",
+            "language": "hi",
+        },
+    ]
+
+    ranked = _rerank("मेरे करियर और दशा के बारे में क्या संकेत हैं?", records, ("career", "dasha"))
+
+    assert ranked[0]["section"] == "करियर: कुंडली की पद्धति"

@@ -7,20 +7,25 @@ from .config import Settings
 
 COLLECTION = "astro_knowledge"
 
+# Keep query enrichment and ranking deterministic. The model receives only
+# approved editorial passages after this step; it does not decide which source
+# is trustworthy by itself.
+RETRIEVAL_VERSION = "topic-hybrid-v2"
+
 # These topic groups are intentionally compact and describe editorial domains,
 # not predictions. They let retrieval favour the knowledge pack that matches a
 # visitor's actual question while retaining a safe fallback when no match exists.
 _TOPIC_KEYWORDS: dict[str, tuple[str, ...]] = {
-    "gochar": ("gochar", "transit", "\u0917\u094b\u091a\u0930"),
-    "dasha": ("dasha", "vimshottari", "\u0926\u0936\u093e"),
-    "nakshatra": ("nakshatra", "\u0928\u0915\u094d\u0937\u0924\u094d\u0930"),
-    "lagna": ("lagna", "ascendant", "house", "houses", "\u0932\u0917\u094d\u0928", "\u092d\u093e\u0935"),
-    "planets": ("planet", "planets", "grah", "grahon", "\u0917\u094d\u0930\u0939"),
-    "yoga": ("yoga", "yog", "dosha", "\u092f\u094b\u0917", "\u0926\u094b\u0937"),
-    "relationships": ("marriage", "relationship", "relationships", "vivah", "shadi", "shaadi", "family", "\u0935\u093f\u0935\u093e\u0939", "\u0930\u093f\u0936\u094d\u0924", "\u092a\u0930\u093f\u0935\u093e\u0930"),
-    "career": ("career", "job", "work", "business", "profession", "\u0915\u0930\u093f\u092f\u0930", "\u0928\u094c\u0915\u0930\u0940", "\u0935\u094d\u092f\u0935\u0938\u093e\u092f"),
-    "wealth": ("wealth", "money", "finance", "investment", "income", "\u0927\u0928", "\u0906\u092f", "\u0928\u093f\u0935\u0947\u0936"),
-    "remedies": ("remedy", "remedies", "upay", "practice", "practices", "\u0909\u092a\u093e\u092f"),
+    "gochar": ("gochar", "transit", "transits", "गोचर", "वर्तमान ग्रह", "ग्रहों की स्थिति"),
+    "dasha": ("dasha", "vimshottari", "mahadasha", "antardasha", "दशा", "महादशा", "अंतरदशा", "विंशोत्तरी"),
+    "nakshatra": ("nakshatra", "नक्षत्र", "जन्म नक्षत्र"),
+    "lagna": ("lagna", "ascendant", "house", "houses", "birth chart", "लग्न", "भाव", "कुंडली", "जन्म कुंडली"),
+    "planets": ("planet", "planets", "grah", "grahon", "ग्रह", "ग्रहों", "सूर्य", "चंद्र", "शनि", "राहु", "केतु"),
+    "yoga": ("yoga", "yog", "dosha", "योग", "दोष", "राजयोग", "मंगल दोष"),
+    "relationships": ("marriage", "relationship", "relationships", "vivah", "shadi", "shaadi", "family", "partner", "विवाह", "शादी", "रिश्त", "परिवार", "जीवनसाथी"),
+    "career": ("career", "job", "work", "business", "profession", "promotion", "naukri", "करियर", "नौकरी", "व्यवसाय", "काम", "पदोन्नति"),
+    "wealth": ("wealth", "money", "finance", "investment", "income", "salary", "paisa", "धन", "आय", "निवेश", "पैसा", "वेतन"),
+    "remedies": ("remedy", "remedies", "upay", "practice", "practices", "mantra", "उपाय", "मंत्र", "साधना"),
 }
 
 _TOPIC_PAYLOAD_TERMS: dict[str, tuple[str, ...]] = {
@@ -41,11 +46,49 @@ _TOPIC_PAYLOAD_TERMS: dict[str, tuple[str, ...]] = {
 # become a cited career source merely because both mention a dasha.
 _PRIMARY_SUBJECT_TOPICS = frozenset({"lagna", "planets", "yoga", "relationships", "career", "wealth", "remedies", "nakshatra"})
 
+_TOPIC_EXPANSIONS: dict[str, str] = {
+    "gochar": "gochar transit current planetary movement वर्तमान गोचर",
+    "dasha": "vimshottari dasha mahadasha antardasha विंशोत्तरी दशा महादशा अंतरदशा",
+    "nakshatra": "birth nakshatra moon जन्म नक्षत्र चंद्र",
+    "lagna": "lagna ascendant houses birth chart लग्न भाव कुंडली",
+    "planets": "planets graha planetary dignity ग्रह ग्रहों की स्थिति",
+    "yoga": "yoga dosha combination योग दोष ग्रह योग",
+    "relationships": "marriage relationship family विवाह रिश्ते परिवार",
+    "career": "career work job business करियर नौकरी व्यवसाय",
+    "wealth": "wealth money finance income धन आय वित्त",
+    "remedies": "remedies optional spiritual practice उपाय वैकल्पिक अभ्यास",
+}
+
+_TOKEN_PATTERN = re.compile(r"[a-z0-9]+|[\u0900-\u097f]+", re.IGNORECASE)
+_LEXICAL_STOP_WORDS = frozenset({
+    "a", "an", "and", "are", "as", "at", "be", "by", "for", "from", "how", "i", "in", "is", "it", "me", "my", "of", "on", "or", "the", "to", "what", "with", "you", "your",
+    "का", "की", "के", "को", "में", "से", "और", "या", "क्या", "कैसे", "है", "हैं", "मेरा", "मेरी", "मेरे", "आप", "अपनी", "अपने", "यह", "वह", "पर", "लिए", "साथ", "समझना", "चाहिए",
+})
+
 
 def infer_topics(query: str) -> tuple[str, ...]:
     """Classify a visitor question into safe editorial retrieval domains."""
     lowered = query.casefold()
     return tuple(topic for topic, keywords in _TOPIC_KEYWORDS.items() if any(keyword in lowered for keyword in keywords))
+
+
+def expand_query(query: str, topics: tuple[str, ...] | None = None) -> str:
+    """Preserve the visitor question while adding stable multilingual concepts."""
+    resolved_topics = topics if topics is not None else infer_topics(query)
+    concepts = " ".join(_TOPIC_EXPANSIONS[topic] for topic in resolved_topics)
+    return f"{query}\nRelevant astrology concepts: {concepts}" if concepts else query
+
+
+def _meaningful_terms(text: str) -> set[str]:
+    return {
+        term.casefold()
+        for term in _TOKEN_PATTERN.findall(text)
+        if len(term) > 1 and term.casefold() not in _LEXICAL_STOP_WORDS
+    }
+
+
+def _query_language(query: str) -> str:
+    return "hi" if re.search(r"[\u0900-\u097f]", query) else "en"
 
 
 def _matches_topics(record: dict[str, Any], topics: tuple[str, ...]) -> bool:
@@ -69,15 +112,42 @@ def _matches_topics(record: dict[str, Any], topics: tuple[str, ...]) -> bool:
 
 
 def _rerank(query: str, records: list[dict[str, Any]], topics: tuple[str, ...]) -> list[dict[str, Any]]:
-    """Combine semantic score, topic match, and light lexical overlap deterministically."""
-    query_terms = set(re.findall(r"[a-z0-9]+", query.casefold()))
+    """Combine semantic, multilingual lexical, language, and topic signals.
+
+    This deterministic ranker favours a requested life-domain pack over a
+    generic timing pack when a visitor asks about both, such as career plus
+    dasha.
+    """
+    query_terms = _meaningful_terms(query)
+    query_subjects = set(topics) & _PRIMARY_SUBJECT_TOPICS
+    query_language = _query_language(query)
 
     def score(record: dict[str, Any]) -> float:
-        corpus = " ".join(str(record.get(field) or "") for field in ("section", "topic", "text")).casefold()
-        corpus_terms = set(re.findall(r"[a-z0-9]+", corpus))
-        lexical_bonus = min(len(query_terms & corpus_terms) / max(len(query_terms), 1), 1.0) * 0.08
-        topic_bonus = 0.15 if topics and _matches_topics(record, topics) else 0.0
-        return float(record.get("score") or 0) + topic_bonus + lexical_bonus
+        metadata = " ".join(str(record.get(field) or "") for field in ("section", "topic"))
+        metadata_terms = _meaningful_terms(metadata)
+        text_terms = _meaningful_terms(str(record.get("text") or ""))
+        metadata_overlap = len(query_terms & metadata_terms) / max(len(query_terms), 1)
+        text_overlap = len(query_terms & text_terms) / max(len(query_terms), 1)
+        lexical_bonus = min(metadata_overlap, 1.0) * 0.12 + min(text_overlap, 1.0) * 0.06
+
+        payload = {"section": record.get("section"), "topic": record.get("topic")}
+        record_subjects = {
+            topic
+            for topic in _PRIMARY_SUBJECT_TOPICS
+            if any(term in metadata.casefold() for term in _TOPIC_PAYLOAD_TERMS[topic])
+        }
+        if query_subjects and record_subjects & query_subjects:
+            topic_bonus = 0.20
+        elif query_subjects and not record_subjects and _matches_topics(payload, topics):
+            topic_bonus = 0.05
+        elif topics and _matches_topics(payload, topics):
+            topic_bonus = 0.14
+        else:
+            topic_bonus = 0.0
+
+        language = str(record.get("language") or "bilingual").casefold()
+        language_bonus = 0.03 if language in {"bilingual", query_language} else 0.0
+        return float(record.get("score") or 0) + topic_bonus + lexical_bonus + language_bonus
 
     return sorted(records, key=score, reverse=True)
 
@@ -195,7 +265,17 @@ async def retrieve(
         # ranking explainable while preserving the vector database as retrieval
         # engine and avoids relying on a provider-specific reranker model.
         candidate_limit = max(limit * 4, 12)
-        response = await client.post(f"{settings.qdrant_url.rstrip('/')}/collections/{COLLECTION}/points/search", json={"vector": vector, "limit": candidate_limit, "with_payload": True})
+        response = await client.post(
+            f"{settings.qdrant_url.rstrip('/')}/collections/{COLLECTION}/points/search",
+            json={
+                "vector": vector,
+                "limit": candidate_limit,
+                "with_payload": True,
+                # Draft material can be ingested for editorial review, but it
+                # must never reach a visitor answer before approval.
+                "filter": {"must": [{"key": "editorial_status", "match": {"value": "approved"}}]},
+            },
+        )
         if response.status_code == 404: return []
         response.raise_for_status()
     threshold = settings.knowledge_min_score if minimum_score is None else minimum_score
@@ -208,12 +288,16 @@ async def retrieve(
             "topic": item["payload"].get("topic"),
             "language": item["payload"].get("language"),
             "source_url": item["payload"].get("source_url"),
+            "editorial_status": item["payload"].get("editorial_status"),
         }
         for item in response.json()["result"]
         if item["score"] >= threshold
     ]
     resolved_topics = topics or infer_topics(query)
     topical = [record for record in records if _matches_topics(record, resolved_topics)]
-    # A query can legitimately span domains not represented in the collection.
-    # In that case retrieval remains useful instead of returning an empty answer.
+    # An unrelated passage is worse than no passage: it makes an otherwise
+    # careful answer look sourced when it is not. Generic questions with no
+    # recognised domain may still use the best approved contextual passage.
+    if resolved_topics and not topical:
+        return []
     return _rerank(query, topical or records, resolved_topics)[:limit]
