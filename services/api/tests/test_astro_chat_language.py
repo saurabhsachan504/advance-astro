@@ -36,6 +36,12 @@ def test_hindi_upcoming_period_question_is_treated_as_timing():
     assert _question_intent(question) == "timing"
 
 
+def test_only_a_real_timing_request_gets_timing_intent():
+    assert _question_intent("What are my next steps for a career change?") != "timing"
+    assert _question_intent("meri shadi kab hogi?") == "timing"
+    assert _question_intent("mere bachche kab honge?") == "timing"
+
+
 def test_hindi_timing_addendum_shows_the_calculated_window():
     result = _timing_addendum(
         {
@@ -51,9 +57,21 @@ def test_hindi_timing_addendum_shows_the_calculated_window():
         "Hindi",
     )
 
+    assert "संभावित समय" in result
     assert "दिसंबर 2026 से अप्रैल 2027" in result
     assert "राहु–बुध" in result
     assert "गारंटी" in result
+
+
+def test_timing_without_a_clear_candidate_still_gives_a_broad_window():
+    result = _timing_addendum(
+        {"candidate_windows": [], "broad_window": {"start": "2026-12-01T00:00:00+05:30", "end": "2028-11-30T00:00:00+05:30"}},
+        "Hindi",
+    )
+
+    assert "संभावित समय" in result
+    assert "दिसंबर 2026 से नवंबर 2028" in result
+    assert "व्यापक संभावना" in result
 
 
 def test_english_fallback_never_contains_hindi_script():

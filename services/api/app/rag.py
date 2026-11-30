@@ -22,7 +22,7 @@ _TOPIC_KEYWORDS: dict[str, tuple[str, ...]] = {
     "lagna": ("lagna", "ascendant", "house", "houses", "birth chart", "लग्न", "भाव", "कुंडली", "जन्म कुंडली"),
     "planets": ("planet", "planets", "grah", "grahon", "ग्रह", "ग्रहों", "सूर्य", "चंद्र", "शनि", "राहु", "केतु"),
     "yoga": ("yoga", "yog", "dosha", "योग", "दोष", "राजयोग", "मंगल दोष"),
-    "relationships": ("marriage", "relationship", "relationships", "vivah", "shadi", "shaadi", "family", "partner", "विवाह", "शादी", "रिश्त", "परिवार", "जीवनसाथी"),
+    "relationships": ("marriage", "relationship", "relationships", "vivah", "shadi", "shaadi", "family", "partner", "wife", "husband", "spouse", "child", "children", "baby", "santan", "bachcha", "bachche", "pregnancy", "विवाह", "शादी", "रिश्त", "परिवार", "जीवनसाथी", "पत्नी", "पति", "बच्च", "संतान", "गर्भ"),
     "career": ("career", "job", "work", "business", "profession", "promotion", "naukri", "करियर", "नौकरी", "व्यवसाय", "काम", "पदोन्नति"),
     "wealth": ("wealth", "money", "finance", "investment", "income", "salary", "paisa", "धन", "आय", "निवेश", "पैसा", "वेतन"),
     "remedies": ("remedy", "remedies", "upay", "practice", "practices", "mantra", "उपाय", "मंत्र", "साधना"),

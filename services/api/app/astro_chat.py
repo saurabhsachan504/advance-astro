@@ -58,6 +58,13 @@ a practical next step. Sound attentive and conversational, but do not imitate a 
 special insight, call the visitor "beta", or manufacture personal struggles for dramatic effect. A short
 answer with an actual calculated fact is better than a long generic reading.
 
+Question-focus rule: answer only the life area the visitor asked about. Do not add unrelated details about
+marriage, career, money, spouse, children, remedies, or another topic. Start with one or two short,
+relevant calculated facts (for example the relevant house lord, current dasha, or a transit only if supplied),
+then give one compact paragraph answering that exact question. For a timing question, the deterministic
+timing line supplied after your reply is mandatory: do not omit it or add a different date. For a non-timing
+question, do not volunteer a month, year, or time window.
+
 For a personal marriage, career, or future question, use this consultation voice: begin with a calm direct
 answer such as "देखिए" only when it sounds natural; connect one or two relevant chart facts in everyday
 language; then give the next practical step. When a calculated timing window is supplied, call it a
@@ -135,6 +142,11 @@ _READING_DOMAINS: dict[str, dict[str, Any]] = {
         "houses": (2, 7, 11),
         "significators": ("Venus", "Jupiter", "Moon"),
     },
+    "children": {
+        "label": "children and family growth",
+        "houses": (2, 5, 11),
+        "significators": ("Jupiter", "Moon"),
+    },
     "wealth": {
         "label": "income, resources, and financial decisions",
         "houses": (2, 11),
@@ -162,13 +174,14 @@ _READING_DOMAINS: dict[str, dict[str, Any]] = {
     },
 }
 
-_TIMING_DOMAINS = frozenset({"career", "relationships"})
+_TIMING_DOMAINS = frozenset({"career", "relationships", "children"})
 _TIMING_KEYWORDS = (
-    "when", "timing", "month", "months", "year", "years", "next", "upcoming", "period", "window",
-    "within", "by", "kab", "tak", "kab tak", "kab hoga", "kab lagegi",
-    "कब", "तक", "महीना", "महीनों", "माह", "साल", "वर्ष", "अगले", "आने वाले", "अवधि", "समय-सीमा",
-    "समय सीमा", "संभावित अवधि",
+    "when", "timing", "what month", "which month", "what year", "which year", "time window",
+    "kab", "kab tak", "kab hoga", "kab lagegi", "kitne samay", "kis mahine", "kis saal",
+    "कब", "कब तक", "किस महीने", "किस माह", "किस साल", "किस वर्ष", "समय-सीमा", "समय सीमा",
+    "संभावित अवधि",
 )
+_CHILD_KEYWORDS = ("child", "children", "baby", "pregnancy", "santan", "bachcha", "bachche", "बच्च", "संतान", "गर्भ")
 
 _HINDI_ASTRO_TERMS = {
     "aries": "मेष", "taurus": "वृषभ", "gemini": "मिथुन", "cancer": "कर्क", "leo": "सिंह",
@@ -453,11 +466,25 @@ def _question_intent(question: str) -> str:
     lowered = question.casefold()
     if any(keyword in lowered for keyword in _TIMING_KEYWORDS):
         return "timing"
+    # A phrase such as "next 24 months" is timing only when it asks for a
+    # bounded future period; words like "next step" must not trigger dates.
+    if re.search(r"\b(?:next|upcoming)\s+\d+\s+(?:month|months|year|years)\b", lowered):
+        return "timing"
+    if re.search(r"(?:अगले|आने वाले)\s+(?:\d+|एक|दो|तीन|चार|पांच|छह|सात|आठ|नौ|दस|बारह|चौबीस)\s+(?:महीन|माह|साल|वर्ष)", lowered):
+        return "timing"
     if any(keyword in lowered for keyword in ("क्या कर", "kya kar", "what should", "what can i do", "उपाय", "remedy", "advice")):
         return "guidance"
     if any(keyword in lowered for keyword in ("कैसे", "kaise", "how", "समझ", "understand", "meaning", "अर्थ")):
         return "explanation"
     return "reading"
+
+
+def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
+    """Choose the one chart domain that answers the visitor's stated subject."""
+    lowered = question.casefold()
+    if any(keyword in lowered for keyword in _CHILD_KEYWORDS):
+        return "children"
+    return next((topic for topic in _READING_DOMAINS if topic in topics), None)
 
 
 def _timing_windows(question: str, chart_context: dict[str, Any]) -> dict[str, Any] | None:
@@ -468,7 +495,7 @@ def _timing_windows(question: str, chart_context: dict[str, Any]) -> dict[str, A
     relevant house lord or a conventional natural significator.
     """
     topics = infer_topics(question)
-    domain = next((topic for topic in ("career", "relationships") if topic in topics), None)
+    domain = _reading_domain(question, topics)
     if _question_intent(question) != "timing" or domain not in _TIMING_DOMAINS:
         return None
 
@@ -490,12 +517,20 @@ def _timing_windows(question: str, chart_context: dict[str, Any]) -> dict[str, A
             candidates.append({**period, "support_score": score})
 
     candidates.sort(key=lambda item: (-int(item["support_score"]), str(item["start"])))
+    available_periods = chart_context.get("next_24_month_antardashas", [])
+    broad_window = None
+    if available_periods:
+        broad_window = {
+            "start": str(available_periods[0]["start"]),
+            "end": str(available_periods[-1]["end"]),
+        }
     return {
         "domain": specification["label"],
         "relevant_houses": list(specification["houses"]),
         "relevant_house_lords": sorted(relevant_lords),
         "natural_significators": sorted(significators),
-        "candidate_windows": candidates[:3],
+        "candidate_windows": candidates[:1],
+        "broad_window": broad_window,
         "method_notice": (
             "Candidate windows are limited to the next 24 months and are selected from "
             "calculated Vimshottari dasha/antardasha lord overlap with the stated house "
@@ -513,7 +548,7 @@ def _verified_reading_lens(question: str, chart_context: dict[str, Any]) -> dict
     inventing facts or exposing private chain-of-thought.
     """
     topics = infer_topics(question)
-    domain = next((topic for topic in _READING_DOMAINS if topic in topics), None)
+    domain = _reading_domain(question, topics)
     if domain is None:
         return {
             "focus": "current timing and the whole-chart context",
@@ -632,58 +667,55 @@ def _format_timing_boundary(value: str, hindi: bool) -> str:
 
 
 def _timing_addendum(timing: dict[str, Any] | None, response_language: str) -> str:
-    """Render deterministic timing windows so an LLM cannot silently omit them."""
+    """Render one concise, calculation-backed timing line for timing questions."""
     if timing is None:
         return ""
 
     hindi = response_language.startswith("Hindi")
     windows = timing.get("candidate_windows") or []
     if not windows:
+        broad_window = timing.get("broad_window")
+        if broad_window:
+            start = _format_timing_boundary(str(broad_window["start"]), hindi)
+            end = _format_timing_boundary(str(broad_window["end"]), hindi)
+            return (
+                f"\n\n**संभावित समय:** {start} से {end} के बीच व्यापक संभावना बनती है, "
+                "लेकिन उपलब्ध गणना किसी एक महीने को अधिक स्पष्ट नहीं करती।"
+                if hindi else
+                f"\n\n**Possible timing:** a broad possibility is visible from {start} to {end}, "
+                "but the available calculation does not distinguish one specific month."
+            )
         return (
-            "\n\nसमय-सीमा की गणना: उपलब्ध दशा-अंतरदशा के आधार पर अगले 24 महीनों में "
-            "कोई पर्याप्त स्पष्ट संभावित अवधि नहीं बन रही है; इसलिए निश्चित माह या वर्ष बताना उचित नहीं है."
+            "\n\n**संभावित समय:** उपलब्ध दशा-अंतरदशा से अभी कोई स्पष्ट अवधि नहीं निकल रही है; "
+            "इसलिए केवल व्यापक संभावना ही मानी जा सकती है।"
             if hindi else
-            "\n\nTiming calculation: the available dasha and antardasha data does not yield a sufficiently clear "
-            "potential period in the next 24 months, so a specific month or year would not be responsible."
+            "\n\n**Possible timing:** the available dasha and antardasha data does not yet identify a clear period; "
+            "only a broad possibility can be stated."
         )
 
-    rendered = [
-        f"{_format_timing_boundary(item['start'], hindi)} से {_format_timing_boundary(item['end'], hindi)}"
-        if hindi else
-        f"{_format_timing_boundary(item['start'], hindi)} to {_format_timing_boundary(item['end'], hindi)}"
-        for item in windows
-    ]
-    basis = [
-        f"{_hindi_term(str(item['mahadasha_lord']))}–{_hindi_term(str(item['antardasha_lord']))}"
-        if hindi else f"{item['mahadasha_lord']}–{item['antardasha_lord']}"
-        for item in windows
-    ]
-    if hindi:
-        entries = "\n".join(
-            f"• {window} — {period} दशा-अंतरदशा का गणना-आधार"
-            for window, period in zip(rendered, basis, strict=True)
-        )
-        return (
-            "\n\nगणना से चुनी संभावित अनुकूल अवधि:\n"
-            f"{entries}\nइन अवधियों को तैयारी, आवेदन और साक्षात्कार के लिए अपेक्षाकृत सहायक समय की तरह लें, "
-            "न कि नौकरी मिलने की गारंटी की तरह।"
-        )
-    entries = "\n".join(
-        f"• {window} — calculated {period} dasha/antardasha basis"
-        for window, period in zip(rendered, basis, strict=True)
+    selected = windows[0]
+    start = _format_timing_boundary(str(selected["start"]), hindi)
+    end = _format_timing_boundary(str(selected["end"]), hindi)
+    basis = (
+        f"{_hindi_term(str(selected['mahadasha_lord']))}–{_hindi_term(str(selected['antardasha_lord']))}"
+        if hindi else f"{selected['mahadasha_lord']}–{selected['antardasha_lord']}"
     )
+    if hindi:
+        return (
+            f"\n\n**संभावित समय:** {start} से {end}। यह {basis} की गणना पर आधारित अपेक्षाकृत अनुकूल अवधि है, "
+            "गारंटी नहीं।"
+        )
     return (
-        "\n\nCalculated potentially supportive periods:\n"
-        f"{entries}\nTreat these as relatively supportive windows for preparation, applications, and interviews, "
-        "not as a guarantee of employment."
+        f"\n\n**Possible timing:** {start} to {end}. This is a relatively supportive period based on the "
+        f"calculated {basis} dasha/antardasha, not a guarantee."
     )
 
 
 def _with_timing_addendum(answer: str, timing_addendum: str) -> str:
-    """Put an auditable timing result before model prose when a visitor asks when."""
+    """Append the deterministic timing line after the focused model response."""
     if not timing_addendum:
         return answer
-    return f"{timing_addendum.strip()}\n\n{answer}"
+    return f"{answer}\n\n{timing_addendum.strip()}"
 
 
 async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> tuple[list[dict[str, str]], list[str], str]:
@@ -726,14 +758,15 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     answer_blueprint = {
         "intent": _question_intent(request.question),
         "required_flow": (
-            ["direct answer", "calculated basis", "bounded potential timing window", "practical next step"]
+            ["one or two relevant calculated facts", "one focused answer to the exact question", "required calculated timing line"]
             if timing else
-            ["direct answer", "relevant calculated basis", "cautious traditional interpretation", "practical next step"]
+            ["one or two relevant calculated facts", "one focused answer to the exact question", "practical step only if requested"]
         ),
-        "style": "Natural Consultation Mode: two to four compact chat paragraphs, one idea per paragraph; explain technical terms only when useful",
+        "style": "Natural Consultation Mode: no more than two compact model paragraphs; no unrelated life areas or filler",
         "consultation_guardrails": [
             "Use a warm, plain-language consultation voice without asserting unseen facts.",
-            "Use a timing period only when supplied in calculated chart facts; call it possible, not guaranteed.",
+            "For timing, the server appends the only allowed time period; do not add another month, year, or date.",
+            "For a non-timing question, do not mention any month, year, or time window.",
             "Do not prescribe donations, mantras, gemstones, rituals, or paid services.",
         ],
     }
