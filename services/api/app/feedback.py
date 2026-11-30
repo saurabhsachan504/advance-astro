@@ -5,7 +5,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from .config import Settings
 from .database import SessionLocal
-from .models import ForecastObservation, RuleFeedbackStat
+from .models import ChatFeedback, ForecastObservation, RuleFeedbackStat
 
 def create_forecast(profile_reference: str, prediction: str, rule_key: str, due_at: datetime, contact_address: str | None) -> ForecastObservation:
     forecast = ForecastObservation(id=str(uuid4()), profile_reference=profile_reference, prediction=prediction, rule_key=rule_key, due_at=due_at, contact_address=contact_address)
@@ -25,6 +25,36 @@ def record_feedback(forecast_id: str, outcome: str) -> ForecastObservation:
         else: stat.uncertain_count += 1
         db.add(stat); db.commit(); db.refresh(forecast); db.expunge(forecast)
     return forecast
+
+
+def record_chat_feedback(
+    message_id: str,
+    rating: str,
+    question_excerpt: str,
+    answer_excerpt: str,
+    comment: str | None,
+    language: str,
+) -> None:
+    """Store an explicit visitor rating for the editorial review queue."""
+    with SessionLocal() as db:
+        existing = db.scalar(select(ChatFeedback).where(ChatFeedback.message_id == message_id))
+        if existing:
+            existing.rating = rating
+            existing.comment = comment
+            existing.question_excerpt = question_excerpt
+            existing.answer_excerpt = answer_excerpt
+            existing.language = language
+        else:
+            db.add(ChatFeedback(
+                id=str(uuid4()),
+                message_id=message_id,
+                rating=rating,
+                question_excerpt=question_excerpt,
+                answer_excerpt=answer_excerpt,
+                comment=comment,
+                language=language,
+            ))
+        db.commit()
 
 async def dispatch_due_followups(settings: Settings) -> int:
     if not all([settings.twilio_account_sid, settings.twilio_auth_token, settings.twilio_whatsapp_from]):

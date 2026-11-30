@@ -7,7 +7,7 @@ from .astro_chat import answer_astro_question, prepare_astro_chat, should_reply_
 from .astrology import calculate_chart, calculate_multi_system
 from .config import get_settings
 from .database import Base, engine
-from .feedback import create_forecast, dispatch_due_followups, record_feedback
+from .feedback import create_forecast, dispatch_due_followups, record_chat_feedback, record_feedback
 from .locations import search_locations
 from .nakshatra import nakshatra_studio
 from .yoga import yoga_dosha_analyzer
@@ -19,7 +19,7 @@ from .knowledge_seed import (
 )
 from .rag import ingest_chunk, ingest_curated_records, retrieve
 from .reports import chart_report, premium_report
-from .schemas import AstroChatRequest, AstroChatResponse, AstrocartographyRequest, CalendarMonthRequest, CalendarRequest, ChartRequest, ChartResponse, DashaRequest, FeedbackCreate, ForecastCreate, ForecastResponse, GocharDashboardRequest, JaiminiRequest, KPRequest, KnowledgeChunkCreate, KnowledgeSearch, KundliRequest, MatchmakingRequest, MuhuratRequest, NakshatraRequest, NumerologyRequest, PrashnaRequest, PremiumReportRequest, ReportRequest, TimelineRequest, TransitRequest, UploadIntentRequest, VarshaphalRequest, YogaDoshaRequest
+from .schemas import AstroChatRequest, AstroChatResponse, AstrocartographyRequest, CalendarMonthRequest, CalendarRequest, ChatFeedbackCreate, ChartRequest, ChartResponse, DashaRequest, FeedbackCreate, ForecastCreate, ForecastResponse, GocharDashboardRequest, JaiminiRequest, KPRequest, KnowledgeChunkCreate, KnowledgeSearch, KundliRequest, MatchmakingRequest, MuhuratRequest, NakshatraRequest, NumerologyRequest, PrashnaRequest, PremiumReportRequest, ReportRequest, TimelineRequest, TransitRequest, UploadIntentRequest, VarshaphalRequest, YogaDoshaRequest
 from .studios import astrocartography, numerology
 from .timeline import dasha_gochar_timeline
 from .vision import interpret_symbolic_image
@@ -256,6 +256,20 @@ async def astro_chat(request: AstroChatRequest) -> AstroChatResponse:
         return AstroChatResponse(**await answer_astro_question(request, settings))
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/v1/astro/chat/feedback")
+def astro_chat_feedback(request: ChatFeedbackCreate) -> dict[str, bool]:
+    """Record a visitor rating for later expert/editorial review."""
+    record_chat_feedback(
+        request.message_id,
+        request.rating,
+        request.question_excerpt,
+        request.answer_excerpt,
+        request.comment,
+        request.language,
+    )
+    return {"recorded": True}
 
 @app.post("/v1/astro/chat/stream")
 async def astro_chat_stream(request: AstroChatRequest) -> StreamingResponse:
