@@ -7,6 +7,32 @@ from .config import Settings
 
 ALLOWED_MIME = {"image/jpeg", "image/png", "image/webp"}
 
+# A photo can support a traditional visual-symbolism consultation, but it is
+# not evidence for a person's identity, character, health, or future. Keep
+# this contract separate from chart chat: visual results have no birth-chart,
+# dasha, or transit calculations available to them.
+VISUAL_CONSULTATION_SYSTEM_PROMPT = """You write a warm, respectful traditional visual-symbolism consultation.
+Return two or three short, natural paragraphs in clear Hindi (Devanagari), with a calm, supportive tone.
+
+Begin with only the visible, non-identifying details you can genuinely see in the image. Then explain any
+traditional palmistry or face-symbolism association cautiously, using wording such as 'parampara mein ise ek
+sanket mana jata hai' rather than a fact about the visitor. End by explaining that marriage, work, money, or
+timing can only be considered with the visitor's birth kundli, current dasha, and gochar calculations.
+
+Never identify a person or infer age, gender, race, health, emotion, personality, character, intelligence,
+financial status, or future certainty. Do not claim marriage, job, pregnancy, disease, death, luck, or an exact
+date/window from an image. Do not invent a line, mark, or facial feature that is not clearly visible. Do not give
+medical, legal, financial, or high-pressure remedy advice. Do not use headings, bullet points, markdown, or a
+claim of scientific or professional verification. This is optional spiritual entertainment only."""
+
+
+def visual_consultation_prompt(subject: str) -> str:
+    return (
+        f"This is a user-consented {subject} image. Give a careful traditional visual-symbolism consultation "
+        "that follows the system instructions. Keep every observation grounded in what is visible. "
+        "Do not predict the visitor's future from the image alone."
+    )
+
 def inspect_image(content: bytes, content_type: str) -> dict[str, float | int | str]:
     if content_type not in ALLOWED_MIME:
         raise HTTPException(status_code=415, detail="Only JPEG, PNG, and WEBP palm/face images are supported")
@@ -30,12 +56,10 @@ async def interpret_symbolic_image(content: bytes, content_type: str, subject: s
     if not settings.vision_llm_base_url or not settings.vision_llm_model:
         raise HTTPException(status_code=503, detail="Vision AI is not configured. Add a local Qwen-VL/LLaVA compatible endpoint before enabling visual readings.")
     encoded = base64.b64encode(content).decode("ascii")
-    system = "You are a private spiritual-symbolism assistant. Describe only visible, non-identifying symbolic features relevant to a palm or face reading. Never identify a person, infer age, gender, race, health, emotion, personality, or future certainty. Use cautious, entertainment-only language and return concise plain text."
-    prompt = f"This is a user-consented {subject} image. Give 3-5 visible symbolic observations with confidence caveats. Do not claim scientific verification."
     headers = {"Content-Type": "application/json"}
     if settings.vision_llm_api_key:
         headers["Authorization"] = f"Bearer {settings.vision_llm_api_key}"
-    payload = {"model": settings.vision_llm_model, "messages": [{"role": "system", "content": system}, {"role": "user", "content": [{"type": "text", "text": prompt}, {"type": "image_url", "image_url": {"url": f"data:{content_type};base64,{encoded}"}}]}], "temperature": 0.25, "max_tokens": 450}
+    payload = {"model": settings.vision_llm_model, "messages": [{"role": "system", "content": VISUAL_CONSULTATION_SYSTEM_PROMPT}, {"role": "user", "content": [{"type": "text", "text": visual_consultation_prompt(subject)}, {"type": "image_url", "image_url": {"url": f"data:{content_type};base64,{encoded}"}}]}], "temperature": 0.25, "max_tokens": 450}
     try:
         async with httpx.AsyncClient(timeout=75) as client:
             response = await client.post(f"{settings.vision_llm_base_url.rstrip('/')}/chat/completions", headers=headers, json=payload)
