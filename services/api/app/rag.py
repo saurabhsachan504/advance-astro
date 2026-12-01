@@ -50,7 +50,7 @@ _TOPIC_EXPANSIONS: dict[str, str] = {
     "gochar": "gochar transit current planetary movement वर्तमान गोचर",
     "dasha": "vimshottari dasha mahadasha antardasha विंशोत्तरी दशा महादशा अंतरदशा",
     "nakshatra": "birth nakshatra moon जन्म नक्षत्र चंद्र",
-    "lagna": "lagna ascendant houses birth chart लग्न भाव कुंडली",
+    "lagna": "birth chart lagna houses ascendant kundli लग्न भाव कुंडली",
     "planets": "planets graha planetary dignity ग्रह ग्रहों की स्थिति",
     "yoga": "yoga dosha combination योग दोष ग्रह योग",
     "relationships": "marriage relationship family विवाह रिश्ते परिवार",
