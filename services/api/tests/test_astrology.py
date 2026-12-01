@@ -1,6 +1,6 @@
 from datetime import date, datetime
 from app.astrology import PLANETS, calculate_chart, calculate_multi_system
-from app.advanced import BAV_EXPECTED_TOTALS, _akshavedamsha_sign, _bhamsa_sign, _chaturthamsha_sign, _drekkana_sign, _hora_sign, _khavedamsha_sign, _shashtiamsha_sign, _siddhamsha_sign, _trimshamsha_sign, _vimshamsha_sign, _whole_sign_house, gochar, gochar_dashboard, jaimini, kp_studio, kundli, panchang_month, prashna, strengths, varshaphal, vimshottari_dasha
+from app.advanced import BAV_EXPECTED_TOTALS, _akshavedamsha_sign, _bhamsa_sign, _chaturthamsha_sign, _drekkana_sign, _hora_sign, _khavedamsha_sign, _shashtiamsha_sign, _siddhamsha_sign, _trimshamsha_sign, _vimshopaka_relationship, _vimshamsha_sign, _whole_sign_house, gochar, gochar_dashboard, jaimini, kp_studio, kundli, panchang_month, prashna, strengths, varshaphal, vimshottari_dasha
 from app.studios import astrocartography, numerology
 from app.nakshatra import nakshatra_studio
 from app.yoga import yoga_dosha_analyzer
@@ -80,6 +80,15 @@ def test_core_divisional_sign_rules_cover_odd_even_and_unequal_segments():
     assert _shashtiamsha_sign(30.1) == (1, 1)  # D60 starts from Taurus here
 
 
+def test_vimshopaka_uses_declared_compound_friendship_for_varga_viswa():
+    natal_signs = {"Sun": "Aries", "Moon": "Taurus", "Venus": "Leo"}
+    temporary_friend_houses = {2, 3, 4, 10, 11, 12}
+    sun_moon = _vimshopaka_relationship("Sun", "Moon", natal_signs, temporary_friend_houses)
+    sun_venus = _vimshopaka_relationship("Sun", "Venus", natal_signs, temporary_friend_houses)
+    assert sun_moon["grade"] == "great_friend"  # natural friend + temporary friend
+    assert sun_venus["grade"] == "great_enemy"  # natural enemy + temporary enemy
+
+
 def test_gochar_strengths_and_prashna_return_facts(tmp_path):
     settings = Settings(ephemeris_path=tmp_path)
     common = dict(birth_datetime=datetime(1995, 8, 15, 10, 30), timezone="Asia/Kolkata", latitude=28.6139, longitude=77.2090)
@@ -95,6 +104,12 @@ def test_gochar_strengths_and_prashna_return_facts(tmp_path):
     assert strength["sarvashtakavarga"]["total"] == 337
     assert strength["checksums"]["valid"] is True
     assert any(row["components"]["cheshta_motion_index"] > 0 for row in strength["shadbala_components"])
+    vimshopaka = strength["vimshopaka_bala"]
+    assert vimshopaka["rule_pack"]["scheme"] == "shodashavarga"
+    assert vimshopaka["checksums"] == {"chart_count": 16, "weight_total": 20.0, "valid": True}
+    assert len(vimshopaka["planet_scores"]) == 7
+    assert all(len(planet["varga_breakdown"]) == 16 and 0 <= planet["score"] <= 20 for planet in vimshopaka["planet_scores"])
+    assert next(chart for chart in vimshopaka["chart_weights"] if chart["chart"] == "D60_shashtiamsha")["weight"] == 4.0
     question = PrashnaRequest(question="What should I focus on?", question_datetime=datetime(2026, 10, 17, 10, 30), timezone="Asia/Kolkata", latitude=28.6139, longitude=77.2090)
     assert prashna(question, settings)["lagna"]["name"] == "Ascendant"
 

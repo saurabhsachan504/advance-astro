@@ -4,7 +4,10 @@ Interpretive choices are deliberately returned as transparent rules rather than
 presented as certainty. Times are local civil times unless noted otherwise.
 """
 
+import json
 from datetime import date, datetime, timedelta
+from functools import lru_cache
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import swisseph as swe
@@ -47,6 +50,34 @@ EVENT_FAVOURABLE = {
 
 CHARA_KARAKAS = ["Atmakaraka", "Amatyakaraka", "Bhratrikaraka", "Matrikaraka", "Putrakaraka", "Gnatikaraka", "Darakaraka"]
 SIGN_LORDS = {"Aries": "Mars", "Taurus": "Venus", "Gemini": "Mercury", "Cancer": "Moon", "Leo": "Sun", "Virgo": "Mercury", "Libra": "Venus", "Scorpio": "Mars", "Sagittarius": "Jupiter", "Capricorn": "Saturn", "Aquarius": "Saturn", "Pisces": "Jupiter"}
+VIMSHOPAKA_CLASSICAL_PLANETS = ("Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn")
+VIMSHOPAKA_OWN_SIGNS = {
+    "Sun": {"Leo"}, "Moon": {"Cancer"}, "Mars": {"Aries", "Scorpio"},
+    "Mercury": {"Gemini", "Virgo"}, "Jupiter": {"Sagittarius", "Pisces"},
+    "Venus": {"Taurus", "Libra"}, "Saturn": {"Capricorn", "Aquarius"},
+}
+VIMSHOPAKA_NATURAL_FRIENDS = {
+    "Sun": {"Moon", "Mars", "Jupiter"}, "Moon": {"Sun", "Mercury"},
+    "Mars": {"Sun", "Moon", "Jupiter"}, "Mercury": {"Sun", "Venus"},
+    "Jupiter": {"Sun", "Moon", "Mars"}, "Venus": {"Mercury", "Saturn"},
+    "Saturn": {"Mercury", "Venus"},
+}
+VIMSHOPAKA_NATURAL_ENEMIES = {
+    "Sun": {"Venus", "Saturn"}, "Moon": set(), "Mars": {"Mercury"},
+    "Mercury": {"Moon"}, "Jupiter": {"Mercury", "Venus"},
+    "Venus": {"Sun", "Moon"}, "Saturn": {"Sun", "Moon", "Mars"},
+}
+
+
+@lru_cache(maxsize=1)
+def _vimshopaka_rule_pack() -> dict:
+    """Load the declared 16-varga Vimshopaka rule pack."""
+    path = Path(__file__).with_name("rule_packs") / "vimshopaka_shodashavarga_v1.json"
+    rule_pack = json.loads(path.read_text(encoding="utf-8"))
+    weights = [float(chart["weight"]) for chart in rule_pack["charts"]]
+    if len(rule_pack["charts"]) != 16 or round(sum(weights), 6) != float(rule_pack["scale_max"]):
+        raise RuntimeError("Vimshopaka Shodashavarga rule pack must contain 16 charts totalling 20 points")
+    return rule_pack
 DIVISIONAL_CHART_META = {
     "D1_rashi": {"label": "Rashi", "topics": ["overall life and personality"], "birth_time_sensitivity": "standard"},
     "D2_hora": {"label": "Hora", "topics": ["wealth and financial resources"], "birth_time_sensitivity": "standard"},
@@ -799,7 +830,8 @@ def strengths(request: ChartRequest, settings: Settings) -> dict:
     if not table_valid:
         raise RuntimeError("Bhinna-Ashtakavarga table checksum validation failed")
     houses = [{"house": number, "sign": SIGNS[(int(asc // 30) + number - 1) % 12], "bindus": sarva[(int(asc // 30) + number - 1) % 12]} for number in range(1, 13)]
-    return {"shadbala_components": rows, "bhinna_ashtakavarga": bav, "sarvashtakavarga": {"sign_bindus": sarva, "total": sum(sarva), "houses_from_lagna": houses}, "checksums": {"valid": table_valid, "bhinna_expected_totals": BAV_EXPECTED_TOTALS, "sarvashtakavarga_expected_total": SARVASHTAKAVARGA_EXPECTED_TOTAL}, "notice": "Bhinna and Sarvashtakavarga bindu tables are deterministic and checksum-validated. Strength factors expose Uchcha, Kendra, Dig, motion and Naisargika components; full tradition-specific Shadbala additions (Kala, Drik, divisional and ayan-specific variants) require a selectable rule pack."}
+    chart = kundli(KundliRequest(**request.model_dump()), settings)
+    return {"shadbala_components": rows, "bhinna_ashtakavarga": bav, "sarvashtakavarga": {"sign_bindus": sarva, "total": sum(sarva), "houses_from_lagna": houses}, "vimshopaka_bala": chart["vimshopaka_bala"], "checksums": {"valid": table_valid, "bhinna_expected_totals": BAV_EXPECTED_TOTALS, "sarvashtakavarga_expected_total": SARVASHTAKAVARGA_EXPECTED_TOTAL}, "notice": "Bhinna and Sarvashtakavarga bindu tables are deterministic and checksum-validated. Vimshopaka Bala separately provides a declared 16-varga dignity score. These are calculation inputs, not outcome guarantees; remaining Shadbala components and ayanamsa variants require a selectable rule pack."}
 
 
 def prashna(request: PrashnaRequest, settings: Settings) -> dict:
@@ -820,6 +852,94 @@ def _whole_sign_house(longitude: float, ascendant: float) -> int:
     planet_sign = int((longitude % 360) // 30)
     ascendant_sign = int((ascendant % 360) // 30)
     return ((planet_sign - ascendant_sign) % 12) + 1
+
+
+def _vimshopaka_band(total: float) -> str:
+    if total >= 15:
+        return "full support"
+    if total >= 10:
+        return "middling support"
+    if total >= 5:
+        return "limited support"
+    return "very limited support"
+
+
+def _vimshopaka_relationship(planet: str, sign_lord: str, natal_signs: dict[str, str], temporary_friend_houses: set[int]) -> dict:
+    """Return the declared five-fold relationship used for a varga placement."""
+    if sign_lord == planet:
+        # The varga placement is in the planet's own sign.
+        return {"grade": "own", "natural": "own", "temporary": "not applicable"}
+    natural_value = 1 if sign_lord in VIMSHOPAKA_NATURAL_FRIENDS[planet] else -1 if sign_lord in VIMSHOPAKA_NATURAL_ENEMIES[planet] else 0
+    natural = "friend" if natural_value == 1 else "enemy" if natural_value == -1 else "neutral"
+    relative_house = ((SIGNS.index(natal_signs[sign_lord]) - SIGNS.index(natal_signs[planet])) % 12) + 1
+    temporary_value = 1 if relative_house in temporary_friend_houses else -1
+    temporary = "friend" if temporary_value == 1 else "enemy"
+    grade = {2: "great_friend", 1: "friend", 0: "neutral", -1: "enemy", -2: "great_enemy"}[natural_value + temporary_value]
+    return {
+        "grade": grade,
+        "natural": natural,
+        "temporary": temporary,
+        "temporary_relative_house": relative_house,
+    }
+
+
+def _vimshopaka_bala(divisional_charts: dict[str, list[dict]]) -> dict:
+    """Calculate transparent Shodashavarga Vimshopaka Bala for seven grahas."""
+    rule_pack = _vimshopaka_rule_pack()
+    natal_signs = {str(item["name"]): str(item["sign"]) for item in divisional_charts["D1_rashi"] if item["name"] in VIMSHOPAKA_CLASSICAL_PLANETS}
+    temporary_friend_houses = set(rule_pack["temporary_friend_houses_from_planet"])
+    chart_definitions = rule_pack["charts"]
+    scores = []
+    for planet in VIMSHOPAKA_CLASSICAL_PLANETS:
+        breakdown = []
+        total = 0.0
+        for chart in chart_definitions:
+            chart_key, weight = str(chart["key"]), float(chart["weight"])
+            placement = next(item for item in divisional_charts[chart_key] if item["name"] == planet)
+            sign = str(placement["sign"])
+            sign_lord = SIGN_LORDS[sign]
+            relationship = (
+                {"grade": "own", "natural": "own", "temporary": "not applicable"}
+                if sign in VIMSHOPAKA_OWN_SIGNS[planet]
+                else _vimshopaka_relationship(planet, sign_lord, natal_signs, temporary_friend_houses)
+            )
+            varga_viswa = int(rule_pack["varga_viswa"][relationship["grade"]])
+            contribution = round(weight * varga_viswa / int(rule_pack["scale_max"]), 3)
+            total += contribution
+            breakdown.append({
+                "chart": chart_key,
+                "label": chart["label"],
+                "weight": weight,
+                "sign": sign,
+                "sign_lord": sign_lord,
+                "relationship": relationship,
+                "varga_viswa": varga_viswa,
+                "contribution": contribution,
+            })
+        total = round(total, 3)
+        strongest = sorted(breakdown, key=lambda item: (-item["contribution"], item["chart"]))[:3]
+        scores.append({
+            "planet": planet,
+            "score": total,
+            "out_of": int(rule_pack["scale_max"]),
+            "band": _vimshopaka_band(total),
+            "strongest_contributors": [{"chart": item["chart"], "contribution": item["contribution"]} for item in strongest],
+            "varga_breakdown": breakdown,
+        })
+    total_weight = round(sum(float(chart["weight"]) for chart in chart_definitions), 3)
+    return {
+        "rule_pack": {"id": rule_pack["id"], "version": rule_pack["version"], "scheme": rule_pack["scheme"]},
+        "formula": rule_pack["formula"],
+        "scale_max": rule_pack["scale_max"],
+        "chart_weights": [{"chart": chart["key"], "label": chart["label"], "weight": chart["weight"]} for chart in chart_definitions],
+        "planet_scores": scores,
+        "excluded_planets": [
+            {"planet": "Rahu", "reason": "This seven-graha pack does not apply a tradition-specific node dignity rule."},
+            {"planet": "Ketu", "reason": "This seven-graha pack does not apply a tradition-specific node dignity rule."},
+        ],
+        "checksums": {"chart_count": len(chart_definitions), "weight_total": total_weight, "valid": len(chart_definitions) == 16 and total_weight == float(rule_pack["scale_max"])},
+        "notice": "Vimshopaka Bala is a weighted dignity screen, not an event prediction or timing result. D40, D45 and D60 should be used only with a verified birth time and alongside house lordship, aspects, dasha and transit context.",
+    }
 
 
 def kundli(request: KundliRequest, settings: Settings) -> dict:
@@ -865,6 +985,7 @@ def kundli(request: KundliRequest, settings: Settings) -> dict:
     divisional_charts: dict[str, list[dict]] = {"D1": bodies, "D1_rashi": bodies}
     for key, (divisor, sign_rule) in varga_rules.items():
         divisional_ascendants[key], divisional_charts[key] = varga(divisor, sign_rule)
+    vimshopaka_bala = _vimshopaka_bala(divisional_charts)
     return {
         "layout": request.layout,
         "utc_iso": utc.isoformat(),
@@ -874,6 +995,7 @@ def kundli(request: KundliRequest, settings: Settings) -> dict:
         "divisional_ascendants": divisional_ascendants,
         "divisional_charts": divisional_charts,
         "divisional_chart_meta": DIVISIONAL_CHART_META,
+        "vimshopaka_bala": vimshopaka_bala,
         "notice": "D2 through D60 use explicit declared Parashari division rules with whole-sign houses. D20, D27, D40, D45 and especially D60 are detailed cross-checks, not standalone outcome guarantees; they require an accurate birth time.",
     }
 

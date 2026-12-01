@@ -1,0 +1,40 @@
+{
+  "id": "vimshopaka-shodashavarga-v1",
+  "version": "1.0.0",
+  "scheme": "shodashavarga",
+  "scale_max": 20,
+  "formula": "division_weight * varga_viswa / 20",
+  "charts": [
+    {"key": "D1_rashi", "label": "Rashi", "weight": 3.5},
+    {"key": "D2_hora", "label": "Hora", "weight": 1.0},
+    {"key": "D3_drekkana", "label": "Drekkana", "weight": 1.0},
+    {"key": "D4_chaturthamsha", "label": "Chaturthamsha", "weight": 0.5},
+    {"key": "D7_saptamsa", "label": "Saptamsa", "weight": 0.5},
+    {"key": "D9_navamsa", "label": "Navamsa", "weight": 3.0},
+    {"key": "D10_dashamsa", "label": "Dashamsa", "weight": 0.5},
+    {"key": "D12_dwadashamsha", "label": "Dwadashamsha", "weight": 0.5},
+    {"key": "D16_shodashamsha", "label": "Shodashamsha", "weight": 2.0},
+    {"key": "D20_vimshamsha", "label": "Vimshamsha", "weight": 0.5},
+    {"key": "D24_siddhamsha", "label": "Siddhamsha", "weight": 0.5},
+    {"key": "D27_bhamsa", "label": "Bhamsa", "weight": 0.5},
+    {"key": "D30_trimshamsha", "label": "Trimshamsha", "weight": 1.0},
+    {"key": "D40_khavedamsha", "label": "Khavedamsha", "weight": 0.5},
+    {"key": "D45_akshavedamsha", "label": "Akshavedamsha", "weight": 0.5},
+    {"key": "D60_shashtiamsha", "label": "Shashtiamsha", "weight": 4.0}
+  ],
+  "varga_viswa": {
+    "own": 20,
+    "great_friend": 18,
+    "friend": 15,
+    "neutral": 10,
+    "enemy": 7,
+    "great_enemy": 5
+  },
+  "temporary_friend_houses_from_planet": [2, 3, 4, 10, 11, 12],
+  "scope": "Seven classical grahas only. Sign-lord compound friendship uses natal Rashi placements; Rahu and Ketu require a separately selected tradition-specific rule pack.",
+  "guardrails": [
+    "Vimshopaka Bala is a dignity measure, not an event prediction or timing engine.",
+    "D40, D45 and D60 require a verified birth time and are exposed as detailed cross-checks.",
+    "The score should be weighed with house lordship, aspects, dasha, transits and real-world context."
+  ]
+}
