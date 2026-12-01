@@ -27,6 +27,11 @@ export function shouldUseHindiReply(question: string): boolean {
 }
 
 export function normaliseHindiChatReply(text: string): string {
-  const translated = text.replace(WORD_PATTERN, (word) => HINDI_WORDS[word.toLowerCase()]);
-  return translated.replace(LATIN_WORD_PATTERN, (word) => [...word.toLowerCase()].map((letter) => LETTER_NAMES[letter]).join(""));
+  // TIMING is a private rendering marker, not visitor-facing Latin text. Keep
+  // it intact so the reply formatter can turn the complete sentence purple.
+  return text.split(/(\[\[TIMING::[\s\S]*?\]\])/g).map((part) => {
+    if (part.startsWith("[[TIMING::") && part.endsWith("]]")) return part;
+    const translated = part.replace(WORD_PATTERN, (word) => HINDI_WORDS[word.toLowerCase()]);
+    return translated.replace(LATIN_WORD_PATTERN, (word) => [...word.toLowerCase()].map((letter) => LETTER_NAMES[letter]).join(""));
+  }).join("");
 }

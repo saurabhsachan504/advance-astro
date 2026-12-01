@@ -40,9 +40,10 @@ function highlightAstroTerms(text: string, keyPrefix: string): ReactNode[] {
 }
 
 function formatInlineAstroReply(text: string, keyPrefix: string): ReactNode[] {
-  return text.replace(/__(.*?)__/g, "**$1**").split(/(\[\[TIMING::.+?\]\]|\*\*[^*]+?\*\*)/g).map((part, index) => {
-    if (part.startsWith("[[TIMING::") && part.endsWith("]]")) {
-      return <span className="astro-timing-inline" key={`${keyPrefix}-timing-${index}`}>{part.slice(10, -2)}</span>;
+  return text.replace(/__(.*?)__/g, "**$1**").split(/(\[\[(?:TIMING|टीआईएमआईएनजी)::.+?\]\]|\*\*[^*]+?\*\*)/g).map((part, index) => {
+    if ((part.startsWith("[[TIMING::") || part.startsWith("[[टीआईएमआईएनजी::")) && part.endsWith("]]")) {
+      const markerLength = part.startsWith("[[TIMING::") ? 10 : 16;
+      return <span className="astro-timing-inline" key={`${keyPrefix}-timing-${index}`}>{part.slice(markerLength, -2)}</span>;
     }
     if (part.startsWith("**") && part.endsWith("**")) {
       return <strong key={`${keyPrefix}-bold-${index}`}>{highlightAstroTerms(part.slice(2, -2), `${keyPrefix}-bold-${index}`)}</strong>;
