@@ -1,4 +1,4 @@
-from app.astro_chat import SYSTEM_PROMPT, _clean_chat_markdown, _contains_devanagari, _english_fallback, _format_consultation_reply, _question_intent, _response_language, _retrieval_query, _timing_addendum, _with_timing_addendum
+from app.astro_chat import SYSTEM_PROMPT, _clean_chat_markdown, _contains_devanagari, _english_fallback, _first_paragraph_verified_facts, _format_consultation_reply, _question_intent, _response_language, _retrieval_query, _timing_addendum, _with_timing_addendum
 
 
 def test_roman_hinglish_retrieval_query_has_canonical_topics():
@@ -40,6 +40,33 @@ def test_only_a_real_timing_request_gets_timing_intent():
     assert _question_intent("What are my next steps for a career change?") != "timing"
     assert _question_intent("meri shadi kab hogi?") == "timing"
     assert _question_intent("mere bachche kab honge?") == "timing"
+
+
+def test_career_and_children_openings_use_verified_house_facts():
+    chart_context = {"current_vimshottari_period": {"lord": "Jupiter", "antardasha_lord": "Venus"}}
+    career_facts = _first_paragraph_verified_facts(
+        {
+            "focus": "career and work",
+            "relevant_houses_and_lords": [{"house_from_lagna": 10, "lord": "Moon", "lord_sign": "Leo", "lord_house_from_lagna": 11}],
+            "natural_significators": [{"planet": "Sun", "sign": "Aries", "house_from_lagna": 7}],
+        },
+        chart_context,
+        "Hindi",
+    )
+    children_facts = _first_paragraph_verified_facts(
+        {
+            "focus": "children and family growth",
+            "relevant_houses_and_lords": [{"house_from_lagna": 5, "lord": "Saturn", "lord_sign": "Pisces", "lord_house_from_lagna": 6}],
+            "natural_significators": [{"planet": "Jupiter", "sign": "Sagittarius", "house_from_lagna": 3}],
+        },
+        chart_context,
+        "Hindi",
+    )
+
+    assert "कर्म भाव के स्वामी" in career_facts[0]
+    assert "गुरु की महादशा और शुक्र की अंतरदशा" in career_facts[-1]
+    assert "संतान के पंचम भाव के स्वामी" in children_facts[0]
+    assert "संतान के कारक गुरु" in children_facts[1]
 
 
 def test_hindi_timing_addendum_shows_the_calculated_window():
@@ -125,6 +152,20 @@ def test_malformed_model_timing_marker_is_removed_before_rendering():
 
     assert "[[" not in result
     assert "टीआईएमआईएनजी" not in result
+
+
+def test_formatter_removes_repeated_dasha_and_unwanted_generic_advice():
+    result = _format_consultation_reply(
+        "देखिए, गुरु की महादशा और शुक्र की अंतरदशा चल रही है। "
+        "नए प्रशिक्षण या सर्टिफिकेशन पर विचार करें। "
+        "वर्तमान में गुरु की महादशा और शुक्र की अंतरदशा चल रही है। "
+        "चिकित्सीय परामर्श लेना उचित समय हो सकता है।",
+        has_server_timing=True,
+    )
+
+    assert result.count("महादशा") == 1
+    assert "सर्टिफिकेशन" not in result
+    assert "चिकित्सीय" not in result
 
 
 def test_english_fallback_never_contains_hindi_script():

@@ -72,6 +72,12 @@ calm statement about the possibility of marriage and the practical importance of
 readiness. When answer_blueprint includes first_paragraph_verified_facts, weave those facts into this prose;
 never display them as separate calculation lines or replace them with generic statements.
 
+For a promotion timing question, explain the verified tenth-house lord placement and the active dasha once,
+then answer only about promotion. Do not repeat the dasha, give training/certification advice, or predict a
+job change unless the visitor asked about a job change. For a children timing question, explain the verified
+fifth-house lord placement and the active dasha once, then answer only about family growth. Never give
+medical, health, fertility, treatment, or clinical-planning advice in either answer.
+
 Question-focus rule: answer only the life area the visitor asked about. Do not add unrelated details about
 marriage, career, money, spouse, children, remedies, or another topic. Mention only the relevant house lord,
 its sign/house, relevant significator, current dasha/antardasha, or supplied transit. Put the direct
@@ -758,19 +764,26 @@ def _first_paragraph_verified_facts(
     facts: list[str] = []
     relevant_houses = reading_lens.get("relevant_houses_and_lords", [])
     focus = str(reading_lens.get("focus") or "")
-    if focus == "relationships and marriage" and relevant_houses:
-        seventh = next((item for item in relevant_houses if item.get("house_from_lagna") == 7), relevant_houses[0])
-        lord, sign, house = seventh.get("lord"), seventh.get("lord_sign"), seventh.get("lord_house_from_lagna")
+    opening_specifications = {
+        "relationships and marriage": (7, "विवाह के सप्तम भाव", "Venus", "विवाह के कारक शुक्र"),
+        "career and work": (10, "कर्म भाव", "Sun", "करियर के कारक सूर्य"),
+        "children and family growth": (5, "संतान के पंचम भाव", "Jupiter", "संतान के कारक गुरु"),
+    }
+    specification = opening_specifications.get(focus)
+    if specification and relevant_houses:
+        primary_house, house_label, significator_name, significator_label = specification
+        primary = next((item for item in relevant_houses if item.get("house_from_lagna") == primary_house), relevant_houses[0])
+        lord, sign, house = primary.get("lord"), primary.get("lord_sign"), primary.get("lord_house_from_lagna")
         if lord and sign and house:
             facts.append(
-                f"विवाह के सप्तम भाव के स्वामी {_hindi_term(str(lord))} {_hindi_term(str(sign))} राशि के "
+                f"{house_label} के स्वामी {_hindi_term(str(lord))} {_hindi_term(str(sign))} राशि के "
                 f"{_HINDI_HOUSE_ORDINALS[int(house)]} भाव में हैं।"
             )
-        venus = next((item for item in reading_lens.get("natural_significators", []) if item.get("planet") == "Venus"), None)
-        if venus and venus.get("sign") and venus.get("house_from_lagna"):
+        significator = next((item for item in reading_lens.get("natural_significators", []) if item.get("planet") == significator_name), None)
+        if significator and significator.get("sign") and significator.get("house_from_lagna"):
             facts.append(
-                f"विवाह के कारक शुक्र {_hindi_term(str(venus['sign']))} राशि के "
-                f"{_HINDI_HOUSE_ORDINALS[int(venus['house_from_lagna'])]} भाव में हैं।"
+                f"{significator_label} {_hindi_term(str(significator['sign']))} राशि के "
+                f"{_HINDI_HOUSE_ORDINALS[int(significator['house_from_lagna'])]} भाव में हैं।"
             )
 
     active_period = chart_context.get("current_vimshottari_period") or {}
@@ -990,6 +1003,21 @@ def _format_consultation_reply(
         "कट रहा", "exalted", "debilitated", "manglik",
     )
     sentences = [sentence for sentence in sentences if not any(token in sentence.casefold() for token in unsupported_claims)]
+    unwanted_generic_advice = (
+        "नए प्रशिक्षण", "सर्टिफिकेशन", "काम की बारीकियों", "दृश्यता बढ़ा",
+        "चिकित्सीय", "स्वास्थ्य और जीवनशैली", "medical", "clinical", "fertility", "treatment",
+    )
+    sentences = [sentence for sentence in sentences if not any(token in sentence.casefold() for token in unwanted_generic_advice)]
+    deduplicated_sentences: list[str] = []
+    seen_dasha_sentence = False
+    for sentence in sentences:
+        has_dasha_pair = "महादशा" in sentence and "अंतरदशा" in sentence
+        if has_dasha_pair and seen_dasha_sentence:
+            continue
+        if has_dasha_pair:
+            seen_dasha_sentence = True
+        deduplicated_sentences.append(sentence)
+    sentences = deduplicated_sentences
     if calculation_summary:
         # The visible summary has already supplied the D1 house-lord positions
         # and active dasha. Keep the model paragraph focused on the direct
@@ -1005,7 +1033,7 @@ def _format_consultation_reply(
             r"\b(?:january|february|march|april|may|june|july|august|september|october|november|december)\b",
             re.IGNORECASE,
         )
-        generic_timing = ("संभावित अनुकूल समय", "अनुकूल समय का संकेत", "समय का संकेत मिलता", "important time for", "favourable time is indicated")
+        generic_timing = ("संभावित अनुकूल समय", "अनुकूल समय का संकेत", "समय का संकेत मिलता", "दशा और गोचर के आधार पर", "करियर में उन्नति के अनुकूल", "important time for", "favourable time is indicated")
         sentences = [
             sentence for sentence in sentences
             if not month_or_year.search(sentence)
