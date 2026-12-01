@@ -47,6 +47,19 @@ EVENT_FAVOURABLE = {
 
 CHARA_KARAKAS = ["Atmakaraka", "Amatyakaraka", "Bhratrikaraka", "Matrikaraka", "Putrakaraka", "Gnatikaraka", "Darakaraka"]
 SIGN_LORDS = {"Aries": "Mars", "Taurus": "Venus", "Gemini": "Mercury", "Cancer": "Moon", "Leo": "Sun", "Virgo": "Mercury", "Libra": "Venus", "Scorpio": "Mars", "Sagittarius": "Jupiter", "Capricorn": "Saturn", "Aquarius": "Saturn", "Pisces": "Jupiter"}
+DIVISIONAL_CHART_META = {
+    "D1_rashi": {"label": "Rashi", "topics": ["overall life and personality"], "birth_time_sensitivity": "standard"},
+    "D2_hora": {"label": "Hora", "topics": ["wealth and financial resources"], "birth_time_sensitivity": "standard"},
+    "D3_drekkana": {"label": "Drekkana", "topics": ["siblings and courage"], "birth_time_sensitivity": "standard"},
+    "D4_chaturthamsha": {"label": "Chaturthamsha", "topics": ["property and fortune"], "birth_time_sensitivity": "moderate"},
+    "D7_saptamsa": {"label": "Saptamsa", "topics": ["children"], "birth_time_sensitivity": "moderate"},
+    "D9_navamsa": {"label": "Navamsa", "topics": ["marriage, dharma and planetary strength"], "birth_time_sensitivity": "moderate"},
+    "D10_dashamsa": {"label": "Dashamsa", "topics": ["career and profession"], "birth_time_sensitivity": "moderate"},
+    "D12_dwadashamsha": {"label": "Dwadashamsha", "topics": ["parents and ancestry"], "birth_time_sensitivity": "moderate"},
+    "D16_shodashamsha": {"label": "Shodashamsha", "topics": ["vehicles and comforts"], "birth_time_sensitivity": "high"},
+    "D24_siddhamsha": {"label": "Siddhamsha", "topics": ["education and knowledge"], "birth_time_sensitivity": "high"},
+    "D30_trimshamsha": {"label": "Trimshamsha", "topics": ["adversities"], "birth_time_sensitivity": "high"},
+}
 
 
 def _navamsa_sign(longitude: float) -> tuple[int, int]:
@@ -71,6 +84,71 @@ def _dashamsa_sign(longitude: float) -> tuple[int, int]:
     part = min(9, int((longitude % 30) / 3))
     start = sign if sign % 2 == 0 else (sign + 8) % 12
     return (start + part) % 12, part + 1
+
+
+def _hora_sign(longitude: float) -> tuple[int, int]:
+    """D2 Hora: odd signs run Sun then Moon; even signs run Moon then Sun."""
+    sign = int(longitude % 360 // 30)
+    part = min(1, int((longitude % 30) / 15))
+    sun_hora, moon_hora = 4, 3  # Leo and Cancer
+    target = (sun_hora, moon_hora)[part] if sign % 2 == 0 else (moon_hora, sun_hora)[part]
+    return target, part + 1
+
+
+def _drekkana_sign(longitude: float) -> tuple[int, int]:
+    """D3 Drekkana: sign itself, fifth and ninth from the natal sign."""
+    sign = int(longitude % 360 // 30)
+    part = min(2, int((longitude % 30) / 10))
+    return (sign + (0, 4, 8)[part]) % 12, part + 1
+
+
+def _chaturthamsha_sign(longitude: float) -> tuple[int, int]:
+    """D4: four equal parts starting from the natal sign, fourth, seventh, tenth."""
+    sign = int(longitude % 360 // 30)
+    part = min(3, int((longitude % 30) / 7.5))
+    return (sign + 3 * part) % 12, part + 1
+
+
+def _dwadashamsha_sign(longitude: float) -> tuple[int, int]:
+    """D12: twelve equal parts beginning from the natal sign."""
+    sign = int(longitude % 360 // 30)
+    part = min(11, int((longitude % 30) / 2.5))
+    return (sign + part) % 12, part + 1
+
+
+def _shodashamsha_sign(longitude: float) -> tuple[int, int]:
+    """D16: movable/fixed/dual signs start from Aries/Leo/Sagittarius."""
+    sign = int(longitude % 360 // 30)
+    part = min(15, int((longitude % 30) / (30 / 16)))
+    start = 0 if sign % 3 == 0 else 4 if sign % 3 == 1 else 8
+    return (start + part) % 12, part + 1
+
+
+def _siddhamsha_sign(longitude: float) -> tuple[int, int]:
+    """D24: odd signs start from Leo and even signs start from Cancer."""
+    sign = int(longitude % 360 // 30)
+    part = min(23, int((longitude % 30) / (30 / 24)))
+    start = 4 if sign % 2 == 0 else 3
+    return (start + part) % 12, part + 1
+
+
+def _trimshamsha_sign(longitude: float) -> tuple[int, int]:
+    """D30 Parashari unequal division using the declared odd/even sign sequence."""
+    sign = int(longitude % 360 // 30)
+    degree = longitude % 30
+    # (segment width, target sign). The target signs follow the conventional
+    # Parashari Trimshamsha mapping; this is intentionally not a uniform 30th.
+    segments = (
+        ((5, 0), (5, 10), (8, 8), (7, 2), (5, 6))
+        if sign % 2 == 0
+        else ((5, 1), (7, 5), (8, 11), (5, 9), (5, 7))
+    )
+    cursor = 0.0
+    for index, (width, target) in enumerate(segments):
+        cursor += width
+        if degree < cursor or index == len(segments) - 1:
+            return target, index + 1
+    raise RuntimeError("Trimshamsha segment resolution failed")
 
 
 def _divisional_longitude(longitude: float, divisor: int, sign_part: tuple[int, int]) -> float:
@@ -474,6 +552,7 @@ KP_EVENT_HOUSES = {
     "travel": (3, 9, 12),
     "naming": (2, 5, 11),
     "property_purchase": (2, 4, 11),
+    "education": (2, 4, 5, 9, 11),
 }
 WEEKDAY_LORDS = ("Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Sun")
 
@@ -658,18 +737,34 @@ def kundli(request: KundliRequest, settings: Settings) -> dict:
             output,
         )
 
-    d7_ascendant, d7 = varga(7, _saptamsa_sign)
-    d9_ascendant, d9 = varga(9, _navamsa_sign)
-    d10_ascendant, d10 = varga(10, _dashamsa_sign)
+    varga_rules = {
+        "D2_hora": (2, _hora_sign),
+        "D3_drekkana": (3, _drekkana_sign),
+        "D4_chaturthamsha": (4, _chaturthamsha_sign),
+        "D7_saptamsa": (7, _saptamsa_sign),
+        "D9_navamsa": (9, _navamsa_sign),
+        "D10_dashamsa": (10, _dashamsa_sign),
+        "D12_dwadashamsha": (12, _dwadashamsha_sign),
+        "D16_shodashamsha": (16, _shodashamsha_sign),
+        "D24_siddhamsha": (24, _siddhamsha_sign),
+        "D30_trimshamsha": (30, _trimshamsha_sign),
+    }
+    divisional_ascendants: dict[str, dict] = {}
+    # Keep the historical D1 key for reports and API clients, while D1_rashi
+    # gives the chart a consistent descriptive identifier beside other vargas.
+    divisional_charts: dict[str, list[dict]] = {"D1": bodies, "D1_rashi": bodies}
+    for key, (divisor, sign_rule) in varga_rules.items():
+        divisional_ascendants[key], divisional_charts[key] = varga(divisor, sign_rule)
     return {
         "layout": request.layout,
         "utc_iso": utc.isoformat(),
         "ayanamsa": "Lahiri",
         "houses": houses,
         "bodies": bodies,
-        "divisional_ascendants": {"D7_saptamsa": d7_ascendant, "D9_navamsa": d9_ascendant, "D10_dashamsa": d10_ascendant},
-        "divisional_charts": {"D1": bodies, "D7_saptamsa": d7, "D9_navamsa": d9, "D10_dashamsa": d10},
-        "notice": "D7, D9 and D10 use explicit Parashari sign-start rules with whole-sign houses. They are calculation inputs for a cautious reading, not outcome guarantees.",
+        "divisional_ascendants": divisional_ascendants,
+        "divisional_charts": divisional_charts,
+        "divisional_chart_meta": DIVISIONAL_CHART_META,
+        "notice": "D2, D3, D4, D7, D9, D10, D12, D16, D24 and D30 use explicit declared Parashari division rules with whole-sign houses. They are calculation inputs for a cautious reading, not outcome guarantees; high-sensitivity charts require an accurate birth time.",
     }
 
 

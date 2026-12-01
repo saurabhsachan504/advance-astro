@@ -125,8 +125,9 @@ present in the context; interpret them as possibilities, not as proof that the v
 problem or feeling. For timing, state only calculated dasha dates or explicitly supplied transit facts. Do
 not invent a month, year, promotion, marriage, loss, illness, conflict, or remedy.
 
-For relationship, career/business, and children questions, the reading lens can additionally include a
-divisional and KP cross-check. These are factual D9/D10/D7 placements and selected KP cusp/sub-lord inputs,
+For a question whose topic has a configured cross-check, the reading lens can additionally include a
+divisional and KP cross-check. These are factual topic-relevant placements (such as D9, D10, D7, D2, D4 or D24)
+and selected KP cusp/sub-lord inputs,
 not a separate prediction engine. Use them only to verify or clarify the directly relevant point. Never say
 that a divisional chart or a KP candidate proves an event, and never derive a new date from it. The server's
 calculated dasha timing line remains the only permitted timing statement.
@@ -584,6 +585,9 @@ _ADVANCED_CROSS_CHECKS: dict[str, dict[str, str]] = {
     "relationships": {"division": "D9_navamsa", "label": "D9 Navamsa", "kp_event": "marriage"},
     "career": {"division": "D10_dashamsa", "label": "D10 Dashamsa", "kp_event": "business"},
     "children": {"division": "D7_saptamsa", "label": "D7 Saptamsa", "kp_event": "children"},
+    "wealth": {"division": "D2_hora", "label": "D2 Hora", "kp_event": "business"},
+    "property": {"division": "D4_chaturthamsha", "label": "D4 Chaturthamsha", "kp_event": "property_purchase"},
+    "education": {"division": "D24_siddhamsha", "label": "D24 Siddhamsha", "kp_event": "education"},
 }
 
 
@@ -1021,7 +1025,7 @@ def _timing_windows(
     kp_significators = set(
         advanced_cross_check.get("kp", {}).get("candidate_significator_planets", [])
     )
-    divisional_focus_house = {"relationships": 7, "children": 5}.get(domain)
+    divisional_focus_house = {"relationships": 7, "career": 10, "children": 5, "wealth": 2, "property": 4, "education": 5}.get(domain)
     divisional_supporters = {
         str(item["planet"])
         for item in advanced_cross_check.get("divisional_chart", {}).get("selected_placements", [])

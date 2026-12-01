@@ -1,6 +1,6 @@
 from datetime import date, datetime
 from app.astrology import PLANETS, calculate_chart, calculate_multi_system
-from app.advanced import BAV_EXPECTED_TOTALS, _whole_sign_house, gochar, gochar_dashboard, jaimini, kp_studio, kundli, panchang_month, prashna, strengths, varshaphal, vimshottari_dasha
+from app.advanced import BAV_EXPECTED_TOTALS, _chaturthamsha_sign, _drekkana_sign, _hora_sign, _siddhamsha_sign, _trimshamsha_sign, _whole_sign_house, gochar, gochar_dashboard, jaimini, kp_studio, kundli, panchang_month, prashna, strengths, varshaphal, vimshottari_dasha
 from app.studios import astrocartography, numerology
 from app.nakshatra import nakshatra_studio
 from app.yoga import yoga_dosha_analyzer
@@ -49,7 +49,24 @@ def test_dasha_and_kundli_return_structured_deterministic_data(tmp_path):
     assert len(chart["divisional_charts"]["D7_saptamsa"]) == 9
     assert len(chart["divisional_charts"]["D9_navamsa"]) == 9
     assert len(chart["divisional_charts"]["D10_dashamsa"]) == 9
-    assert set(chart["divisional_ascendants"]) == {"D7_saptamsa", "D9_navamsa", "D10_dashamsa"}
+    expected_vargas = {"D2_hora", "D3_drekkana", "D4_chaturthamsha", "D7_saptamsa", "D9_navamsa", "D10_dashamsa", "D12_dwadashamsha", "D16_shodashamsha", "D24_siddhamsha", "D30_trimshamsha"}
+    assert expected_vargas.issubset(chart["divisional_ascendants"])
+    assert expected_vargas.issubset(chart["divisional_charts"])
+    assert chart["divisional_chart_meta"]["D30_trimshamsha"]["birth_time_sensitivity"] == "high"
+    assert all(len(chart["divisional_charts"][key]) == 9 for key in expected_vargas)
+
+
+def test_core_divisional_sign_rules_cover_odd_even_and_unequal_segments():
+    assert _hora_sign(1.0) == (4, 1)  # Aries first Hora -> Leo
+    assert _hora_sign(16.0) == (3, 2)  # Aries second Hora -> Cancer
+    assert _hora_sign(31.0) == (3, 1)  # Taurus first Hora -> Cancer
+    assert _drekkana_sign(11.0) == (4, 2)  # Aries second Drekkana -> Leo
+    assert _chaturthamsha_sign(23.0) == (9, 4)  # Aries fourth part -> Capricorn
+    assert _siddhamsha_sign(1.0) == (4, 1)  # Odd-sign D24 starts Leo
+    assert _siddhamsha_sign(31.0) == (3, 1)  # Even-sign D24 starts Cancer
+    assert _trimshamsha_sign(0.0) == (0, 1)  # Aries first unequal segment -> Aries
+    assert _trimshamsha_sign(6.0) == (10, 2)  # Aries second unequal segment -> Aquarius
+    assert _trimshamsha_sign(31.0) == (1, 1)  # Taurus first unequal segment -> Taurus
 
 
 def test_gochar_strengths_and_prashna_return_facts(tmp_path):
@@ -147,6 +164,15 @@ def test_kp_studio_supports_children_event_houses(tmp_path):
     )
     result = kp_studio(request, Settings(ephemeris_path=tmp_path))
     assert result["event_timing"]["target_houses"] == [2, 5, 11]
+
+
+def test_kp_studio_supports_education_event_houses(tmp_path):
+    request = KPRequest(
+        birth_datetime=datetime(1995, 8, 15, 10, 30), timezone="Asia/Kolkata", latitude=28.6139, longitude=77.2090,
+        event="education",
+    )
+    result = kp_studio(request, Settings(ephemeris_path=tmp_path))
+    assert result["event_timing"]["target_houses"] == [2, 4, 5, 9, 11]
 
 
 def test_location_search_normalises_city_coordinates_and_timezone():
