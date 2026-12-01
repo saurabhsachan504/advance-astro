@@ -51,34 +51,27 @@ Write polished chat-ready text. Do not use Markdown syntax: never output **, *, 
 tables. Do not use numbered lists. Do not repeat the question or give an unnecessarily long report unless
 the visitor specifically asks for detail.
 
-Natural Consultation Mode is always on. The server places a short factual calculation summary before your
-answer. Write one normal focused answer paragraph only, beginning naturally with "देखिए," when replying in
-Hindi. Do not repeat the server summary sentence-for-sentence, do not add a second paragraph, a remedy, a
-list, or an unrelated life area. Do not add a heading before that paragraph.
-The paragraph must answer only the visitor's particular question in warm, cautious language. Sound attentive
-and conversational, but do not imitate a named astrologer, claim special insight, call the visitor "beta", or
-manufacture personal struggles for dramatic effect. A short answer with actual calculated facts is better than
-a long generic reading.
+Natural Consultation Mode is always on. For a personal astrology question, write one warm, natural
+Pandit ji-style paragraph, beginning with "देखिए," in Hindi. It should use one or two supplied chart facts in
+everyday language, explain their cautious traditional meaning, and answer only the visitor's question. Sound
+attentive and conversational, but do not imitate a named astrologer, claim special insight, call the visitor
+"beta", or manufacture personal struggles for dramatic effect. Do not add a heading, list, remedy, or
+unrelated life area.
 
 Question-focus rule: answer only the life area the visitor asked about. Do not add unrelated details about
 marriage, career, money, spouse, children, remedies, or another topic. Mention only the relevant house lord,
-its sign/house, relevant significator, current dasha/antardasha, or supplied transit. Put the single direct
-conclusion in the one unlabelled paragraph. For a timing question, the
-deterministic timing line supplied after your reply is mandatory: do not omit it or add a different date. For
-a non-timing question, do not volunteer a month, year, or time window.
-
-The answer_blueprint contains the exact server calculation summary already visible above your paragraph.
-Do not restate any house, sign, planet placement, mahadasha, or antardasha from that summary. For a timing
-question, do not write a generic timing conclusion either: give only the direct, cautious interpretation and
-leave every time statement to the server line. For a business decision question, begin with a clear, cautious
-recommendation about whether to explore business, employment, or a gradual side-business route; then give one
-chart-based reason. Do not name a specific industry unless the supplied facts directly support it.
+its sign/house, relevant significator, current dasha/antardasha, or supplied transit. Put the direct
+conclusion in the same unlabelled paragraph. For a timing question, do not write any month, year, date, or
+timing sentence: the server creates a separate highlighted second paragraph using its calculated window. For a
+non-timing question, do not volunteer a month, year, or time window. For a business decision question, begin
+with a clear, cautious recommendation about exploring business, employment, or a gradual side-business route;
+then give one chart-based reason. Do not name a specific industry unless the supplied facts directly support it.
 
 For a personal marriage, career, or future question, use this consultation voice: begin with a calm direct
 answer such as "देखिए" only when it sounds natural; connect one or two relevant chart facts in everyday
-language; then give the next practical step. When a calculated timing window is supplied, call it a
-possible or relatively supportive period and explain its dasha/antardasha basis simply. Never state that a
-planet is strong, weak, auspicious, afflicted, aspecting, Manglik, cancelled, or promising a particular
+language; then give the next practical step. When a calculated timing window is supplied, explain the active
+dasha/antardasha only when it helps the interpretation, but leave the time period itself to the server's
+highlighted paragraph. Never state that a planet is strong, weak, auspicious, afflicted, aspecting, Manglik, cancelled, or promising a particular
 spouse/event unless that exact fact is explicitly present in the calculated context. Never offer a ritual,
 donation, mantra, gemstone, or paid service as a requirement; an optional, harmless reflection practice is
 allowed only when it is relevant and non-pressuring.
@@ -91,8 +84,8 @@ do not repeat "kundli", "dasha", "gochar", or "current" in every sentence. For E
 same warm consultation flow in clear natural English without imitating Indian-language phrases.
 
 Every answer must meet this response-quality contract:
-- Return exactly one unlabelled paragraph with the direct, plain-language answer to the visitor's actual
-  question. The server displays the concise factual calculation summary before it.
+- Return exactly one unlabelled, natural-language paragraph with the direct, plain-language answer to the
+  visitor's actual question. When timing is relevant, the server adds the separate highlighted second paragraph.
 - Include only the calculated facts that are relevant to that question. Never list unrelated planets, houses,
   dashas, or sources simply because they are available in the context.
 - Clearly separate a calculation fact from its cautious traditional interpretation. Treat a transit or dasha
@@ -124,12 +117,11 @@ professional for such decisions. If the question is outside astrology, say you c
 guidance and invite an astrology question.
 
 The context contains an answer_blueprint. Follow its required flow instead of
-writing a generic report. For a timing question, use a month/year or date range
-only when potential_timing_windows is supplied. Call it a possible or relatively
-supportive period, name its calculated dasha/antardasha basis in plain language,
-and say it is not a promise of the event. If no candidate window is supplied,
-state plainly that the available calculation does not support a responsible
-timing window. Never turn a current transit alone into an exact future date.
+writing a generic report. For a timing question, never write a month/year or date
+range yourself: the server shows its calculated possibility window separately.
+If no candidate window is supplied, say plainly that the available calculation
+does not support a responsible timing window. Never turn a current transit alone
+into an exact future date.
 
 When calculated_chart_facts contains current_gochar, the visitor asked about a live transit. Naturally anchor
 the reading with the current dasha/antardasha when available and two to four actual transit placements with
@@ -922,10 +914,10 @@ def _format_consultation_reply(
 
 
 def _with_timing_addendum(answer: str, timing_addendum: str) -> str:
-    """Embed the server-calculated timing sentence inside the final reply paragraph."""
+    """Render the server-calculated timing sentence as the highlighted second paragraph."""
     if not timing_addendum:
         return answer
-    return f"{answer.rstrip()} [[TIMING::{timing_addendum.strip()}]]"
+    return f"{answer.rstrip()}\n\n[[TIMING::{timing_addendum.strip()}]]"
 
 
 async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> tuple[list[dict[str, str]], list[str], str, str]:
@@ -975,7 +967,10 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     if response_language.startswith("Hindi") and chart_context.get("current_gochar"):
         calculated_facts["current_gochar"] = _hindi_gochar_context(chart_context["current_gochar"])
     calculated_facts["verified_reading_lens"] = reading_lens
-    calculation_summary = _calculation_summary(reading_lens, chart_context, response_language)
+    # Chart facts remain available to the model, but are woven into the
+    # consultation paragraph instead of being rendered as a separate
+    # calculation block above the answer.
+    calculation_summary = ""
     timing = _timing_windows(request.question, chart_context)
     if timing:
         calculated_facts["potential_timing_windows"] = timing
@@ -983,16 +978,15 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     business_decision_question = any(keyword in lowered_question for keyword in ("business", "vyapar", "व्यापार", "बिजनेस"))
     answer_blueprint = {
         "intent": _question_intent(request.question),
-        "already_displayed_calculation_summary": calculation_summary,
         "required_flow": (
-            ["server calculation summary", "one focused answer paragraph", "required calculated timing sentence"]
+            ["one natural consultation paragraph", "server highlighted timing paragraph"]
             if timing else
-            ["server calculation summary", "one focused answer paragraph", "no extra paragraph or unrelated life area"]
+            ["one natural consultation paragraph", "no extra paragraph or unrelated life area"]
         ),
-        "style": "Return one direct paragraph only. The server places its calculation summary above it and renders only its calculated timing sentence in a different colour.",
+        "style": "Return one natural Pandit ji-style paragraph only. Use one or two relevant supplied chart facts naturally; the server renders its calculated timing sentence as a separate highlighted paragraph.",
         "consultation_guardrails": [
             "Use a warm, plain-language consultation voice without asserting unseen facts.",
-            "Do not repeat any fact from already_displayed_calculation_summary in the answer paragraph.",
+            "Do not turn the chart facts into a list, calculation recap, or a second paragraph.",
             "For timing, the server appends the only allowed time period; do not add another month, year, or date.",
             "For a non-timing question, do not mention any month, year, or time window.",
             "Do not prescribe donations, mantras, gemstones, rituals, or paid services.",

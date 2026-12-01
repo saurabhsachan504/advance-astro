@@ -103,8 +103,17 @@ def test_consultation_formatter_removes_duplicate_recap_and_model_timing():
 def test_consultation_style_is_part_of_the_model_contract():
     assert "natural, respectful Pandit ji consultation" in SYSTEM_PROMPT
     assert "Natural Consultation Mode is always on" in SYSTEM_PROMPT
-    assert "short factual calculation summary" in SYSTEM_PROMPT
+    assert "Pandit ji-style paragraph" in SYSTEM_PROMPT
     assert "Manglik" in SYSTEM_PROMPT
     assert "unless that exact fact is explicitly present" in SYSTEM_PROMPT
     assert "calculation report." in SYSTEM_PROMPT
     assert "exact calculation time only when" in SYSTEM_PROMPT
+
+
+def test_server_timing_is_a_separate_highlighted_paragraph():
+    result = _with_timing_addendum("देखिए, यह उत्तर है।", "दिसंबर 2026 से नवंबर 2028 के बीच अनुकूल समय बन सकता है।")
+
+    assert result == (
+        "देखिए, यह उत्तर है।\n\n"
+        "[[TIMING::दिसंबर 2026 से नवंबर 2028 के बीच अनुकूल समय बन सकता है।]]"
+    )
