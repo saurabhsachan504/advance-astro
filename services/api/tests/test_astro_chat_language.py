@@ -288,6 +288,28 @@ def test_timing_uses_topic_specific_pratyantardasha_candidates():
     assert promotion["candidate_windows"][0]["pratyantardasha_lord"] == "Saturn"
 
 
+def test_marriage_and_children_prioritise_their_own_primary_house_lords():
+    # Sagittarius ascendant: Mercury rules the 7th house and Mars rules the
+    # 5th house. Venus rules the shared 11th house, so it must not force both
+    # event questions into the same period.
+    context = {
+        "ascendant": {"sign": "Sagittarius"},
+        "next_24_month_pratyantardashas": [
+            {"mahadasha_lord": "Jupiter", "antardasha_lord": "Venus", "pratyantardasha_lord": "Venus", "start": "2027-01-01T00:00:00+05:30", "end": "2027-02-01T00:00:00+05:30"},
+            {"mahadasha_lord": "Jupiter", "antardasha_lord": "Venus", "pratyantardasha_lord": "Mercury", "start": "2027-04-01T00:00:00+05:30", "end": "2027-05-01T00:00:00+05:30"},
+            {"mahadasha_lord": "Jupiter", "antardasha_lord": "Venus", "pratyantardasha_lord": "Mars", "start": "2027-07-01T00:00:00+05:30", "end": "2027-08-01T00:00:00+05:30"},
+        ],
+        "next_24_month_antardashas": [],
+    }
+
+    marriage = _timing_windows("meri shadi kab hogi?", context)
+    children = _timing_windows("meri santan sukh ke yog kab hain?", context)
+
+    assert marriage is not None and children is not None
+    assert marriage["candidate_windows"][0]["pratyantardasha_lord"] == "Mercury"
+    assert children["candidate_windows"][0]["pratyantardasha_lord"] == "Mars"
+
+
 def test_server_timing_is_a_separate_highlighted_paragraph():
     result = _with_timing_addendum("देखिए, यह उत्तर है।", "दिसंबर 2026 से नवंबर 2028 के बीच अनुकूल समय बन सकता है।")
 

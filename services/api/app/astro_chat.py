@@ -912,7 +912,11 @@ def _timing_question_focus(question: str, domain: str) -> str:
     return domain
 
 
-def _timing_windows(question: str, chart_context: dict[str, Any]) -> dict[str, Any] | None:
+def _timing_windows(
+    question: str,
+    chart_context: dict[str, Any],
+    advanced_cross_check: dict[str, Any] | None = None,
+) -> dict[str, Any] | None:
     """Return transparent, bounded dasha windows for supported life domains.
 
     These are reproducible calculation aids, not an event-prediction engine.
@@ -930,7 +934,19 @@ def _timing_windows(question: str, chart_context: dict[str, Any]) -> dict[str, A
         SIGN_LORDS[SIGNS[(ascendant_index + house - 1) % 12]]
         for house in specification["houses"]
     }
+    primary_house = int(specification["houses"][0])
+    primary_lord = SIGN_LORDS[SIGNS[(ascendant_index + primary_house - 1) % 12]]
     significators = set(specification["significators"])
+    advanced_cross_check = advanced_cross_check or {}
+    kp_significators = set(
+        advanced_cross_check.get("kp", {}).get("candidate_significator_planets", [])
+    )
+    divisional_focus_house = {"relationships": 7, "children": 5}.get(domain)
+    divisional_supporters = {
+        str(item["planet"])
+        for item in advanced_cross_check.get("divisional_chart", {}).get("selected_placements", [])
+        if item.get("house_from_divisional_lagna") == divisional_focus_house
+    }
     candidates = []
     # Prefer pratyantardashas. Their shorter calculated spans prevent every
     # life area from inheriting the same long antardasha as its answer window.
@@ -939,11 +955,19 @@ def _timing_windows(question: str, chart_context: dict[str, Any]) -> dict[str, A
         maha = str(period["mahadasha_lord"])
         antar = str(period["antardasha_lord"])
         praty = str(period.get("pratyantardasha_lord") or "")
-        score = (4 if antar in relevant_lords else 0) + (2 if maha in relevant_lords else 0)
-        score += 3 if praty in relevant_lords else 0
+        # The primary event-house lord distinguishes marriage (7th) from
+        # children (5th). Shared houses/significators such as 2, 11 or Guru
+        # are still considered, but cannot by themselves force both events
+        # into the same short period.
+        score = (10 if antar == primary_lord else 0) + (5 if maha == primary_lord else 0)
+        score += 8 if praty == primary_lord else 0
+        score += (3 if antar in relevant_lords else 0) + (1 if maha in relevant_lords else 0)
+        score += 2 if praty in relevant_lords else 0
         score += 2 if antar in significators else 0
         score += 1 if maha in significators else 0
         score += 2 if praty in significators else 0
+        score += 3 if praty in kp_significators else 0
+        score += 2 if praty in divisional_supporters else 0
         if score:
             candidates.append({**period, "support_score": score})
 
@@ -959,14 +983,17 @@ def _timing_windows(question: str, chart_context: dict[str, Any]) -> dict[str, A
         "domain": specification["label"],
         "question_focus": _timing_question_focus(question, domain),
         "relevant_houses": list(specification["houses"]),
+        "primary_event_lord": primary_lord,
+        "kp_candidate_significators": sorted(kp_significators),
+        "divisional_supporters": sorted(divisional_supporters),
         "relevant_house_lords": sorted(relevant_lords),
         "natural_significators": sorted(significators),
         "candidate_windows": candidates[:1],
         "broad_window": broad_window,
         "method_notice": (
             "Candidate windows are limited to the next 24 months and are selected from "
-            "calculated Vimshottari dasha/antardasha/pratyantardasha lord overlap with the stated house "
-            "lords and natural significators. Current transit is contextual only; this "
+            "calculated Vimshottari dasha/antardasha/pratyantardasha overlap, led by the primary event-house lord "
+            "and supplemented by relevant D-chart/KP factors when available. Current transit is contextual only; this "
             "does not promise that an event will occur."
         ),
     }
@@ -1436,7 +1463,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     # consultation paragraph instead of being rendered as a separate
     # calculation block above the answer.
     calculation_summary = ""
-    timing = _timing_windows(request.question, chart_context)
+    timing = _timing_windows(request.question, chart_context, advanced_cross_check)
     if timing:
         candidates = timing.get("candidate_windows") or []
         if candidates:
