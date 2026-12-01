@@ -113,7 +113,7 @@ class JaiminiRequest(ChartRequest):
 
 
 class KPRequest(ChartRequest):
-    event: Literal["marriage", "business", "travel", "naming", "property_purchase"] = "marriage"
+    event: Literal["marriage", "business", "children", "travel", "naming", "property_purchase"] = "marriage"
 
 
 class NumerologyRequest(ChartRequest):

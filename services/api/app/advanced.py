@@ -57,6 +57,32 @@ def _navamsa_sign(longitude: float) -> tuple[int, int]:
     return (start + part) % 12, part + 1
 
 
+def _saptamsa_sign(longitude: float) -> tuple[int, int]:
+    """Classical D7 sign start rule: odd signs start from themselves, even from the seventh."""
+    sign = int(longitude % 360 // 30)
+    part = min(6, int((longitude % 30) / (30 / 7)))
+    start = sign if sign % 2 == 0 else (sign + 6) % 12
+    return (start + part) % 12, part + 1
+
+
+def _dashamsa_sign(longitude: float) -> tuple[int, int]:
+    """Classical D10 sign start rule: odd signs start from themselves, even from the ninth."""
+    sign = int(longitude % 360 // 30)
+    part = min(9, int((longitude % 30) / 3))
+    start = sign if sign % 2 == 0 else (sign + 8) % 12
+    return (start + part) % 12, part + 1
+
+
+def _divisional_longitude(longitude: float, divisor: int, sign_part: tuple[int, int]) -> float:
+    """Return a display longitude consistent with a selected divisional sign.
+
+    The intra-sign degree is retained only for a stable chart layout; the
+    selected sign and whole-sign house are the facts used by the chat layer.
+    """
+    sign, _ = sign_part
+    return sign * 30 + ((longitude % 30) * divisor) % 30
+
+
 def _jaimini_aspected_signs(sign: int) -> list[int]:
     movable, fixed, dual = {0, 3, 6, 9}, {1, 4, 7, 10}, {2, 5, 8, 11}
     if sign in movable:
@@ -444,6 +470,7 @@ def gochar_dashboard(request: GocharDashboardRequest, settings: Settings) -> dic
 KP_EVENT_HOUSES = {
     "marriage": (2, 7, 11),
     "business": (2, 6, 10, 11),
+    "children": (2, 5, 11),
     "travel": (3, 9, 12),
     "naming": (2, 5, 11),
     "property_purchase": (2, 4, 11),
@@ -620,13 +647,30 @@ def kundli(request: KundliRequest, settings: Settings) -> dict:
     for planet in planets:
         bodies.append({"name": planet.name, "longitude": planet.longitude, "sign": planet.sign, "nakshatra": planet.nakshatra, "house": _whole_sign_house(planet.longitude, asc)})
     houses = [{"house": number, "sign": SIGNS[(int(asc // 30) + number - 1) % 12], "occupants": [body["name"] for body in bodies if body.get("house") == number]} for number in range(1, 13)]
-    def varga(divisor: int) -> list[dict]:
+    def varga(divisor: int, sign_rule) -> tuple[dict, list[dict]]:
+        divisional_ascendant = _divisional_longitude(asc, divisor, sign_rule(asc))
         output = []
         for planet in planets:
-            harmonic = (planet.longitude * divisor) % 360
-            output.append({"name": planet.name, "longitude": round(harmonic, 6), "sign": SIGNS[int(harmonic // 30)], "house": _whole_sign_house(harmonic, (asc * divisor) % 360)})
-        return output
-    return {"layout": request.layout, "utc_iso": utc.isoformat(), "ayanamsa": "Lahiri", "houses": houses, "bodies": bodies, "divisional_charts": {"D1": bodies, "D9_navamsa": varga(9), "D10_dashamsa": varga(10)}, "notice": "D9/D10 use a harmonic divisional transform; verify tradition-specific rules before using in professional reports."}
+            divisional_longitude = _divisional_longitude(planet.longitude, divisor, sign_rule(planet.longitude))
+            output.append({"name": planet.name, "longitude": round(divisional_longitude, 6), "sign": SIGNS[int(divisional_longitude // 30)], "house": _whole_sign_house(divisional_longitude, divisional_ascendant)})
+        return (
+            {"longitude": round(divisional_ascendant, 6), "sign": SIGNS[int(divisional_ascendant // 30)]},
+            output,
+        )
+
+    d7_ascendant, d7 = varga(7, _saptamsa_sign)
+    d9_ascendant, d9 = varga(9, _navamsa_sign)
+    d10_ascendant, d10 = varga(10, _dashamsa_sign)
+    return {
+        "layout": request.layout,
+        "utc_iso": utc.isoformat(),
+        "ayanamsa": "Lahiri",
+        "houses": houses,
+        "bodies": bodies,
+        "divisional_ascendants": {"D7_saptamsa": d7_ascendant, "D9_navamsa": d9_ascendant, "D10_dashamsa": d10_ascendant},
+        "divisional_charts": {"D1": bodies, "D7_saptamsa": d7, "D9_navamsa": d9, "D10_dashamsa": d10},
+        "notice": "D7, D9 and D10 use explicit Parashari sign-start rules with whole-sign houses. They are calculation inputs for a cautious reading, not outcome guarantees.",
+    }
 
 
 def _moon_facts(request: ChartRequest, settings: Settings) -> dict:

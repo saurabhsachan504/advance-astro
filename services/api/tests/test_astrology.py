@@ -46,7 +46,10 @@ def test_dasha_and_kundli_return_structured_deterministic_data(tmp_path):
     assert dasha["periods"]
     assert len(dasha["periods"][0]["antardashas"]) == 9
     assert len(chart["houses"]) == 12
+    assert len(chart["divisional_charts"]["D7_saptamsa"]) == 9
     assert len(chart["divisional_charts"]["D9_navamsa"]) == 9
+    assert len(chart["divisional_charts"]["D10_dashamsa"]) == 9
+    assert set(chart["divisional_ascendants"]) == {"D7_saptamsa", "D9_navamsa", "D10_dashamsa"}
 
 
 def test_gochar_strengths_and_prashna_return_facts(tmp_path):
@@ -135,6 +138,15 @@ def test_kp_studio_returns_cusps_significators_and_event_rules(tmp_path):
     assert result["event_timing"]["target_houses"] == [2, 7, 11]
     assert result["event_timing"]["cards"]
     assert result["ruling_planets"]
+
+
+def test_kp_studio_supports_children_event_houses(tmp_path):
+    request = KPRequest(
+        birth_datetime=datetime(1995, 8, 15, 10, 30), timezone="Asia/Kolkata", latitude=28.6139, longitude=77.2090,
+        event="children",
+    )
+    result = kp_studio(request, Settings(ephemeris_path=tmp_path))
+    assert result["event_timing"]["target_houses"] == [2, 5, 11]
 
 
 def test_location_search_normalises_city_coordinates_and_timezone():

@@ -11,12 +11,12 @@ from zoneinfo import ZoneInfo
 import httpx
 from fastapi import HTTPException
 
-from .advanced import SIGN_LORDS, gochar, vimshottari_dasha
+from .advanced import SIGN_LORDS, gochar, kp_studio, kundli, vimshottari_dasha
 from .astrology import SIGNS, calculate_chart
 from .config import Settings
 from .rag import expand_query, infer_topics, is_configured, retrieve
 from .rule_engine import evaluate_rule_engine, focus_rule_summary
-from .schemas import AstroChatRequest, DashaRequest, TransitRequest
+from .schemas import AstroChatRequest, DashaRequest, KPRequest, KundliRequest, TransitRequest
 
 
 SYSTEM_PROMPT = """You are VEDA Astro, a warm and respectful Indian astrology guide.
@@ -104,6 +104,12 @@ or proof of an outcome. Do not expose the checklist or pretend it is an inner re
 present in the context; interpret them as possibilities, not as proof that the visitor has a particular
 problem or feeling. For timing, state only calculated dasha dates or explicitly supplied transit facts. Do
 not invent a month, year, promotion, marriage, loss, illness, conflict, or remedy.
+
+For relationship, career/business, and children questions, the reading lens can additionally include a
+divisional and KP cross-check. These are factual D9/D10/D7 placements and selected KP cusp/sub-lord inputs,
+not a separate prediction engine. Use them only to verify or clarify the directly relevant point. Never say
+that a divisional chart or a KP candidate proves an event, and never derive a new date from it. The server's
+calculated dasha timing line remains the only permitted timing statement.
 
 Do not invent placements, dashas, transit events, sources, remedies, mantras, or quotations. Do not provide
 medical, legal, financial, gambling, self-harm, or emergency advice; respond kindly and recommend a qualified
@@ -468,6 +474,101 @@ def _compact_chart_context(request: AstroChatRequest, settings: Settings) -> dic
     return context
 
 
+_ADVANCED_CROSS_CHECKS: dict[str, dict[str, str]] = {
+    "relationships": {"division": "D9_navamsa", "label": "D9 Navamsa", "kp_event": "marriage"},
+    "career": {"division": "D10_dashamsa", "label": "D10 Dashamsa", "kp_event": "business"},
+    "children": {"division": "D7_saptamsa", "label": "D7 Saptamsa", "kp_event": "children"},
+}
+
+
+def _advanced_cross_check(
+    request: AstroChatRequest,
+    settings: Settings,
+    domain: str | None,
+    relevant_houses: list[dict[str, Any]],
+    significators: list[dict[str, Any]],
+) -> dict[str, Any] | None:
+    """Return a small factual D-chart/KP supplement for the active life area.
+
+    This deliberately selects only the planets already relevant to the visitor's
+    question. It prevents a broad advanced-chart dump from pulling the reply
+    into unrelated predictions.
+    """
+    specification = _ADVANCED_CROSS_CHECKS.get(domain or "")
+    if not specification:
+        return None
+
+    try:
+        kundli_data = kundli(
+            KundliRequest(
+                birth_datetime=request.birth_datetime,
+                timezone=request.timezone,
+                latitude=request.latitude,
+                longitude=request.longitude,
+            ),
+            settings,
+        )
+        division_key = specification["division"]
+        divisional_planets = {
+            str(item["name"]): item
+            for item in kundli_data["divisional_charts"].get(division_key, [])
+        }
+        selected_planets = list(dict.fromkeys(
+            [str(item["lord"]) for item in relevant_houses if item.get("lord")]
+            + [str(item["planet"]) for item in significators if item.get("planet")]
+        ))
+        placements = [
+            {
+                "planet": planet,
+                "sign": divisional_planets[planet]["sign"],
+                "house_from_divisional_lagna": divisional_planets[planet]["house"],
+            }
+            for planet in selected_planets
+            if planet in divisional_planets
+        ]
+
+        kp_data = kp_studio(
+            KPRequest(
+                birth_datetime=request.birth_datetime,
+                timezone=request.timezone,
+                latitude=request.latitude,
+                longitude=request.longitude,
+                event=specification["kp_event"],
+            ),
+            settings,
+        )
+        event_timing = kp_data["event_timing"]
+        target_houses = set(event_timing["target_houses"])
+        candidate_planets = [
+            str(item["planet"])
+            for item in event_timing["candidate_significators"]
+        ]
+        return {
+            "scope": "factual cross-check only; not proof of an event and not a timing source",
+            "divisional_chart": {
+                "name": specification["label"],
+                "ascendant_sign": kundli_data["divisional_ascendants"][division_key]["sign"],
+                "selected_placements": placements,
+            },
+            "kp": {
+                "event_house_set": sorted(target_houses),
+                "cusp_sub_lords": [
+                    {
+                        "house": item["house"],
+                        "sign": item["sign"],
+                        "sub_lord": item["sub_lord"],
+                    }
+                    for item in event_timing["cusp_sub_lords"]
+                ],
+                "candidate_significator_planets": candidate_planets,
+            },
+        }
+    except Exception:
+        # Advanced cross-checks are optional. A chart reply should still work
+        # when a chosen calculation system is unavailable for a profile.
+        return None
+
+
 def _question_intent(question: str) -> str:
     """Classify the reply shape; this is not an astrological judgement."""
     lowered = question.casefold()
@@ -808,10 +909,22 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         for item in passages
     ]
     history = [{"role": item.role, "content": item.content} for item in request.history[-8:]]
+    reading_lens = _verified_reading_lens(request.question, chart_context)
+    advanced_cross_check = _advanced_cross_check(
+        request,
+        settings,
+        _reading_domain(request.question, infer_topics(request.question)),
+        reading_lens.get("relevant_houses_and_lords", []),
+        reading_lens.get("natural_significators", []),
+    )
+    if advanced_cross_check:
+        reading_lens["advanced_divisional_kp_cross_check"] = advanced_cross_check
+        review_order = reading_lens.get("review_order")
+        if isinstance(review_order, list):
+            review_order.insert(2, "relevant divisional chart and KP cusp facts")
     calculated_facts = _hindi_chart_context(chart_context) if response_language.startswith("Hindi") else chart_context
     if response_language.startswith("Hindi") and chart_context.get("current_gochar"):
         calculated_facts["current_gochar"] = _hindi_gochar_context(chart_context["current_gochar"])
-    reading_lens = _verified_reading_lens(request.question, chart_context)
     calculated_facts["verified_reading_lens"] = reading_lens
     calculation_summary = _calculation_summary(reading_lens, chart_context, response_language)
     timing = _timing_windows(request.question, chart_context)
