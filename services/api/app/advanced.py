@@ -57,8 +57,13 @@ DIVISIONAL_CHART_META = {
     "D10_dashamsa": {"label": "Dashamsa", "topics": ["career and profession"], "birth_time_sensitivity": "moderate"},
     "D12_dwadashamsha": {"label": "Dwadashamsha", "topics": ["parents and ancestry"], "birth_time_sensitivity": "moderate"},
     "D16_shodashamsha": {"label": "Shodashamsha", "topics": ["vehicles and comforts"], "birth_time_sensitivity": "high"},
+    "D20_vimshamsha": {"label": "Vimshamsha", "topics": ["spirituality"], "birth_time_sensitivity": "very_high", "use_mode": "detailed_cross_check"},
     "D24_siddhamsha": {"label": "Siddhamsha", "topics": ["education and knowledge"], "birth_time_sensitivity": "high"},
+    "D27_bhamsa": {"label": "Bhamsa", "topics": ["strengths and weaknesses"], "birth_time_sensitivity": "very_high", "use_mode": "detailed_cross_check"},
     "D30_trimshamsha": {"label": "Trimshamsha", "topics": ["adversities"], "birth_time_sensitivity": "high"},
+    "D40_khavedamsha": {"label": "Khavedamsha", "topics": ["auspicious and inauspicious influences"], "birth_time_sensitivity": "very_high", "use_mode": "detailed_cross_check"},
+    "D45_akshavedamsha": {"label": "Akshavedamsha", "topics": ["character and inherited influences"], "birth_time_sensitivity": "very_high", "use_mode": "detailed_cross_check"},
+    "D60_shashtiamsha": {"label": "Shashtiamsha", "topics": ["subtle karmic interpretations"], "birth_time_sensitivity": "extreme", "use_mode": "expert_cross_check"},
 }
 
 
@@ -124,11 +129,27 @@ def _shodashamsha_sign(longitude: float) -> tuple[int, int]:
     return (start + part) % 12, part + 1
 
 
+def _vimshamsha_sign(longitude: float) -> tuple[int, int]:
+    """D20: movable/fixed/dual signs start from Aries/Sagittarius/Leo."""
+    sign = int(longitude % 360 // 30)
+    part = min(19, int((longitude % 30) / (30 / 20)))
+    start = 0 if sign % 3 == 0 else 8 if sign % 3 == 1 else 4
+    return (start + part) % 12, part + 1
+
+
 def _siddhamsha_sign(longitude: float) -> tuple[int, int]:
     """D24: odd signs start from Leo and even signs start from Cancer."""
     sign = int(longitude % 360 // 30)
     part = min(23, int((longitude % 30) / (30 / 24)))
     start = 4 if sign % 2 == 0 else 3
+    return (start + part) % 12, part + 1
+
+
+def _bhamsa_sign(longitude: float) -> tuple[int, int]:
+    """D27: fire/earth/air/water signs start from Aries/Cancer/Libra/Capricorn."""
+    sign = int(longitude % 360 // 30)
+    part = min(26, int((longitude % 30) / (30 / 27)))
+    start = (0, 3, 6, 9)[sign % 4]
     return (start + part) % 12, part + 1
 
 
@@ -149,6 +170,29 @@ def _trimshamsha_sign(longitude: float) -> tuple[int, int]:
         if degree < cursor or index == len(segments) - 1:
             return target, index + 1
     raise RuntimeError("Trimshamsha segment resolution failed")
+
+
+def _khavedamsha_sign(longitude: float) -> tuple[int, int]:
+    """D40: odd signs start from Aries and even signs start from Libra."""
+    sign = int(longitude % 360 // 30)
+    part = min(39, int((longitude % 30) / (30 / 40)))
+    start = 0 if sign % 2 == 0 else 6
+    return (start + part) % 12, part + 1
+
+
+def _akshavedamsha_sign(longitude: float) -> tuple[int, int]:
+    """D45: movable/fixed/dual signs start from Aries/Leo/Sagittarius."""
+    sign = int(longitude % 360 // 30)
+    part = min(44, int((longitude % 30) / (30 / 45)))
+    start = 0 if sign % 3 == 0 else 4 if sign % 3 == 1 else 8
+    return (start + part) % 12, part + 1
+
+
+def _shashtiamsha_sign(longitude: float) -> tuple[int, int]:
+    """D60: sixty equal parts counted forward from the occupied natal sign."""
+    sign = int(longitude % 360 // 30)
+    part = min(59, int((longitude % 30) / 0.5))
+    return (sign + part) % 12, part + 1
 
 
 def _divisional_longitude(longitude: float, divisor: int, sign_part: tuple[int, int]) -> float:
@@ -807,8 +851,13 @@ def kundli(request: KundliRequest, settings: Settings) -> dict:
         "D10_dashamsa": (10, _dashamsa_sign),
         "D12_dwadashamsha": (12, _dwadashamsha_sign),
         "D16_shodashamsha": (16, _shodashamsha_sign),
+        "D20_vimshamsha": (20, _vimshamsha_sign),
         "D24_siddhamsha": (24, _siddhamsha_sign),
+        "D27_bhamsa": (27, _bhamsa_sign),
         "D30_trimshamsha": (30, _trimshamsha_sign),
+        "D40_khavedamsha": (40, _khavedamsha_sign),
+        "D45_akshavedamsha": (45, _akshavedamsha_sign),
+        "D60_shashtiamsha": (60, _shashtiamsha_sign),
     }
     divisional_ascendants: dict[str, dict] = {}
     # Keep the historical D1 key for reports and API clients, while D1_rashi
@@ -825,7 +874,7 @@ def kundli(request: KundliRequest, settings: Settings) -> dict:
         "divisional_ascendants": divisional_ascendants,
         "divisional_charts": divisional_charts,
         "divisional_chart_meta": DIVISIONAL_CHART_META,
-        "notice": "D2, D3, D4, D7, D9, D10, D12, D16, D24 and D30 use explicit declared Parashari division rules with whole-sign houses. They are calculation inputs for a cautious reading, not outcome guarantees; high-sensitivity charts require an accurate birth time.",
+        "notice": "D2 through D60 use explicit declared Parashari division rules with whole-sign houses. D20, D27, D40, D45 and especially D60 are detailed cross-checks, not standalone outcome guarantees; they require an accurate birth time.",
     }
 
 

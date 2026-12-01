@@ -1,6 +1,6 @@
 from datetime import date, datetime
 from app.astrology import PLANETS, calculate_chart, calculate_multi_system
-from app.advanced import BAV_EXPECTED_TOTALS, _chaturthamsha_sign, _drekkana_sign, _hora_sign, _siddhamsha_sign, _trimshamsha_sign, _whole_sign_house, gochar, gochar_dashboard, jaimini, kp_studio, kundli, panchang_month, prashna, strengths, varshaphal, vimshottari_dasha
+from app.advanced import BAV_EXPECTED_TOTALS, _akshavedamsha_sign, _bhamsa_sign, _chaturthamsha_sign, _drekkana_sign, _hora_sign, _khavedamsha_sign, _shashtiamsha_sign, _siddhamsha_sign, _trimshamsha_sign, _vimshamsha_sign, _whole_sign_house, gochar, gochar_dashboard, jaimini, kp_studio, kundli, panchang_month, prashna, strengths, varshaphal, vimshottari_dasha
 from app.studios import astrocartography, numerology
 from app.nakshatra import nakshatra_studio
 from app.yoga import yoga_dosha_analyzer
@@ -49,10 +49,11 @@ def test_dasha_and_kundli_return_structured_deterministic_data(tmp_path):
     assert len(chart["divisional_charts"]["D7_saptamsa"]) == 9
     assert len(chart["divisional_charts"]["D9_navamsa"]) == 9
     assert len(chart["divisional_charts"]["D10_dashamsa"]) == 9
-    expected_vargas = {"D2_hora", "D3_drekkana", "D4_chaturthamsha", "D7_saptamsa", "D9_navamsa", "D10_dashamsa", "D12_dwadashamsha", "D16_shodashamsha", "D24_siddhamsha", "D30_trimshamsha"}
+    expected_vargas = {"D2_hora", "D3_drekkana", "D4_chaturthamsha", "D7_saptamsa", "D9_navamsa", "D10_dashamsa", "D12_dwadashamsha", "D16_shodashamsha", "D20_vimshamsha", "D24_siddhamsha", "D27_bhamsa", "D30_trimshamsha", "D40_khavedamsha", "D45_akshavedamsha", "D60_shashtiamsha"}
     assert expected_vargas.issubset(chart["divisional_ascendants"])
     assert expected_vargas.issubset(chart["divisional_charts"])
     assert chart["divisional_chart_meta"]["D30_trimshamsha"]["birth_time_sensitivity"] == "high"
+    assert chart["divisional_chart_meta"]["D60_shashtiamsha"]["use_mode"] == "expert_cross_check"
     assert all(len(chart["divisional_charts"][key]) == 9 for key in expected_vargas)
 
 
@@ -64,9 +65,19 @@ def test_core_divisional_sign_rules_cover_odd_even_and_unequal_segments():
     assert _chaturthamsha_sign(23.0) == (9, 4)  # Aries fourth part -> Capricorn
     assert _siddhamsha_sign(1.0) == (4, 1)  # Odd-sign D24 starts Leo
     assert _siddhamsha_sign(31.0) == (3, 1)  # Even-sign D24 starts Cancer
+    assert _vimshamsha_sign(1.0) == (0, 1)  # Movable D20 starts Aries
+    assert _vimshamsha_sign(31.0) == (8, 1)  # Fixed D20 starts Sagittarius
+    assert _bhamsa_sign(1.0) == (0, 1)  # Fire-sign D27 starts Aries
+    assert _bhamsa_sign(31.0) == (3, 1)  # Earth-sign D27 starts Cancer
     assert _trimshamsha_sign(0.0) == (0, 1)  # Aries first unequal segment -> Aries
     assert _trimshamsha_sign(6.0) == (10, 2)  # Aries second unequal segment -> Aquarius
     assert _trimshamsha_sign(31.0) == (1, 1)  # Taurus first unequal segment -> Taurus
+    assert _khavedamsha_sign(0.1) == (0, 1)  # Odd-sign D40 starts Aries
+    assert _khavedamsha_sign(30.1) == (6, 1)  # Even-sign D40 starts Libra
+    assert _akshavedamsha_sign(0.1) == (0, 1)  # Movable D45 starts Aries
+    assert _akshavedamsha_sign(30.1) == (4, 1)  # Fixed D45 starts Leo
+    assert _shashtiamsha_sign(0.1) == (0, 1)  # D60 starts from the natal sign
+    assert _shashtiamsha_sign(30.1) == (1, 1)  # D60 starts from Taurus here
 
 
 def test_gochar_strengths_and_prashna_return_facts(tmp_path):
