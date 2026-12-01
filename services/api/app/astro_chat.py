@@ -671,6 +671,14 @@ def _advanced_cross_check(
                     for item in event_timing["cusp_sub_lords"]
                 ],
                 "candidate_significator_planets": candidate_planets,
+                "ranked_significators": [
+                    {
+                        "planet": item["planet"],
+                        "rank": item["rank"],
+                        "event_score": item["event_score"],
+                    }
+                    for item in event_timing.get("ranked_significators", [])[:5]
+                ],
             },
         }
     except Exception:
@@ -1022,9 +1030,12 @@ def _timing_windows(
     primary_lord = SIGN_LORDS[SIGNS[(ascendant_index + primary_house - 1) % 12]]
     significators = set(specification["significators"])
     advanced_cross_check = advanced_cross_check or {}
-    kp_significators = set(
-        advanced_cross_check.get("kp", {}).get("candidate_significator_planets", [])
-    )
+    kp_significators = set(advanced_cross_check.get("kp", {}).get("candidate_significator_planets", []))
+    kp_event_scores = {
+        str(item["planet"]): int(item["event_score"])
+        for item in advanced_cross_check.get("kp", {}).get("ranked_significators", [])
+        if isinstance(item.get("event_score"), (int, float))
+    }
     divisional_focus_house = {"relationships": 7, "career": 10, "children": 5, "wealth": 2, "property": 4, "education": 5}.get(domain)
     divisional_supporters = {
         str(item["planet"])
@@ -1050,7 +1061,9 @@ def _timing_windows(
         score += 2 if antar in significators else 0
         score += 1 if maha in significators else 0
         score += 2 if praty in significators else 0
-        score += 3 if praty in kp_significators else 0
+        # KP is only a cross-check: its transparent hierarchy can modestly
+        # rank an already-calculated dasha candidate, but cannot create timing.
+        score += min(4, kp_event_scores.get(praty, 0) // 5) if praty in kp_significators else 0
         score += 2 if praty in divisional_supporters else 0
         if score:
             candidates.append({**period, "support_score": score})
@@ -1069,6 +1082,7 @@ def _timing_windows(
         "relevant_houses": list(specification["houses"]),
         "primary_event_lord": primary_lord,
         "kp_candidate_significators": sorted(kp_significators),
+        "kp_event_scores": kp_event_scores,
         "divisional_supporters": sorted(divisional_supporters),
         "relevant_house_lords": sorted(relevant_lords),
         "natural_significators": sorted(significators),

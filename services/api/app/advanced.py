@@ -580,7 +580,7 @@ def kp_studio(request: KPRequest, settings: Settings) -> dict:
     points = []
     for planet in planets:
         kp = _kp_sublord(planet.longitude)
-        points.append({"name": planet.name, "longitude": planet.longitude, "sign": planet.sign, "house": _kp_house(planet.longitude, cusp_longitudes), **kp})
+        points.append({"name": planet.name, "longitude": planet.longitude, "sign": planet.sign, "sign_lord": SIGN_LORDS[planet.sign], "house": _kp_house(planet.longitude, cusp_longitudes), **kp})
     points.insert(0, {"name": "Ascendant", "longitude": cusps[0]["longitude"], "sign": cusps[0]["sign"], "house": 1, "nakshatra": cusps[0]["nakshatra"], "star_lord": cusps[0]["star_lord"], "sub_lord": cusps[0]["sub_lord"]})
 
     significators = []
@@ -617,14 +617,75 @@ def kp_studio(request: KPRequest, settings: Settings) -> dict:
             ruling_planets.append({"planet": role["planet"], "roles": [role["role"]]})
 
     target_houses = KP_EVENT_HOUSES[request.event]
+    target_house_set = set(target_houses)
     event_cusps = [cusp for cusp in cusps if cusp["house"] in target_houses]
-    supporting = [item for item in significators if item["occupies_house"] in target_houses or set(item["sign_lord_houses"] + item["star_lord_houses"] + item["sub_lord_houses"]) & set(target_houses)]
+    planet_points = {str(point["name"]): point for point in points if point["name"] != "Ascendant"}
+    ruling_by_planet = {str(item["planet"]): item["roles"] for item in ruling_planets}
+
+    # KP schools differ in their complete significator hierarchy. This declared
+    # screen keeps every contribution visible instead of hiding it behind one
+    # opaque "significator" label. Cusp sub-lord matches are weighted highest,
+    # followed by occupation and star-lord links; the score ranks review order,
+    # never predicts an event by itself.
+    hierarchy_weights = {
+        "cusp_sub_lord": 5,
+        "occupation": 4,
+        "cusp_star_lord": 3,
+        "star_lord_occupation": 3,
+        "star_lord_lordship": 2,
+        "sign_lordship": 2,
+        "planet_sub_lord_occupation": 1,
+        "ruling_planet_overlap": 1,
+    }
+    ranked_significators = []
+    for item in significators:
+        name = str(item["planet"])
+        point = planet_points[name]
+        star = planet_points.get(str(point["star_lord"]))
+        sub = planet_points.get(str(point["sub_lord"]))
+        star_lord_sign_houses = [cusp["house"] for cusp in cusps if star and cusp["sign_lord"] == star["name"]]
+        levels = [
+            {"level": "cusp_sub_lord", "houses": item["sub_lord_houses"], "weight": hierarchy_weights["cusp_sub_lord"]},
+            {"level": "occupation", "houses": [item["occupies_house"]], "weight": hierarchy_weights["occupation"]},
+            {"level": "cusp_star_lord", "houses": item["star_lord_houses"], "weight": hierarchy_weights["cusp_star_lord"]},
+            {"level": "star_lord_occupation", "houses": [star["house"]] if star else [], "weight": hierarchy_weights["star_lord_occupation"]},
+            {"level": "star_lord_lordship", "houses": star_lord_sign_houses, "weight": hierarchy_weights["star_lord_lordship"]},
+            {"level": "sign_lordship", "houses": item["sign_lord_houses"], "weight": hierarchy_weights["sign_lordship"]},
+            {"level": "planet_sub_lord_occupation", "houses": [sub["house"]] if sub else [], "weight": hierarchy_weights["planet_sub_lord_occupation"]},
+        ]
+        for level in levels:
+            level["target_house_hits"] = sorted(set(level["houses"]) & target_house_set)
+        score = sum(level["weight"] * len(level["target_house_hits"]) for level in levels)
+        roles = ruling_by_planet.get(name, [])
+        if roles:
+            levels.append({"level": "ruling_planet_overlap", "houses": [], "target_house_hits": [], "weight": hierarchy_weights["ruling_planet_overlap"], "roles": roles})
+            score += hierarchy_weights["ruling_planet_overlap"] * len(roles)
+        ranked_significators.append({
+            **item,
+            "sign_lord": point["sign_lord"],
+            "star_lord": point["star_lord"],
+            "sub_lord": point["sub_lord"],
+            "hierarchy": levels,
+            "event_score": score,
+            "ruling_planet_roles": roles,
+        })
+    ranked_significators.sort(key=lambda item: (-item["event_score"], item["planet"]))
+    for rank, item in enumerate(ranked_significators, start=1):
+        item["rank"] = rank
+    supporting = [item for item in ranked_significators if item["event_score"] > 0]
+    cusp_decision_chains = [
+        {
+            "house": cusp["house"], "sign_lord": cusp["sign_lord"], "star_lord": cusp["star_lord"], "sub_lord": cusp["sub_lord"],
+            "priority": "sub-lord > star-lord > sign-lord",
+        }
+        for cusp in event_cusps
+    ]
     cards = [
         {"title": "Event house set", "detail": f"{request.event.replace('_', ' ').title()} baseline uses houses {', '.join(map(str, target_houses))}.", "rule": "The house set is a configurable study baseline, not a completed KP judgement."},
-        {"title": "Cusp sub-lords", "detail": "; ".join(f"H{cusp['house']}: {cusp['sub_lord']}" for cusp in event_cusps), "rule": "Review the selected event houses' sub-lords with the full KP significator hierarchy."},
-        {"title": "Candidate significators", "detail": ", ".join(item["planet"] for item in supporting) or "No planet matched this compact baseline.", "rule": "Candidates occupy or govern at least one selected event house in this rule pack."},
+        {"title": "Cusp decision chain", "detail": "; ".join(f"H{cusp['house']}: {cusp['sub_lord']} > {cusp['star_lord']} > {cusp['sign_lord']}" for cusp in event_cusps), "rule": "Configured review priority is sub-lord, then star-lord, then sign-lord."},
+        {"title": "Ranked significators", "detail": ", ".join(f"{item['planet']} ({item['event_score']})" for item in supporting) or "No planet matched this event baseline.", "rule": "Scores rank transparent rule hits for review; they do not prove an event or create a date."},
     ]
-    return {"method": "KP sidereal Placidus cusps with Vimshottari star and sub-lords", "event": request.event, "cusps": cusps, "points": points, "significators": significators, "ruling_planets": ruling_planets, "event_timing": {"target_houses": list(target_houses), "cusp_sub_lords": event_cusps, "candidate_significators": supporting, "cards": cards}, "notice": "KP Studio presents calculation inputs and an explicit event-house baseline. It does not make guaranteed predictions or replace a full practitioner-led significator analysis."}
+    return {"method": "KP sidereal Placidus cusps with Vimshottari star and sub-lords", "event": request.event, "cusps": cusps, "points": points, "significators": significators, "ruling_planets": ruling_planets, "event_timing": {"target_houses": list(target_houses), "cusp_sub_lords": event_cusps, "cusp_decision_chains": cusp_decision_chains, "candidate_significators": supporting, "ranked_significators": ranked_significators, "hierarchy_weights": hierarchy_weights, "cards": cards}, "notice": "KP Studio presents calculation inputs and a declared significator hierarchy for review. It does not make guaranteed predictions or replace a full practitioner-led significator analysis."}
 
 
 EXALTATION = {"Sun": 10, "Moon": 33, "Mars": 298, "Mercury": 165, "Jupiter": 95, "Venus": 357, "Saturn": 200}

@@ -155,6 +155,10 @@ def test_kp_studio_returns_cusps_significators_and_event_rules(tmp_path):
     assert result["event_timing"]["target_houses"] == [2, 7, 11]
     assert result["event_timing"]["cards"]
     assert result["ruling_planets"]
+    assert result["event_timing"]["cusp_decision_chains"]
+    assert result["event_timing"]["ranked_significators"]
+    assert result["event_timing"]["hierarchy_weights"]["cusp_sub_lord"] > result["event_timing"]["hierarchy_weights"]["sign_lordship"]
+    assert all({"rank", "event_score", "hierarchy"}.issubset(item) for item in result["event_timing"]["ranked_significators"])
 
 
 def test_kp_studio_supports_children_event_houses(tmp_path):
