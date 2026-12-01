@@ -1,4 +1,4 @@
-from app.astro_chat import SYSTEM_PROMPT, _answer_shape, _clean_chat_markdown, _contains_devanagari, _english_fallback, _first_paragraph_verified_facts, _format_consultation_reply, _question_intent, _reading_domain, _response_language, _retrieval_query, _timing_addendum, _with_timing_addendum
+from app.astro_chat import SYSTEM_PROMPT, _answer_shape, _clean_chat_markdown, _contains_devanagari, _english_fallback, _first_paragraph_verified_facts, _format_consultation_reply, _is_partner_loyalty_question, _question_intent, _reading_domain, _relationship_loyalty_reply, _response_language, _retrieval_query, _timing_addendum, _with_timing_addendum
 
 
 def test_roman_hinglish_retrieval_query_has_canonical_topics():
@@ -83,6 +83,22 @@ def test_extended_topic_shape_keeps_sensitive_topics_in_scope():
     assert "visa approval" in _answer_shape("mera visa kab lagega?", "foreign")
     assert "invest" in _answer_shape("mera paisa kab badhega?", "wealth")
     assert "non-medical" in _answer_shape("meri health kaisi rahegi?", "health")
+
+
+def test_partner_loyalty_question_uses_the_direct_verified_format():
+    lens = {
+        "focus": "relationships and marriage",
+        "relevant_houses_and_lords": [{"house_from_lagna": 7, "lord": "Mercury"}],
+        "natural_significators": [{"planet": "Venus", "sign": "Scorpio", "house_from_lagna": 12}],
+    }
+
+    assert _is_partner_loyalty_question("Kya mera partner loyal rahega?")
+    result = _relationship_loyalty_reply(lens, "Hindi")
+
+    assert result is not None
+    assert result.startswith("देखिए, आपकी कुंडली में सप्तम भाव के स्वामी बुध और शुक्र की स्थिति")
+    assert "महादशा" not in result
+    assert "वफ़ादारी की 100% निश्चित गारंटी" in result
 
 
 def test_hindi_timing_addendum_shows_the_calculated_window():

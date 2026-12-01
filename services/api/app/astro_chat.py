@@ -709,6 +709,41 @@ def _answer_shape(question: str, domain: str | None) -> str:
     return "Answer the visitor's exact astrology question with only supplied calculation facts; do not add another life area."
 
 
+def _is_partner_loyalty_question(question: str) -> bool:
+    """Recognise the narrow loyalty question without catching general relationships."""
+    lowered = question.casefold()
+    loyalty_terms = ("loyal", "loyalty", "wafadar", "faithful", "वफादार", "वफ़ादार", "वफ़ादारी")
+    partner_terms = ("partner", "spouse", "jeevan-saathi", "life partner", "पति", "पत्नी", "साथी")
+    return any(_question_keyword_matches(lowered, term) for term in loyalty_terms) and any(
+        _question_keyword_matches(lowered, term) for term in partner_terms
+    )
+
+
+def _relationship_loyalty_reply(reading_lens: dict[str, Any], response_language: str) -> str | None:
+    """Return the approved direct format for a partner-loyalty question.
+
+    The response is intentionally limited to chart factors the app calculated.
+    It does not infer another person's private conduct or make a guarantee.
+    """
+    if not response_language.startswith("Hindi") or str(reading_lens.get("focus")) != "relationships and marriage":
+        return None
+
+    seventh_lord = next(
+        (item.get("lord") for item in reading_lens.get("relevant_houses_and_lords", []) if item.get("house_from_lagna") == 7),
+        None,
+    )
+    has_venus = any(item.get("planet") == "Venus" for item in reading_lens.get("natural_significators", []))
+    if not seventh_lord or not has_venus:
+        return None
+
+    return (
+        f"देखिए, आपकी कुंडली में सप्तम भाव के स्वामी {_hindi_term(str(seventh_lord))} और शुक्र की स्थिति "
+        "रिश्ते में समझदारी, संवाद और जिम्मेदारी का संकेत देती है। इससे जीवनसाथी के साथ भरोसा और "
+        "रिश्ते को निभाने की प्रवृत्ति दिखाई देती है। हालांकि किसी व्यक्ति की वफ़ादारी की 100% निश्चित "
+        "गारंटी केवल कुंडली से नहीं दी जा सकती; आपसी संवाद और विश्वास इस रिश्ते की सबसे बड़ी ताकत रहेंगे।"
+    )
+
+
 def _timing_question_focus(question: str, domain: str) -> str:
     """Keep a calculated timing line limited to the visitor's actual event."""
     lowered = question.casefold()
@@ -1179,7 +1214,7 @@ def _with_timing_addendum(answer: str, timing_addendum: str) -> str:
     return f"{answer.rstrip()}\n\n[[TIMING::{timing_addendum.strip()}]]"
 
 
-async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> tuple[list[dict[str, str]], list[str], str, str]:
+async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> tuple[list[dict[str, str]], list[str], str, str, str]:
     """Prepare trusted calculation context before opening an LLM response stream."""
     if not settings.llm_base_url or not settings.llm_model:
         raise HTTPException(status_code=503, detail="Astro AI is not configured yet. Set LLM_BASE_URL and LLM_MODEL for the local vLLM server.")
@@ -1227,6 +1262,11 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         calculated_facts["current_gochar"] = _hindi_gochar_context(chart_context["current_gochar"])
     calculated_facts["verified_reading_lens"] = reading_lens
     first_paragraph_facts = _first_paragraph_verified_facts(reading_lens, chart_context, response_language)
+    direct_answer = (
+        _relationship_loyalty_reply(reading_lens, response_language)
+        if _is_partner_loyalty_question(request.question)
+        else None
+    )
     # Chart facts remain available to the model, but are woven into the
     # consultation paragraph instead of being rendered as a separate
     # calculation block above the answer.
@@ -1300,7 +1340,17 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         f"{item['source']} · {item['section']}" if item["section"] else item["source"]
         for item in references
     ))
-    return messages, sources, _timing_addendum(timing, response_language, chart_context.get("current_gochar")), calculation_summary
+    # This narrow answer path is computed from verified chart context rather
+    # than generated prose, so it does not need retrieved editorial sources.
+    if direct_answer:
+        sources = []
+    return (
+        messages,
+        sources,
+        _timing_addendum(timing, response_language, chart_context.get("current_gochar")),
+        calculation_summary,
+        direct_answer or "",
+    )
 
 
 def _completion_headers(settings: Settings) -> dict[str, str]:
@@ -1350,8 +1400,8 @@ def _english_fallback() -> str:
 
 
 async def answer_astro_question(request: AstroChatRequest, settings: Settings) -> dict[str, Any]:
-    messages, sources, timing_addendum, calculation_summary = await prepare_astro_chat(request, settings)
-    answer = await _complete_astro_answer(messages, settings)
+    messages, sources, timing_addendum, calculation_summary, direct_answer = await prepare_astro_chat(request, settings)
+    answer = direct_answer or await _complete_astro_answer(messages, settings)
     if should_reply_in_hindi(request.question):
         answer = _normalise_hindi_reply(answer)
     elif _contains_devanagari(answer):
@@ -1375,8 +1425,13 @@ async def stream_astro_answer(
     require_english: bool = False,
     timing_addendum: str = "",
     calculation_summary: str = "",
+    direct_answer: str = "",
 ) -> AsyncIterator[str]:
     """Forward vLLM's OpenAI stream as small browser-safe Server-Sent Events."""
+    if direct_answer:
+        yield _sse({"delta": _with_timing_addendum(direct_answer, timing_addendum)})
+        yield _sse({"done": True, "sources": sources, "rag_used": bool(sources)})
+        return
     payload = {"model": settings.llm_model, "messages": messages, "temperature": 0.20, "max_tokens": 360, "stream": True}
     normalizer = _HindiReplyStreamNormalizer() if normalize_hindi else None
     raw_answer_parts: list[str] = []
