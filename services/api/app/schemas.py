@@ -95,6 +95,8 @@ class AstroChatRequest(ChartRequest):
     question: str = Field(min_length=2, max_length=1200)
     profile_name: str = Field(default="this profile", min_length=1, max_length=80)
     relationship: str = Field(default="Profile", min_length=1, max_length=60)
+    marital_status: Literal["unknown", "single", "engaged", "married", "separated", "divorced", "widowed"] = "unknown"
+    children_status: Literal["unknown", "no_children", "has_children", "expecting"] = "unknown"
     history: list[AstroChatHistoryMessage] = Field(default_factory=list, max_length=8)
 
 

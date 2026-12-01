@@ -7,7 +7,11 @@ const PROFILE_STORAGE_KEY = "veda-saved-profiles";
 const ACTIVE_PROFILE_KEY = "veda-active-profile";
 const CHAT_TIME_KEY = "veda-chat-time-wallet";
 
-type Profile = { id: string; name: string; relationship?: string; birth_datetime: string; place?: string; timezone: string; latitude: number; longitude: number };
+type Profile = {
+  id: string; name: string; relationship?: string; birth_datetime: string; place?: string; timezone: string; latitude: number; longitude: number;
+  marital_status?: "unknown" | "single" | "engaged" | "married" | "separated" | "divorced" | "widowed";
+  children_status?: "unknown" | "no_children" | "has_children" | "expecting";
+};
 type Message = { from: "user" | "guide"; text: string; sources?: string[]; ragUsed?: boolean; hindi?: boolean };
 type Plan = { price: number; minutes: number };
 const plans: Plan[] = [{ price: 30, minutes: 15 }, { price: 55, minutes: 30 }, { price: 90, minutes: 60 }];
@@ -59,7 +63,7 @@ export default function AstroChatPage() {
     setMessages((current) => [...current, { from: "user", text: question }]);
     setInput(""); setLoading(true);
     try {
-      const response = await fetch("/api/v1/astro/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question, profile_name: profile.name, relationship: profile.relationship || "Profile", birth_datetime: profile.birth_datetime, timezone: profile.timezone, latitude: profile.latitude, longitude: profile.longitude, history: priorMessages.map((message) => ({ role: message.from === "user" ? "user" : "assistant", content: message.text.slice(0, 1500) })) }) });
+      const response = await fetch("/api/v1/astro/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question, profile_name: profile.name, relationship: profile.relationship || "Profile", marital_status: profile.marital_status || "unknown", children_status: profile.children_status || "unknown", birth_datetime: profile.birth_datetime, timezone: profile.timezone, latitude: profile.latitude, longitude: profile.longitude, history: priorMessages.map((message) => ({ role: message.from === "user" ? "user" : "assistant", content: message.text.slice(0, 1500) })) }) });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || typeof payload.answer !== "string") throw new Error(payload.detail || "Astro AI could not reply right now.");
       const hindi = shouldUseHindiReply(question);

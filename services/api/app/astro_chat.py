@@ -901,6 +901,79 @@ def _natural_topic_reply(question: str, reading_lens: dict[str, Any], response_l
     return None
 
 
+def _profile_life_context(request: AstroChatRequest) -> dict[str, Any]:
+    """Resolve only explicit family-status facts from the saved profile/chat.
+
+    A birth chart cannot establish whether somebody is already married or has
+    children. These are real-life profile facts and must win over a generated
+    prediction when sequencing family-event timing.
+    """
+    marital_status = request.marital_status
+    children_status = request.children_status
+    user_messages = [item.content.casefold() for item in request.history if item.role == "user"]
+    user_messages.append(request.question.casefold())
+    conversation = " ".join(user_messages)
+
+    married_markers = (
+        "already married", "i am married", "meri shadi ho chuki", "meri shaadi ho chuki",
+        "main shaadishuda", "मेरी शादी हो चुकी", "मैं शादीशुदा", "मेरे पति", "मेरी पत्नी",
+    )
+    unmarried_markers = (
+        "i am single", "unmarried", "not married", "main single", "meri shadi nahi hui",
+        "meri shaadi nahi hui", "मैं अविवाहित", "मैं सिंगल", "मेरी शादी नहीं हुई", "मेरी शादी कब होगी", "meri shadi kab hogi", "meri shaadi kab hogi",
+    )
+    has_children_markers = ("my children are", "my child is", "mere bachche hain", "mere bacche hain", "मेरे बच्चे हैं", "मेरी संतान है")
+
+    # The most recent explicit chat statement is more reliable than an older
+    # saved field: people may update their real-life status in the chat.
+    married_at = max((index for index, message in enumerate(user_messages) if any(marker in message for marker in married_markers)), default=-1)
+    unmarried_at = max((index for index, message in enumerate(user_messages) if any(marker in message for marker in unmarried_markers)), default=-1)
+    if married_at >= 0 or unmarried_at >= 0:
+        marital_status = "married" if married_at > unmarried_at else "single"
+
+    if any(marker in conversation for marker in has_children_markers):
+        children_status = "has_children"
+
+    return {
+        "marital_status": marital_status,
+        "children_status": children_status,
+        "children_require_marriage_first": marital_status in {"single", "engaged", "separated", "divorced", "widowed"} and children_status not in {"has_children", "expecting"},
+    }
+
+
+def _apply_family_timing_sequence(
+    timing: dict[str, Any] | None,
+    marriage_timing: dict[str, Any] | None,
+    life_context: dict[str, Any],
+) -> dict[str, Any] | None:
+    """Prevent an unmarried profile's child window from preceding marriage."""
+    if not timing or str(timing.get("domain")) != "children and family growth":
+        return timing
+    if not life_context.get("children_require_marriage_first"):
+        return timing
+
+    adjusted = dict(timing)
+    adjusted["requires_marriage_first"] = True
+    marriage_windows = (marriage_timing or {}).get("candidate_windows") or []
+    if not marriage_windows:
+        adjusted["candidate_windows"] = []
+        adjusted["broad_window"] = None
+        adjusted["dependency_notice"] = "प्रोफाइल के अनुसार विवाह पहले अपेक्षित है; संतान से जुड़े समय को विवाह के बाद ही पढ़ना उचित होगा।"
+        return adjusted
+
+    marriage_end = datetime.fromisoformat(str(marriage_windows[0]["end"]))
+    children_windows = list(adjusted.get("candidate_windows") or [])
+    viable = [window for window in children_windows if datetime.fromisoformat(str(window["start"])) >= marriage_end]
+    if viable:
+        adjusted["candidate_windows"] = viable
+        return adjusted
+
+    adjusted["candidate_windows"] = []
+    adjusted["broad_window"] = None
+    adjusted["dependency_notice"] = "प्रोफाइल के अनुसार विवाह पहले अपेक्षित है; उपलब्ध गणना में विवाह के बाद संतान के लिए अलग समय-खंड अभी स्पष्ट नहीं है।"
+    return adjusted
+
+
 def _timing_question_focus(question: str, domain: str) -> str:
     """Keep a calculated timing line limited to the visitor's actual event."""
     lowered = question.casefold()
@@ -988,7 +1061,9 @@ def _timing_windows(
         "divisional_supporters": sorted(divisional_supporters),
         "relevant_house_lords": sorted(relevant_lords),
         "natural_significators": sorted(significators),
-        "candidate_windows": candidates[:1],
+        # Keep the ranked alternatives internally. Family-context safeguards
+        # may need the first child window that follows a marriage window.
+        "candidate_windows": candidates[:9],
         "broad_window": broad_window,
         "method_notice": (
             "Candidate windows are limited to the next 24 months and are selected from "
@@ -1273,6 +1348,8 @@ def _timing_addendum(
         return ""
 
     hindi = response_language.startswith("Hindi")
+    if hindi and timing.get("dependency_notice"):
+        return str(timing["dependency_notice"])
     subject = _timing_subject(timing, hindi)
     windows = timing.get("candidate_windows") or []
     if not windows:
@@ -1309,7 +1386,8 @@ def _timing_addendum(
             return f"दशा के हिसाब से, {start} से {end} के बीच आपके लिए {outcome} के प्रबल योग बन रहे हैं।"
         if domain == "children and family growth":
             child_basis = "दशा और गुरु के अनुकूल गोचर को मिलाकर देखें तो, " if _has_relevant_jupiter_gochar(timing, forecast_gochar) else "दशा के हिसाब से, "
-            return f"{child_basis}{start} से {end} के बीच संतान प्राप्ति या परिवार में इस खुशखबरी के आने के सबसे प्रबल योग बन रहे हैं।"
+            after_marriage = "विवाह के बाद, " if timing.get("requires_marriage_first") else ""
+            return f"{child_basis}{after_marriage}{start} से {end} के बीच संतान प्राप्ति या परिवार में इस खुशखबरी के आने के सबसे प्रबल योग बन रहे हैं।"
         return f"{dasha_basis}{start} से {end} के बीच {subject} के लिए अनुकूल और प्रबल संभावना बनती है।"
     return (
         f"A relatively supportive possibility for {subject} is visible from {start} to {end}."
@@ -1463,7 +1541,20 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     # consultation paragraph instead of being rendered as a separate
     # calculation block above the answer.
     calculation_summary = ""
+    life_context = _profile_life_context(request)
+    calculated_facts["profile_life_context"] = life_context
     timing = _timing_windows(request.question, chart_context, advanced_cross_check)
+    if timing and str(timing.get("domain")) == "children and family growth" and life_context["children_require_marriage_first"]:
+        marriage_lens = _verified_reading_lens("meri shadi kab hogi?", chart_context)
+        marriage_cross_check = _advanced_cross_check(
+            request,
+            settings,
+            "relationships",
+            marriage_lens.get("relevant_houses_and_lords", []),
+            marriage_lens.get("natural_significators", []),
+        )
+        marriage_timing = _timing_windows("meri shadi kab hogi?", chart_context, marriage_cross_check)
+        timing = _apply_family_timing_sequence(timing, marriage_timing, life_context)
     if timing:
         candidates = timing.get("candidate_windows") or []
         if candidates:
@@ -1516,7 +1607,12 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
             "Do not open with a calculation recap and do not name an industry without explicit supporting facts."
         )
     user_context = {
-        "profile": {"name": request.profile_name, "relationship": request.relationship},
+        "profile": {
+            "name": request.profile_name,
+            "relationship": request.relationship,
+            "marital_status": request.marital_status,
+            "children_status": request.children_status,
+        },
         "question": request.question,
         "response_language": response_language,
         "calculated_chart_facts": calculated_facts,

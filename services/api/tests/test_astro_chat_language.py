@@ -1,4 +1,6 @@
-from app.astro_chat import SYSTEM_PROMPT, _answer_shape, _clean_chat_markdown, _contains_devanagari, _english_fallback, _first_paragraph_verified_facts, _format_consultation_reply, _is_partner_loyalty_question, _natural_topic_reply, _question_intent, _reading_domain, _relationship_loyalty_reply, _response_language, _retrieval_query, _timing_addendum, _timing_windows, _with_timing_addendum
+from types import SimpleNamespace
+
+from app.astro_chat import SYSTEM_PROMPT, _answer_shape, _apply_family_timing_sequence, _clean_chat_markdown, _contains_devanagari, _english_fallback, _first_paragraph_verified_facts, _format_consultation_reply, _is_partner_loyalty_question, _natural_topic_reply, _profile_life_context, _question_intent, _reading_domain, _relationship_loyalty_reply, _response_language, _retrieval_query, _timing_addendum, _timing_windows, _with_timing_addendum
 
 
 def test_roman_hinglish_retrieval_query_has_canonical_topics():
@@ -308,6 +310,48 @@ def test_marriage_and_children_prioritise_their_own_primary_house_lords():
     assert marriage is not None and children is not None
     assert marriage["candidate_windows"][0]["pratyantardasha_lord"] == "Mercury"
     assert children["candidate_windows"][0]["pratyantardasha_lord"] == "Mars"
+
+
+def test_single_profile_cannot_receive_child_timing_before_marriage():
+    request = SimpleNamespace(
+        marital_status="unknown",
+        children_status="unknown",
+        question="meri santan sukh ke yog kab hain?",
+        history=[SimpleNamespace(role="user", content="meri shadi kab hogi?")],
+    )
+    context = _profile_life_context(request)
+    children = {
+        "domain": "children and family growth",
+        "candidate_windows": [
+            {"start": "2027-05-01T00:00:00+05:30", "end": "2027-07-31T00:00:00+05:30"},
+            {"start": "2029-01-01T00:00:00+05:30", "end": "2029-03-31T00:00:00+05:30"},
+        ],
+    }
+    marriage = {
+        "domain": "relationships and marriage",
+        "candidate_windows": [{"start": "2028-09-01T00:00:00+05:30", "end": "2028-11-30T00:00:00+05:30"}],
+    }
+
+    result = _apply_family_timing_sequence(children, marriage, context)
+
+    assert context["children_require_marriage_first"] is True
+    assert result is not None
+    assert result["requires_marriage_first"] is True
+    assert result["candidate_windows"][0]["start"].startswith("2029-01")
+
+
+def test_latest_explicit_chat_status_overrides_saved_profile_status():
+    request = SimpleNamespace(
+        marital_status="single",
+        children_status="unknown",
+        question="meri shadi ho chuki hai aur santan yog kab hain?",
+        history=[],
+    )
+
+    context = _profile_life_context(request)
+
+    assert context["marital_status"] == "married"
+    assert context["children_require_marriage_first"] is False
 
 
 def test_server_timing_is_a_separate_highlighted_paragraph():
