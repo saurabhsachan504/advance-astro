@@ -156,7 +156,7 @@ _HINDI_MARKERS = frozenset(
     {
         "aaj", "abhi", "acha", "achha", "apka", "aapka", "aur", "batao", "bataiye", "hai", "hain",
         "hoga", "hogi", "kya", "ka", "ki", "ke", "kab", "kaise", "kyu", "kyun", "mera", "meri",
-        "mere", "mujhe", "puchna", "shadi", "shaadi", "swabhav", "vivah",
+        "mere", "mujhe", "puchna", "shadi", "shaadi", "swabhav", "vivah", "kis", "shehar", "aayega",
     }
 )
 _READING_DOMAINS: dict[str, dict[str, Any]] = {
@@ -232,17 +232,24 @@ _READING_DOMAINS: dict[str, dict[str, Any]] = {
 _TIMING_DOMAINS = frozenset({"career", "relationships", "children", "wealth", "education", "foreign", "property", "family"})
 _TIMING_KEYWORDS = (
     "when", "timing", "what month", "which month", "what year", "which year", "time window",
-    "kab", "kab tak", "kab hoga", "kab lagegi", "kitne samay", "kis mahine", "kis saal",
+    "kab", "kab tak", "kab hoga", "kab lagegi", "kitne samay", "kis mahine", "kaunsa mahina", "kis saal", "kis umar", "what age", "which age",
     "कब", "कब तक", "किस महीने", "किस माह", "किस साल", "किस वर्ष", "समय-सीमा", "समय सीमा",
     "संभावित अवधि",
 )
-_CHILD_KEYWORDS = ("child", "children", "baby", "pregnancy", "santan", "bachcha", "bachche", "बच्च", "संतान", "गर्भ")
+_CHILD_KEYWORDS = ("child", "children", "baby", "pregnancy", "santan", "bachcha", "bachche", "bachchon", "बच्च", "संतान", "गर्भ")
 
 # Covers the life areas in the 100-question consultation reference. It selects
 # a chart-reading scope, never a predicted outcome.
 _QUESTION_PROFILES: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("career", ("career", "job", "promotion", "business", "work", "naukri", "padonnati", "vyapar", "करियर", "नौकरी", "पदोन्नति", "व्यापार")),
-    ("relationships", ("marriage", "relationship", "spouse", "partner", "shaadi", "shadi", "vivah", "विवाह", "शादी", "रिश्ता")),
+    ("career", (
+        "career", "job", "promotion", "business", "startup", "work", "office", "boss", "colleague", "interview", "transfer", "government job",
+        "upsc", "civil services", "defence", "police", "judiciary", "retirement", "high position", "ucch pad", "naukri", "padonnati", "vyapar", "karam",
+        "करियर", "नौकरी", "पदोन्नति", "व्यापार", "साक्षात्कार", "तबादला", "सरकारी नौकरी",
+    )),
+    ("relationships", (
+        "marriage", "relationship", "spouse", "partner", "in-law", "love marriage", "arranged", "nadi dosh", "bhakoot", "guna milan", "manglik",
+        "shaadi", "shadi", "vivah", "rishta", "jeevan-saathi", "विवाह", "शादी", "रिश्ता", "ससुराल", "नाड़ी दोष", "भकूट",
+    )),
     ("children", ("\u092c\u091a\u094d\u091a", "\u0938\u0902\u0924\u093e\u0928", "\u0917\u0930\u094d\u092d")),
     ("foreign", ("\u0935\u093f\u0926\u0947\u0936", "\u0935\u0940\u091c\u093e", "\u0928\u093e\u0917\u0930\u093f\u0915\u0924\u093e")),
     ("property", ("\u0938\u0902\u092a\u0924\u094d\u0924\u093f", "\u092e\u0915\u093e\u0928", "\u0918\u0930", "\u091c\u092e\u0940\u0928", "\u0917\u093e\u0921\u093c\u0940", "\u0935\u093e\u0939\u0928")),
@@ -251,12 +258,15 @@ _QUESTION_PROFILES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("family", ("\u092e\u093e\u0924\u093e", "\u092a\u093f\u0924\u093e", "\u092d\u093e\u0908", "\u092c\u0939\u0928", "\u092a\u0930\u093f\u0935\u093e\u0930", "\u0938\u0938\u0941\u0930\u093e\u0932")),
     ("wealth", ("\u092a\u0948\u0938\u093e", "\u0927\u0928", "\u0906\u092f", "\u0935\u0947\u0924\u0928", "\u0915\u0930\u094d\u091c", "\u0928\u093f\u0935\u0947\u0936")),
     ("children", ("child", "children", "baby", "pregnancy", "santan", "bachcha", "bachche")),
-    ("foreign", ("foreign", "visa", "abroad", "overseas", "videsh", "citizenship")),
+    ("foreign", ("foreign", "visa", "abroad", "overseas", "videsh", "citizenship", "settle", "settlement", "country", "pr")),
     ("property", ("property", "house", "home", "flat", "land", "vehicle", "car", "zameen", "ghar", "gaadi")),
-    ("education", ("study", "education", "exam", "school", "college", "course", "stream", "neet", "jee", "cat", "gate", "upsc", "scholarship", "padhai", "pariksha")),
+    ("education", ("study", "studies", "education", "exam", "school", "college", "course", "stream", "field change", "neet", "jee", "cat", "gate", "upsc", "scholarship", "masters", "phd", "research", "padhai", "pariksha")),
     ("health", ("health", "illness", "disease", "recovery", "anxiety", "stress", "mental", "wellbeing", "swasth", "bimari", "sehat")),
     ("family", ("parents", "parent", "mother", "father", "sibling", "brother", "sister", "family", "sasural", "in-law", "mata", "pita", "bhai", "behen")),
-    ("wealth", ("money", "wealth", "income", "salary", "loan", "debt", "investment", "trading", "share market", "finance", "paisa", "dhan", "karz")),
+    ("wealth", (
+        "money", "wealth", "income", "salary", "loan", "debt", "investment", "trading", "share market", "finance", "financial", "profit", "loss", "dhana yog",
+        "rich", "crorepati", "property dispute", "paitrik", "paisa", "dhan", "karz", "aamdani", "munafa", "nuksan",
+    )),
 )
 
 _HINDI_ASTRO_TERMS = {
@@ -657,6 +667,10 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
     lowered = question.casefold()
     if any(keyword in lowered for keyword in _CHILD_KEYWORDS):
         return "children"
+    if any(_question_keyword_matches(lowered, term) for term in ("foreign", "visa", "abroad", "overseas", "videsh", "citizenship", "settle", "settlement")):
+        return "foreign"
+    if any(term in lowered for term in ("kalesh", "ashanti", "matbhed", "pitra", "vastu", "कलह", "अशांति", "मतभेद", "पितृ", "वास्तु")):
+        return "family"
     for domain, keywords in _QUESTION_PROFILES:
         if any(_question_keyword_matches(lowered, keyword) for keyword in keywords):
             return domain
