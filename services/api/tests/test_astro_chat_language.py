@@ -1,4 +1,4 @@
-from app.astro_chat import SYSTEM_PROMPT, _clean_chat_markdown, _contains_devanagari, _english_fallback, _first_paragraph_verified_facts, _format_consultation_reply, _question_intent, _response_language, _retrieval_query, _timing_addendum, _with_timing_addendum
+from app.astro_chat import SYSTEM_PROMPT, _answer_shape, _clean_chat_markdown, _contains_devanagari, _english_fallback, _first_paragraph_verified_facts, _format_consultation_reply, _question_intent, _reading_domain, _response_language, _retrieval_query, _timing_addendum, _with_timing_addendum
 
 
 def test_roman_hinglish_retrieval_query_has_canonical_topics():
@@ -67,6 +67,20 @@ def test_career_and_children_openings_use_verified_house_facts():
     assert "गुरु की महादशा और शुक्र की अंतरदशा" in career_facts[-1]
     assert "संतान के पंचम भाव के स्वामी" in children_facts[0]
     assert "संतान के कारक गुरु" in children_facts[1]
+
+
+def test_reference_catalogue_topics_select_their_own_chart_scope():
+    assert _reading_domain("mera visa kab lagega?", ()) == "foreign"
+    assert _reading_domain("mujhe property kab leni chahiye?", ()) == "property"
+    assert _reading_domain("meri scholarship ke yog hain?", ()) == "education"
+    assert _reading_domain("meri salary kab badhegi?", ()) == "wealth"
+    assert _reading_domain("mere parents ke sath relation kaisa rahega?", ()) == "family"
+
+
+def test_extended_topic_shape_keeps_sensitive_topics_in_scope():
+    assert "visa approval" in _answer_shape("mera visa kab lagega?", "foreign")
+    assert "invest" in _answer_shape("mera paisa kab badhega?", "wealth")
+    assert "non-medical" in _answer_shape("meri health kaisi rahegi?", "health")
 
 
 def test_hindi_timing_addendum_shows_the_calculated_window():
@@ -166,6 +180,16 @@ def test_formatter_removes_repeated_dasha_and_unwanted_generic_advice():
     assert result.count("महादशा") == 1
     assert "सर्टिफिकेशन" not in result
     assert "चिकित्सीय" not in result
+
+
+def test_formatter_removes_remedy_sentences_from_the_reference_style():
+    result = _format_consultation_reply(
+        "Dekhiye, vivah ke sanket anukool hain. Har Shukrawar ko safed mithai ka daan karein. Om Shum Shukraya Namah mantra ka jaap karein.",
+    )
+
+    assert "vivah" in result
+    assert "daan" not in result.casefold()
+    assert "mantra" not in result.casefold()
 
 
 def test_english_fallback_never_contains_hindi_script():

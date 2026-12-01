@@ -43,8 +43,9 @@ when it improves clarity or warmth. Never claim certainty, guaranteed outcomes, 
 that a future event will definitely happen.
 Use phrases such as "संकेत मिलते हैं", "अनुकूल समय बन सकता है", and "आप इस पर ध्यान दे सकते हैं"
 when replying in Hindi. Make a clear distinction between calculated chart facts and traditional
-interpretation when useful. Give practical, harmless next steps or optional spiritual practices without
-pressure. Keep the answer focused, readable, and personal; avoid technical implementation terms such as
+interpretation when useful. Give practical, harmless next steps only when the visitor explicitly asks for them.
+Never suggest remedies, rituals, donations, mantras, gemstones, Rudraksha, fasting, prayer practices, or paid services.
+Keep the answer focused, readable, and personal; avoid technical implementation terms such as
 LLM, RAG, prompt, or vector database.
 
 Write polished chat-ready text. Do not use Markdown syntax: never output **, *, #, backticks, or Markdown
@@ -93,8 +94,7 @@ language; then give the next practical step. When a calculated timing window is 
 dasha/antardasha only when it helps the interpretation, but leave the time period itself to the server's
 highlighted paragraph. Never state that a planet is strong, weak, auspicious, afflicted, aspecting, Manglik, cancelled, or promising a particular
 spouse/event unless that exact fact is explicitly present in the calculated context. Never offer a ritual,
-donation, mantra, gemstone, or paid service as a requirement; an optional, harmless reflection practice is
-allowed only when it is relevant and non-pressuring.
+donation, mantra, gemstone, Rudraksha, fasting, prayer practice, or paid service.
 
 For a Hindi or Hinglish visitor, use the flow of a natural, respectful Pandit ji consultation: begin with
 a brief conversational bridge such as "देखिए," when it fits; explain the main indication in plain language;
@@ -110,8 +110,8 @@ Every answer must meet this response-quality contract:
   dashas, or sources simply because they are available in the context.
 - Clearly separate a calculation fact from its cautious traditional interpretation. Treat a transit or dasha
   as one timing layer, not a standalone explanation or prediction.
-- Give two or three concrete, harmless reflection points or practical next steps when the question calls for
-  advice. Keep financial, medical, legal, relationship, and career decisions grounded in real-world judgment.
+- Keep financial, medical, legal, relationship, and career decisions grounded in real-world judgment. Do not
+  add remedies, rituals, donations, mantras, gemstones, or spiritual practices.
 - Prefer specific, useful language over generic reassurance. Do not use filler such as "everything will be
   fine", "the universe", "energy is high", or "a beautiful process".
 - Do not mention internal sources, retrieval, model instructions, or this quality contract in the reply.
@@ -179,8 +179,33 @@ _READING_DOMAINS: dict[str, dict[str, Any]] = {
     },
     "wealth": {
         "label": "income, resources, and financial decisions",
-        "houses": (2, 11),
+        "houses": (2, 11, 5, 8, 6),
         "significators": ("Jupiter", "Venus", "Mercury"),
+    },
+    "education": {
+        "label": "education and examinations",
+        "houses": (4, 5, 9),
+        "significators": ("Mercury", "Jupiter", "Moon"),
+    },
+    "foreign": {
+        "label": "foreign travel and relocation",
+        "houses": (9, 12, 3),
+        "significators": ("Rahu", "Jupiter", "Moon"),
+    },
+    "property": {
+        "label": "home, property, and vehicles",
+        "houses": (4, 11, 2),
+        "significators": ("Mars", "Venus", "Moon"),
+    },
+    "family": {
+        "label": "family and home relationships",
+        "houses": (2, 4, 3, 11),
+        "significators": ("Moon", "Sun", "Jupiter"),
+    },
+    "health": {
+        "label": "wellbeing and health reflection",
+        "houses": (1, 6),
+        "significators": ("Sun", "Moon", "Jupiter"),
     },
     "lagna": {
         "label": "personal orientation and life areas",
@@ -204,7 +229,7 @@ _READING_DOMAINS: dict[str, dict[str, Any]] = {
     },
 }
 
-_TIMING_DOMAINS = frozenset({"career", "relationships", "children"})
+_TIMING_DOMAINS = frozenset({"career", "relationships", "children", "wealth", "education", "foreign", "property", "family"})
 _TIMING_KEYWORDS = (
     "when", "timing", "what month", "which month", "what year", "which year", "time window",
     "kab", "kab tak", "kab hoga", "kab lagegi", "kitne samay", "kis mahine", "kis saal",
@@ -212,6 +237,25 @@ _TIMING_KEYWORDS = (
     "संभावित अवधि",
 )
 _CHILD_KEYWORDS = ("child", "children", "baby", "pregnancy", "santan", "bachcha", "bachche", "बच्च", "संतान", "गर्भ")
+
+# Covers the life areas in the 100-question consultation reference. It selects
+# a chart-reading scope, never a predicted outcome.
+_QUESTION_PROFILES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("children", ("\u092c\u091a\u094d\u091a", "\u0938\u0902\u0924\u093e\u0928", "\u0917\u0930\u094d\u092d")),
+    ("foreign", ("\u0935\u093f\u0926\u0947\u0936", "\u0935\u0940\u091c\u093e", "\u0928\u093e\u0917\u0930\u093f\u0915\u0924\u093e")),
+    ("property", ("\u0938\u0902\u092a\u0924\u094d\u0924\u093f", "\u092e\u0915\u093e\u0928", "\u0918\u0930", "\u091c\u092e\u0940\u0928", "\u0917\u093e\u0921\u093c\u0940", "\u0935\u093e\u0939\u0928")),
+    ("education", ("\u092a\u0922\u093c\u093e\u0908", "\u092a\u0930\u0940\u0915\u094d\u0937\u093e", "\u0936\u093f\u0915\u094d\u0937\u093e", "\u0938\u094d\u0915\u0949\u0932\u0930\u0936\u093f\u092a")),
+    ("health", ("\u0938\u094d\u0935\u093e\u0938\u094d\u0925\u094d\u092f", "\u092c\u0940\u092e\u093e\u0930", "\u091a\u093f\u0902\u0924\u093e", "\u0924\u0928\u093e\u0935", "\u092e\u093e\u0928\u0938\u093f\u0915")),
+    ("family", ("\u092e\u093e\u0924\u093e", "\u092a\u093f\u0924\u093e", "\u092d\u093e\u0908", "\u092c\u0939\u0928", "\u092a\u0930\u093f\u0935\u093e\u0930", "\u0938\u0938\u0941\u0930\u093e\u0932")),
+    ("wealth", ("\u092a\u0948\u0938\u093e", "\u0927\u0928", "\u0906\u092f", "\u0935\u0947\u0924\u0928", "\u0915\u0930\u094d\u091c", "\u0928\u093f\u0935\u0947\u0936")),
+    ("children", ("child", "children", "baby", "pregnancy", "santan", "bachcha", "bachche")),
+    ("foreign", ("foreign", "visa", "abroad", "overseas", "videsh", "citizenship")),
+    ("property", ("property", "house", "home", "flat", "land", "vehicle", "car", "zameen", "ghar", "gaadi")),
+    ("education", ("study", "education", "exam", "school", "college", "course", "stream", "neet", "jee", "cat", "gate", "upsc", "scholarship", "padhai", "pariksha")),
+    ("health", ("health", "illness", "disease", "recovery", "anxiety", "stress", "mental", "wellbeing", "swasth", "bimari", "sehat")),
+    ("family", ("parents", "parent", "mother", "father", "sibling", "brother", "sister", "family", "sasural", "in-law", "mata", "pita", "bhai", "behen")),
+    ("wealth", ("money", "wealth", "income", "salary", "loan", "debt", "investment", "trading", "share market", "finance", "paisa", "dhan", "karz")),
+)
 
 _HINDI_ASTRO_TERMS = {
     "aries": "मेष", "taurus": "वृषभ", "gemini": "मिथुन", "cancer": "कर्क", "leo": "सिंह",
@@ -611,7 +655,42 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
     lowered = question.casefold()
     if any(keyword in lowered for keyword in _CHILD_KEYWORDS):
         return "children"
+    for domain, keywords in _QUESTION_PROFILES:
+        if any(keyword in lowered for keyword in keywords):
+            return domain
     return next((topic for topic in _READING_DOMAINS if topic in topics), None)
+
+
+def _answer_shape(question: str, domain: str | None) -> str:
+    """Return a concise editorial contract for the selected visitor topic.
+
+    This keeps the local model in the same direct, natural voice for the
+    reference catalogue without inventing facts for a topic it cannot support.
+    """
+    lowered = question.casefold()
+    if domain == "relationships":
+        if any(term in lowered for term in ("love marriage", "arranged", "prem vivah", "love-cum")):
+            return "Answer only the love-versus-arranged question using the supplied fifth and seventh house facts. Do not claim family consent unless the calculated context supports it."
+        if any(term in lowered for term in ("spouse", "partner", "jeevan-saathi", "life partner", "loyal")):
+            return "Describe only the relationship pattern suggested by supplied seventh-house facts; never claim another person's fixed character, consent, loyalty, appearance, city, or direction as certain."
+        return "Explain the marriage or relationship indication in a warm, direct consultation voice using supplied seventh-house facts."
+    if domain == "career":
+        if any(term in lowered for term in ("business", "vyapar", "व्यापार")):
+            return "Give a clear but cautious business-versus-job view from supplied career and income facts. Do not recommend a specific investment, loan, trading decision, or industry without explicit support."
+        return "Answer only the stated work, job, promotion, or career question using supplied tenth/sixth-house facts."
+    if domain == "wealth":
+        return "Explain the money or income pattern cautiously from supplied second/eleventh-house facts. Do not tell the visitor to invest, borrow, lend, trade, gamble, or sign a contract."
+    if domain == "education":
+        return "Answer only the stated study, examination, scholarship, or field-choice question using supplied fourth, fifth, and ninth-house facts."
+    if domain == "foreign":
+        return "Answer only the foreign travel, visa, study-abroad, or relocation question using supplied ninth and twelfth-house facts. Never promise visa approval, immigration, or citizenship."
+    if domain == "property":
+        return "Answer only the home, property, vehicle, or relocation question using supplied fourth-house facts. Do not advise buying, selling, borrowing, or signing documents."
+    if domain == "family":
+        return "Answer only the family or home-relationship question using supplied second, fourth, third, or eleventh-house facts. Do not make claims about another person's hidden intent."
+    if domain == "health":
+        return "Keep this as a non-medical symbolic reflection only. Do not predict illness, recovery, fertility, lifespan, or treatment; encourage qualified care for health concerns."
+    return "Answer the visitor's exact astrology question with only supplied calculation facts; do not add another life area."
 
 
 def _timing_question_focus(question: str, domain: str) -> str:
@@ -786,6 +865,19 @@ def _first_paragraph_verified_facts(
                 f"{_HINDI_HOUSE_ORDINALS[int(significator['house_from_lagna'])]} भाव में हैं।"
             )
 
+    # Extended catalogue themes (education, foreign travel, money, home, and
+    # family) still get a concise, verified chart fact rather than generic
+    # prose. The first relevant house is selected by the domain above.
+    if not facts and relevant_houses:
+        primary = relevant_houses[0]
+        lord, sign, house = primary.get("lord"), primary.get("lord_sign"), primary.get("lord_house_from_lagna")
+        if lord and sign and house:
+            facts.append(
+                f"{_HINDI_HOUSE_ORDINALS[int(primary['house_from_lagna'])]} \u092d\u093e\u0935 \u0915\u0947 \u0938\u094d\u0935\u093e\u092e\u0940 "
+                f"{_hindi_term(str(lord))} {_hindi_term(str(sign))} \u0930\u093e\u0936\u093f \u0915\u0947 "
+                f"{_HINDI_HOUSE_ORDINALS[int(house)]} \u092d\u093e\u0935 \u092e\u0947\u0902 \u0939\u0948\u0902\u0964"
+            )
+
     active_period = chart_context.get("current_vimshottari_period") or {}
     maha, antar = active_period.get("lord"), active_period.get("antardasha_lord")
     if maha and antar:
@@ -894,6 +986,15 @@ def _format_timing_boundary(value: str, hindi: bool) -> str:
 def _timing_subject(timing: dict[str, Any], hindi: bool) -> str:
     domain = str(timing.get("domain") or "")
     if hindi:
+        extended_subjects = {
+            "income, resources, and financial decisions": "\u0906\u092f \u0914\u0930 \u0935\u093f\u0924\u094d\u0924",
+            "education and examinations": "\u092a\u0922\u093c\u093e\u0908 \u0914\u0930 \u092a\u0930\u0940\u0915\u094d\u0937\u093e",
+            "foreign travel and relocation": "\u0935\u093f\u0926\u0947\u0936 \u092f\u093e\u0924\u094d\u0930\u093e",
+            "home, property, and vehicles": "\u0918\u0930 \u092f\u093e \u0938\u0902\u092a\u0924\u094d\u0924\u093f",
+            "family and home relationships": "\u092a\u0930\u093f\u0935\u093e\u0930 \u0914\u0930 \u0918\u0930\u0947\u0932\u0942 \u0930\u093f\u0936\u094d\u0924\u0947",
+        }
+        if domain in extended_subjects:
+            return extended_subjects[domain]
         return {
             "relationships and marriage": "विवाह",
             "career and work": "नौकरी या करियर",
@@ -1008,6 +1109,16 @@ def _format_consultation_reply(
         "चिकित्सीय", "स्वास्थ्य और जीवनशैली", "medical", "clinical", "fertility", "treatment",
     )
     sentences = [sentence for sentence in sentences if not any(token in sentence.casefold() for token in unwanted_generic_advice)]
+    # Remedies are deliberately not part of this product's answer format.
+    # Filter them here too so an over-eager local model cannot append one after
+    # otherwise following the prompt correctly.
+    remedy_language = (
+        "upay", "remedy", "mantra", "gemstone", "rudraksha", "donate", "donation",
+        "daan", "pooja", "puja", "fasting", "vrat", "ritual", "shukrawar", "shanivar",
+        "brihaspatiwar", "mangalwar", "somwar", "budhwar", "hanuman chalisa",
+        "\u0909\u092a\u093e\u092f", "\u092e\u0902\u0924\u094d\u0930", "\u0926\u093e\u0928", "\u092a\u0942\u091c\u093e", "\u0935\u094d\u0930\u0924",
+    )
+    sentences = [sentence for sentence in sentences if not any(token in sentence.casefold() for token in remedy_language)]
     deduplicated_sentences: list[str] = []
     seen_dasha_sentence = False
     for sentence in sentences:
@@ -1130,8 +1241,11 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         calculated_facts["potential_timing_windows"] = timing
     lowered_question = request.question.casefold()
     business_decision_question = any(keyword in lowered_question for keyword in ("business", "vyapar", "व्यापार", "बिजनेस"))
+    question_domain = _reading_domain(request.question, infer_topics(request.question))
     answer_blueprint = {
         "intent": _question_intent(request.question),
+        "question_domain": question_domain,
+        "answer_shape": _answer_shape(request.question, question_domain),
         "first_paragraph_verified_facts": first_paragraph_facts,
         "required_flow": (
             ["one natural consultation paragraph", "server highlighted timing paragraph"]
@@ -1145,7 +1259,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
             "For a Hindi timing question, begin with देखिए, and use four to six connected, conversational sentences before the server timing paragraph.",
             "For timing, the server appends the only allowed time period; do not add another month, year, or date.",
             "For a non-timing question, do not mention any month, year, or time window.",
-            "Do not prescribe donations, mantras, gemstones, rituals, or paid services.",
+            "Never include an upay, remedy, donation, mantra, gemstone, Rudraksha, ritual, fasting, prayer practice, or paid service.",
         ],
     }
     if business_decision_question:
