@@ -1,4 +1,4 @@
-from app.astro_chat import SYSTEM_PROMPT, _clean_chat_markdown, _contains_devanagari, _english_fallback, _format_consultation_reply, _question_intent, _response_language, _retrieval_query, _timing_addendum
+from app.astro_chat import SYSTEM_PROMPT, _clean_chat_markdown, _contains_devanagari, _english_fallback, _format_consultation_reply, _question_intent, _response_language, _retrieval_query, _timing_addendum, _with_timing_addendum
 
 
 def test_roman_hinglish_retrieval_query_has_canonical_topics():
