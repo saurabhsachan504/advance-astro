@@ -564,12 +564,19 @@ def _compact_chart_context(request: AstroChatRequest, settings: Settings) -> dic
     context = {
         "calculation_system": "Swiss Ephemeris, Lahiri sidereal, whole-sign Vedic houses",
         "ascendant": {"sign": chart.ascendant.sign, "nakshatra": chart.ascendant.nakshatra},
-        "planets": [{"name": item.name, "sign": item.sign, "nakshatra": item.nakshatra} for item in chart.planets],
+        "planets": [
+            {"name": item.name, "sign": item.sign, "nakshatra": item.nakshatra, "longitude": item.longitude}
+            for item in chart.planets
+        ],
         "current_vimshottari_period": active_period,
         "next_24_month_antardashas": upcoming_antardashas,
         "next_24_month_pratyantardashas": upcoming_pratyantardashas,
     }
-    context["rule_engine"] = evaluate_rule_engine(chart.ascendant.sign, context["planets"])
+    context["rule_engine"] = evaluate_rule_engine(
+        chart.ascendant.sign,
+        context["planets"],
+        active_dasha=active_period,
+    )
     return context
 
 

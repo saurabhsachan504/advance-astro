@@ -29,7 +29,7 @@ def yoga_dosha_analyzer(request: YogaDoshaRequest, settings: Settings) -> dict:
 
     engine = evaluate_rule_engine(
         ascendant_sign=SIGNS[int(ascendant // 30)],
-        planet_rows=[{"name": item.name, "sign": item.sign} for item in planets.values()],
+        planet_rows=[{"name": item.name, "sign": item.sign, "longitude": item.longitude} for item in planets.values()],
     )
 
     def house(name: str) -> int:

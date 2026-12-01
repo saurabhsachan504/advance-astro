@@ -1,0 +1,46 @@
+{
+  "id": "lahiri-parashari-structured-v2",
+  "version": "2.0.0",
+  "zodiac": "Lahiri sidereal",
+  "house_system": "whole-sign",
+  "scope": "transparent natal-chart screening; not a deterministic prediction system",
+  "planets": ["Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu"],
+  "classical_planets": ["Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn"],
+  "strength": {
+    "base": 50,
+    "exalted": 20,
+    "own_sign": 12,
+    "debilitated": -20,
+    "kendra_house": 8,
+    "trine_house": 5,
+    "dusthana_house": -8
+  },
+  "conjunction": {"orb_degrees": 8, "method": "same-sign fallback when precise longitudes are unavailable"},
+  "aspects": {
+    "all_classical": [7],
+    "Mars": [4, 7, 8],
+    "Jupiter": [5, 7, 9],
+    "Saturn": [3, 7, 10]
+  },
+  "event_domains": {
+    "career": {"label": "career and work", "houses": [2, 6, 10, 11], "significators": ["Sun", "Saturn", "Mercury"]},
+    "relationships": {"label": "marriage and relationships", "houses": [2, 7, 11], "significators": ["Venus", "Jupiter", "Moon"]},
+    "children": {"label": "children and family growth", "houses": [2, 5, 11], "significators": ["Jupiter", "Moon"]},
+    "money": {"label": "money and resources", "houses": [2, 11], "significators": ["Jupiter", "Venus", "Mercury"]},
+    "property": {"label": "home and property", "houses": [2, 4, 11], "significators": ["Moon", "Mars", "Venus"]},
+    "foreign": {"label": "foreign travel and relocation", "houses": [3, 9, 12], "significators": ["Rahu", "Moon", "Saturn"]},
+    "education": {"label": "education and learning", "houses": [2, 4, 5, 9], "significators": ["Mercury", "Jupiter"]}
+  },
+  "matrix_catalogue": {
+    "planet_in_sign": {"dimensions": [9, 12], "expected_rule_count": 108},
+    "planet_in_house": {"dimensions": [9, 12], "expected_rule_count": 108},
+    "house_lord": {"dimensions": [12, 12], "expected_rule_count": 144},
+    "nakshatra_pada": {"dimensions": [27, 4], "expected_rule_count": 108}
+  },
+  "guardrails": [
+    "A placement, aspect, yoga, dasha or transit by itself does not prove an event.",
+    "Interpretations must show calculated evidence and any configured exceptions.",
+    "Partner compatibility requires both charts and a chosen tradition's matching rules.",
+    "Medical, legal, financial and relationship decisions require real-world judgement."
+  ]
+}

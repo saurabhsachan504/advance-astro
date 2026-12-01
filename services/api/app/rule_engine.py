@@ -1,16 +1,30 @@
-"""Transparent, additive Parashari-style screening rules for chart interpretation.
+"""Versioned, evidence-first Lahiri-Parashari natal rule engine.
 
-This is intentionally a review layer, not an event-prediction system.  Every
-result carries its observed condition and any tradition-dependent exception so
-the chat and UI never present a rule as a guaranteed outcome.
+It separates calculated chart facts, configured traditional rules, and
+exceptions that still require practitioner review. It is a screening layer,
+not a deterministic prediction system.
 """
 
 from __future__ import annotations
 
+import json
+from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
-CLASSICAL_PLANETS = ("Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn")
-SIGNS = ("Aries", "Taurus", "Gemini", "Cancer", "Leo", "Virgo", "Libra", "Scorpio", "Sagittarius", "Capricorn", "Aquarius", "Pisces")
+
+SIGNS = (
+    "Aries", "Taurus", "Gemini", "Cancer", "Leo", "Virgo", "Libra",
+    "Scorpio", "Sagittarius", "Capricorn", "Aquarius", "Pisces",
+)
+NAKSHATRAS = (
+    "Ashwini", "Bharani", "Krittika", "Rohini", "Mrigashira", "Ardra",
+    "Punarvasu", "Pushya", "Ashlesha", "Magha", "Purva Phalguni",
+    "Uttara Phalguni", "Hasta", "Chitra", "Swati", "Vishakha",
+    "Anuradha", "Jyeshtha", "Mula", "Purva Ashadha", "Uttara Ashadha",
+    "Shravana", "Dhanishta", "Shatabhisha", "Purva Bhadrapada",
+    "Uttara Bhadrapada", "Revati",
+)
 SIGN_LORDS = {
     "Aries": "Mars", "Taurus": "Venus", "Gemini": "Mercury", "Cancer": "Moon",
     "Leo": "Sun", "Virgo": "Mercury", "Libra": "Venus", "Scorpio": "Mars",
@@ -29,11 +43,21 @@ DEBILITATION_SIGNS = {
     "Sun": "Libra", "Moon": "Scorpio", "Mars": "Cancer", "Mercury": "Pisces",
     "Jupiter": "Capricorn", "Venus": "Virgo", "Saturn": "Aries",
 }
+
+
+@lru_cache(maxsize=1)
+def load_rule_pack() -> dict[str, Any]:
+    """Load the reviewed, versioned rule metadata used by this engine."""
+    path = Path(__file__).with_name("rule_packs") / "lahiri_parashari_v2.json"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+RULE_PACK = load_rule_pack()
+CLASSICAL_PLANETS = tuple(RULE_PACK["classical_planets"])
+ALL_RULE_PLANETS = tuple(RULE_PACK["planets"])
 DOMAIN_RULES = {
-    "career": {"label": "career and work", "houses": (2, 6, 10, 11), "significators": ("Sun", "Saturn", "Mercury")},
-    "relationships": {"label": "marriage and relationships", "houses": (7,), "significators": ("Venus", "Jupiter")},
-    "children": {"label": "children and family growth", "houses": (5,), "significators": ("Jupiter", "Moon")},
-    "money": {"label": "money and resources", "houses": (2, 11), "significators": ("Jupiter", "Venus", "Mercury")},
+    key: {**value, "houses": tuple(value["houses"]), "significators": tuple(value["significators"])}
+    for key, value in RULE_PACK["event_domains"].items()
 }
 
 
@@ -42,17 +66,22 @@ def _house_from_sign(ascendant_sign: str, sign: str) -> int:
 
 
 def _relative_house(first_sign: str, second_sign: str) -> int:
-    """House occupied by second_sign when first_sign is the first house."""
     return ((SIGNS.index(second_sign) - SIGNS.index(first_sign)) % 12) + 1
 
 
+def _longitude(row: dict[str, Any]) -> float | None:
+    value = row.get("longitude")
+    return float(value) % 360 if isinstance(value, (int, float)) else None
+
+
 def _dignity(planet: str, sign: str) -> tuple[str, int]:
+    strength = RULE_PACK["strength"]
     if planet in EXALTATION_SIGNS and sign == EXALTATION_SIGNS[planet]:
-        return "exalted", 20
+        return "exalted", int(strength["exalted"])
     if planet in OWN_SIGNS and sign in OWN_SIGNS[planet]:
-        return "own sign", 12
+        return "own sign", int(strength["own_sign"])
     if planet in DEBILITATION_SIGNS and sign == DEBILITATION_SIGNS[planet]:
-        return "debilitated", -20
+        return "debilitated", int(strength["debilitated"])
     return "neutral sign", 0
 
 
@@ -65,21 +94,136 @@ def _strength_band(score: float) -> str:
 
 
 def _planet_strength(planet: str, sign: str, house: int) -> dict[str, Any]:
+    strength = RULE_PACK["strength"]
     dignity, dignity_delta = _dignity(planet, sign)
-    house_delta = 8 if house in {1, 4, 7, 10} else 5 if house in {1, 5, 9} else -8 if house in {6, 8, 12} else 0
-    score = max(0, min(100, 50 + dignity_delta + house_delta))
+    house_delta = (
+        int(strength["kendra_house"]) if house in {1, 4, 7, 10}
+        else int(strength["trine_house"]) if house in {1, 5, 9}
+        else int(strength["dusthana_house"]) if house in {6, 8, 12}
+        else 0
+    )
+    score = max(0, min(100, int(strength["base"]) + dignity_delta + house_delta))
     return {
-        "planet": planet,
-        "sign": sign,
-        "house_from_lagna": house,
-        "dignity": dignity,
-        "score": score,
-        "band": _strength_band(score),
+        "planet": planet, "sign": sign, "house_from_lagna": house, "dignity": dignity,
+        "score": score, "band": _strength_band(score),
         "factors": [f"{planet} is in {sign} ({dignity})", f"{planet} is in house {house} from Lagna"],
     }
 
 
-def _domain_strengths(ascendant_sign: str, planets: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
+def _nakshatra_pada(longitude: float) -> dict[str, Any]:
+    span = 360 / 27
+    index = min(26, int(longitude // span))
+    return {
+        "nakshatra": NAKSHATRAS[index],
+        "pada": min(4, int((longitude % span) / (span / 4)) + 1),
+        "method": "sidereal longitude divided into 27 equal nakshatras and four padas each",
+    }
+
+
+def _angular_distance(first: float, second: float) -> float:
+    return min((first - second) % 360, (second - first) % 360)
+
+
+def _matrix_catalogue() -> dict[str, Any]:
+    return {name: {**definition, "configured": True} for name, definition in RULE_PACK["matrix_catalogue"].items()}
+
+
+def _placement_evidence(ascendant_sign: str, planets: dict[str, dict[str, Any]], houses: dict[str, int]) -> list[dict[str, Any]]:
+    evidence: list[dict[str, Any]] = []
+    for planet in ALL_RULE_PLANETS:
+        item = planets.get(planet)
+        if not item:
+            continue
+        sign = str(item["sign"])
+        evidence.extend([
+            {"id": f"planet-in-sign:{planet.lower()}:{sign.lower()}", "family": "planet_in_sign", "status": "observed", "planet": planet, "sign": sign,
+             "condition": f"{planet} is calculated in {sign}", "evidence": [f"sidereal sign: {sign}"], "exceptions": ["A planet-in-sign placement is not a standalone outcome rule."]},
+            {"id": f"planet-in-house:{planet.lower()}:h{houses[planet]}", "family": "planet_in_house", "status": "observed", "planet": planet, "house": houses[planet],
+             "condition": f"{planet} is calculated in house {houses[planet]} from {ascendant_sign} Lagna", "evidence": [f"whole-sign house: H{houses[planet]}"], "exceptions": ["Whole-sign house placement must be weighed with lordship, dignity and associations."]},
+        ])
+        longitude = _longitude(item)
+        if longitude is not None:
+            pada = _nakshatra_pada(longitude)
+            evidence.append({
+                "id": f"nakshatra-pada:{planet.lower()}:{pada['nakshatra'].lower().replace(' ', '-')}:p{pada['pada']}", "family": "nakshatra_pada", "status": "observed", "planet": planet,
+                "nakshatra": pada["nakshatra"], "pada": pada["pada"], "condition": f"{planet} is calculated in {pada['nakshatra']} pada {pada['pada']}",
+                "evidence": [pada["method"]], "exceptions": ["Nakshatra-pada detail adds context; it does not determine an event alone."],
+            })
+    return evidence
+
+
+def _house_lord_evidence(ascendant_sign: str, planets: dict[str, dict[str, Any]], houses: dict[str, int]) -> list[dict[str, Any]]:
+    evidence: list[dict[str, Any]] = []
+    for house in range(1, 13):
+        sign = SIGNS[(SIGNS.index(ascendant_sign) + house - 1) % 12]
+        lord = SIGN_LORDS[sign]
+        item = planets.get(lord)
+        if not item:
+            continue
+        evidence.append({
+            "id": f"house-lord:{ascendant_sign.lower()}:h{house}:{lord.lower()}", "family": "house_lord", "status": "observed", "house": house, "house_sign": sign,
+            "lord": lord, "lord_house": houses[lord], "lord_sign": str(item["sign"]), "condition": f"House {house} is {sign}; its lord {lord} is in house {houses[lord]}",
+            "evidence": [f"whole-sign lordship: {sign} -> {lord}"], "exceptions": ["House-lord placement is assessed with aspects, dignity, periods and question context."],
+        })
+    return evidence
+
+
+def _aspect_evidence(planets: dict[str, dict[str, Any]], houses: dict[str, int]) -> list[dict[str, Any]]:
+    """Return configured Parashari graha-drishti observations."""
+    evidence: list[dict[str, Any]] = []
+    for planet in CLASSICAL_PLANETS:
+        if planet not in planets:
+            continue
+        offsets = RULE_PACK["aspects"].get(planet, RULE_PACK["aspects"]["all_classical"])
+        for offset in offsets:
+            target_house = ((houses[planet] + int(offset) - 2) % 12) + 1
+            receivers = [name for name, house in houses.items() if name != planet and house == target_house]
+            evidence.append({
+                "id": f"graha-drishti:{planet.lower()}:h{target_house}:from-{offset}", "family": "graha_drishti", "status": "observed", "aspecting_planet": planet,
+                "from_house": houses[planet], "aspect_house_distance": int(offset), "target_house": target_house, "receiving_planets": receivers,
+                "condition": f"{planet} has configured {offset}th-house graha drishti from H{houses[planet]} to H{target_house}", "evidence": [f"receiving planets: {', '.join(receivers) if receivers else 'none'}"],
+                "exceptions": ["This pack uses configured Parashari graha drishti only; tradition variants are not merged into this rule."],
+            })
+    return evidence
+
+
+def _conjunction_evidence(planets: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+    evidence: list[dict[str, Any]] = []
+    names = [name for name in ALL_RULE_PLANETS if name in planets]
+    configured_orb = float(RULE_PACK["conjunction"]["orb_degrees"])
+    for index, first in enumerate(names):
+        for second in names[index + 1:]:
+            first_longitude, second_longitude = _longitude(planets[first]), _longitude(planets[second])
+            if first_longitude is not None and second_longitude is not None:
+                distance = _angular_distance(first_longitude, second_longitude)
+                if distance > configured_orb:
+                    continue
+                method, detail = "precise longitude", f"orb {round(distance, 2)}° (configured maximum {configured_orb:g}°)"
+            elif str(planets[first]["sign"]) == str(planets[second]["sign"]):
+                method, detail = "same-sign fallback", "exact orb unavailable because one or both longitudes were not supplied"
+            else:
+                continue
+            evidence.append({
+                "id": f"conjunction:{first.lower()}:{second.lower()}", "family": "conjunction", "status": "observed", "planets": [first, second], "method": method,
+                "condition": f"{first} and {second} meet the configured conjunction screen", "evidence": [detail], "exceptions": ["Same-sign co-presence is not treated as an exact conjunction when longitude is unavailable."],
+            })
+    return evidence
+
+
+def _dasha_evidence(active_dasha: dict[str, Any] | None) -> list[dict[str, Any]]:
+    if not active_dasha:
+        return []
+    maha, antar = active_dasha.get("mahadasha_lord"), active_dasha.get("antardasha_lord")
+    if not isinstance(maha, str) or not isinstance(antar, str):
+        return []
+    dates = [f"mahadasha: {maha}", f"antardasha: {antar}"]
+    if active_dasha.get("antardasha_end"):
+        dates.append(f"antardasha end: {active_dasha['antardasha_end']}")
+    return [{"id": f"vimshottari:{maha.lower()}:{antar.lower()}", "family": "dasha", "status": "active", "mahadasha_lord": maha, "antardasha_lord": antar,
+             "condition": f"Active Vimshottari period is {maha}/{antar}", "evidence": dates, "exceptions": ["A dasha is a timing layer and does not independently guarantee an event."]}]
+
+
+def _domain_strengths(ascendant_sign: str, planets: dict[str, dict[str, Any]], houses: dict[str, int]) -> dict[str, dict[str, Any]]:
     summaries: dict[str, dict[str, Any]] = {}
     for key, rule in DOMAIN_RULES.items():
         lords: list[dict[str, Any]] = []
@@ -87,127 +231,81 @@ def _domain_strengths(ascendant_sign: str, planets: dict[str, dict[str, Any]]) -
             sign = SIGNS[(SIGNS.index(ascendant_sign) + house - 1) % 12]
             lord = SIGN_LORDS[sign]
             item = planets.get(lord)
-            if not item:
-                continue
-            detail = _planet_strength(lord, str(item["sign"]), _house_from_sign(ascendant_sign, str(item["sign"])))
-            detail.update({"relevant_house": house, "house_sign": sign, "role": f"lord of house {house}"})
-            lords.append(detail)
-        significators = [
-            _planet_strength(name, str(planets[name]["sign"]), _house_from_sign(ascendant_sign, str(planets[name]["sign"])))
-            for name in rule["significators"] if name in planets
-        ]
+            if item:
+                detail = _planet_strength(lord, str(item["sign"]), houses[lord])
+                detail.update({"relevant_house": house, "house_sign": sign, "role": f"lord of house {house}"})
+                lords.append(detail)
+        significators = [_planet_strength(name, str(planets[name]["sign"]), houses[name]) for name in rule["significators"] if name in planets]
         scores = [row["score"] for row in [*lords, *significators]]
         average = round(sum(scores) / len(scores), 1) if scores else 0.0
-        summaries[key] = {
-            "label": rule["label"],
-            "relevant_houses": list(rule["houses"]),
-            "house_lords": lords,
-            "natural_significators": significators,
-            "strength_score": average,
-            "strength_band": _strength_band(average),
-            "notice": "This is a transparent rule-screen score, not a promise of an event or outcome.",
-        }
+        summaries[key] = {"label": rule["label"], "relevant_houses": list(rule["houses"]), "house_lords": lords, "natural_significators": significators,
+                          "strength_score": average, "strength_band": _strength_band(average), "notice": "This is a transparent rule-screen score, not a promise of an event or outcome."}
     return summaries
 
 
-def evaluate_rule_engine(ascendant_sign: str, planet_rows: list[dict[str, Any]]) -> dict[str, Any]:
-    """Evaluate fixed, documented chart conditions from signs and whole-sign houses."""
-    planets = {str(row["name"]): row for row in planet_rows if row.get("name") and row.get("sign")}
-    if ascendant_sign not in SIGNS or not all(name in planets for name in CLASSICAL_PLANETS):
-        raise ValueError("Rule engine requires a Lahiri ascendant and all seven classical planets")
-
-    houses = {name: _house_from_sign(ascendant_sign, str(item["sign"])) for name, item in planets.items()}
+def _yoga_dosha_screen(planets: dict[str, dict[str, Any]], houses: dict[str, int]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     moon_jupiter_distance = (houses["Jupiter"] - houses["Moon"]) % 12
     gajakesari_present = moon_jupiter_distance in {0, 3, 6, 9}
-    gajakesari_strength = round((
-        _planet_strength("Moon", str(planets["Moon"]["sign"]), houses["Moon"])["score"]
-        + _planet_strength("Jupiter", str(planets["Jupiter"]["sign"]), houses["Jupiter"])["score"]
-    ) / 2, 1)
+    gajakesari_strength = round((_planet_strength("Moon", str(planets["Moon"]["sign"]), houses["Moon"])["score"] + _planet_strength("Jupiter", str(planets["Jupiter"]["sign"]), houses["Jupiter"])["score"]) / 2, 1)
     kendra_planets = [name for name in CLASSICAL_PLANETS if houses[name] in {1, 4, 7, 10}]
-
-    mars_sign = str(planets["Mars"]["sign"])
-    manglik_houses = {1, 4, 7, 8, 12}
-    manglik_flagged = houses["Mars"] in manglik_houses
+    mars_sign, manglik_flagged = str(planets["Mars"]["sign"]), houses["Mars"] in {1, 4, 7, 8, 12}
     mars_dignity, _ = _dignity("Mars", mars_sign)
     manglik_exceptions = []
     if manglik_flagged and mars_dignity in {"exalted", "own sign"}:
         manglik_exceptions.append("Mars dignity is a tradition-dependent mitigating factor; it is not treated as automatic cancellation.")
     if manglik_flagged:
-        manglik_exceptions.append("Both partner charts and the chosen tradition's cancellation rules require review before a compatibility conclusion.")
-
-    classical_signs = [str(planets[name]["sign"]) for name in CLASSICAL_PLANETS]
-    rahu_sign = str(planets.get("Rahu", {}).get("sign", ""))
+        manglik_exceptions.append("Both partner charts and the selected tradition's cancellation rules require review before a compatibility conclusion.")
+    classical_signs, rahu_sign = [str(planets[name]["sign"]) for name in CLASSICAL_PLANETS], str(planets.get("Rahu", {}).get("sign", ""))
     if rahu_sign in SIGNS:
         rahu_index = SIGNS.index(rahu_sign)
         in_one_half = [((SIGNS.index(sign) - rahu_index) % 12) <= 6 for sign in classical_signs]
         kaal_sarp_flagged = all(in_one_half) or not any(in_one_half)
     else:
         kaal_sarp_flagged = False
-
     moon_sign = str(planets["Moon"]["sign"])
-    neighbour_signs = {SIGNS[(SIGNS.index(moon_sign) - 1) % 12], SIGNS[(SIGNS.index(moon_sign) + 1) % 12]}
-    neighbour_planets = [name for name in CLASSICAL_PLANETS if name != "Moon" and str(planets[name]["sign"]) in neighbour_signs]
-    moon_kendra_planets = [
-        name for name in CLASSICAL_PLANETS if name != "Moon" and _relative_house(moon_sign, str(planets[name]["sign"])) in {1, 4, 7, 10}
-    ]
-    kemadruma_flagged = not neighbour_planets
-
+    neighbours = {SIGNS[(SIGNS.index(moon_sign) - 1) % 12], SIGNS[(SIGNS.index(moon_sign) + 1) % 12]}
+    neighbour_planets = [name for name in CLASSICAL_PLANETS if name != "Moon" and str(planets[name]["sign"]) in neighbours]
+    moon_kendra_planets = [name for name in CLASSICAL_PLANETS if name != "Moon" and _relative_house(moon_sign, str(planets[name]["sign"])) in {1, 4, 7, 10}]
     yogas = [
-        {
-            "id": "gajakesari", "name": "Gajakesari Yoga", "status": "present" if gajakesari_present else "not present",
-            "conditions": ["Moon and Jupiter are in the same or a kendra sign relationship", f"Observed relationship: house {moon_jupiter_distance + 1} from Moon"],
-            "exceptions": ["No complete benefic/aspect or divisional-chart judgement is inferred by this screen."],
-            "strength_score": gajakesari_strength, "strength_band": _strength_band(gajakesari_strength),
-            "applicable_topics": ["general", "career", "relationships"],
-        },
-        {
-            "id": "kendra-support", "name": "Kendra support", "status": "present" if kendra_planets else "not present",
-            "conditions": [f"Planets in kendra houses from Lagna: {', '.join(kendra_planets) if kendra_planets else 'none'}"],
-            "exceptions": ["Kendra placement alone is not a complete yoga or outcome prediction."],
-            "strength_score": round(sum(_planet_strength(name, str(planets[name]["sign"]), houses[name])["score"] for name in kendra_planets) / len(kendra_planets), 1) if kendra_planets else 0,
-            "strength_band": "review required", "applicable_topics": ["general"],
-        },
+        {"id": "gajakesari", "name": "Gajakesari Yoga", "status": "present" if gajakesari_present else "not present", "conditions": ["Moon and Jupiter are in the same or a kendra sign relationship", f"Observed relationship: house {moon_jupiter_distance + 1} from Moon"], "exceptions": ["No complete benefic/aspect or divisional-chart judgement is inferred by this screen."], "strength_score": gajakesari_strength, "strength_band": _strength_band(gajakesari_strength), "applicable_topics": ["general", "career", "relationships"]},
+        {"id": "kendra-support", "name": "Kendra support", "status": "present" if kendra_planets else "not present", "conditions": [f"Planets in kendra houses from Lagna: {', '.join(kendra_planets) if kendra_planets else 'none'}"], "exceptions": ["Kendra placement alone is not a complete yoga or outcome prediction."], "strength_score": round(sum(_planet_strength(name, str(planets[name]["sign"]), houses[name])["score"] for name in kendra_planets) / len(kendra_planets), 1) if kendra_planets else 0, "strength_band": "review required", "applicable_topics": ["general"]},
     ]
     doshas = [
-        {
-            "id": "manglik", "name": "Manglik Dosha", "status": "flagged" if manglik_flagged else "not flagged",
-            "conditions": [f"Mars is in house {houses['Mars']} from Lagna", "Configured screening houses: 1, 4, 7, 8, 12"],
-            "exceptions": manglik_exceptions or ["No configured primary condition is present."],
-            "strength_score": _planet_strength("Mars", mars_sign, houses["Mars"])["score"],
-            "strength_band": _planet_strength("Mars", mars_sign, houses["Mars"])["band"],
-            "applicable_topics": ["relationships"],
-        },
-        {
-            "id": "kaal-sarp", "name": "Kaal Sarp pattern", "status": "review" if kaal_sarp_flagged else "not flagged",
-            "conditions": ["All seven classical planets are screened against the Rahu-Ketu semicircle", f"Observed one-semicircle pattern: {'yes' if kaal_sarp_flagged else 'no'}"],
-            "exceptions": ["Node conjunction and tradition-specific inclusion rules are not treated as cancellation automatically."],
-            "strength_score": None, "strength_band": "review required", "applicable_topics": ["general"],
-        },
-        {
-            "id": "kemadruma", "name": "Kemadruma pattern", "status": "review" if kemadruma_flagged else "not flagged",
-            "conditions": [f"Planets in signs adjacent to Moon: {', '.join(neighbour_planets) if neighbour_planets else 'none'}"],
-            "exceptions": [f"Moon-kendra review factors: {', '.join(moon_kendra_planets) if moon_kendra_planets else 'none'}", "Kendra and cancellation traditions require a full-chart review."],
-            "strength_score": None, "strength_band": "review required", "applicable_topics": ["general"],
-        },
+        {"id": "manglik", "name": "Manglik Dosha", "status": "flagged" if manglik_flagged else "not flagged", "conditions": [f"Mars is in house {houses['Mars']} from Lagna", "Configured screening houses: 1, 4, 7, 8, 12"], "exceptions": manglik_exceptions or ["No configured primary condition is present."], "strength_score": _planet_strength("Mars", mars_sign, houses["Mars"])["score"], "strength_band": _planet_strength("Mars", mars_sign, houses["Mars"])["band"], "applicable_topics": ["relationships"]},
+        {"id": "kaal-sarp", "name": "Kaal Sarp pattern", "status": "review" if kaal_sarp_flagged else "not flagged", "conditions": ["All seven classical planets are screened against the Rahu-Ketu semicircle", f"Observed one-semicircle pattern: {'yes' if kaal_sarp_flagged else 'no'}"], "exceptions": ["Node conjunction and tradition-specific inclusion rules are not treated as cancellation automatically."], "strength_score": None, "strength_band": "review required", "applicable_topics": ["general"]},
+        {"id": "kemadruma", "name": "Kemadruma pattern", "status": "review" if not neighbour_planets else "not flagged", "conditions": [f"Planets in signs adjacent to Moon: {', '.join(neighbour_planets) if neighbour_planets else 'none'}"], "exceptions": [f"Moon-kendra review factors: {', '.join(moon_kendra_planets) if moon_kendra_planets else 'none'}", "Kendra and cancellation traditions require a full-chart review."], "strength_score": None, "strength_band": "review required", "applicable_topics": ["general"]},
     ]
-    return {
-        "rule_pack": "lahiri-parashari-screen-v1",
-        "domain_strengths": _domain_strengths(ascendant_sign, planets),
-        "yogas": yogas,
-        "doshas": doshas,
-        "method_notice": "Conditions use Lahiri sidereal signs and whole-sign houses. Strength scores are transparent screening heuristics; exceptions remain review items and do not guarantee or deny an event.",
-    }
+    return yogas, doshas
+
+
+def evaluate_rule_engine(ascendant_sign: str, planet_rows: list[dict[str, Any]], active_dasha: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Evaluate documented chart conditions, preserving evidence for every observation.
+
+    Longitude is optional for backwards compatibility. Supplying it enables exact
+    conjunction and nakshatra-pada observations. ``active_dasha`` may contain
+    the current calculated Vimshottari period.
+    """
+    planets = {str(row["name"]): row for row in planet_rows if row.get("name") and row.get("sign") in SIGNS}
+    if ascendant_sign not in SIGNS or not all(name in planets for name in CLASSICAL_PLANETS):
+        raise ValueError("Rule engine requires a Lahiri ascendant and all seven classical planets")
+    houses = {name: _house_from_sign(ascendant_sign, str(item["sign"])) for name, item in planets.items()}
+    yogas, doshas = _yoga_dosha_screen(planets, houses)
+    evidence = [*_placement_evidence(ascendant_sign, planets, houses), *_house_lord_evidence(ascendant_sign, planets, houses), *_aspect_evidence(planets, houses), *_conjunction_evidence(planets), *_dasha_evidence(active_dasha)]
+    family_counts: dict[str, int] = {}
+    for item in evidence:
+        family_counts[item["family"]] = family_counts.get(item["family"], 0) + 1
+    return {"rule_pack": RULE_PACK["id"], "rule_pack_version": RULE_PACK["version"], "rule_catalogue": _matrix_catalogue(), "observed_rule_counts": family_counts,
+            "domain_strengths": _domain_strengths(ascendant_sign, planets, houses), "evidence": evidence, "yogas": yogas, "doshas": doshas,
+            "method_notice": "Conditions use Lahiri sidereal signs and whole-sign houses. Strength scores are transparent screening heuristics; exceptions remain review items and do not guarantee or deny an event.", "guardrails": RULE_PACK["guardrails"]}
 
 
 def focus_rule_summary(engine: dict[str, Any], domain: str | None) -> dict[str, Any] | None:
-    """Return only the rule facts relevant to the visitor's stated life area."""
+    """Return compact, question-relevant rule evidence for the chat layer."""
     if domain not in DOMAIN_RULES:
         return None
-    relevant = [domain, "general"]
-    return {
-        "rule_pack": engine["rule_pack"],
-        "domain_strength": engine["domain_strengths"][domain],
-        "relevant_yogas": [item for item in engine["yogas"] if set(item["applicable_topics"]).intersection(relevant)],
-        "relevant_doshas": [item for item in engine["doshas"] if domain in item["applicable_topics"]],
-        "method_notice": engine["method_notice"],
-    }
+    relevant_houses = set(DOMAIN_RULES[domain]["houses"])
+    relevant_planets = {item["planet"] for item in engine["domain_strengths"][domain]["natural_significators"]}
+    relevant_planets.update(item["planet"] for item in engine["domain_strengths"][domain]["house_lords"])
+    evidence = [item for item in engine["evidence"] if item["family"] == "dasha" or item.get("house") in relevant_houses or item.get("lord_house") in relevant_houses or item.get("target_house") in relevant_houses or item.get("planet") in relevant_planets or item.get("aspecting_planet") in relevant_planets]
+    return {"rule_pack": engine["rule_pack"], "rule_pack_version": engine["rule_pack_version"], "domain_strength": engine["domain_strengths"][domain], "relevant_evidence": evidence[:24],
+            "relevant_yogas": [item for item in engine["yogas"] if set(item["applicable_topics"]).intersection({domain, "general"})], "relevant_doshas": [item for item in engine["doshas"] if domain in item["applicable_topics"]], "method_notice": engine["method_notice"]}
