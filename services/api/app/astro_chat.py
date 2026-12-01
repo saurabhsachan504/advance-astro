@@ -126,10 +126,10 @@ problem or feeling. For timing, state only calculated dasha dates or explicitly 
 not invent a month, year, promotion, marriage, loss, illness, conflict, or remedy.
 
 For a question whose topic has a configured cross-check, the reading lens can additionally include a
-divisional and KP cross-check. These are factual topic-relevant placements (such as D9, D10, D7, D2, D4 or D24)
-and selected KP cusp/sub-lord inputs,
+divisional, Vimshopaka and KP cross-check. These are factual topic-relevant placements (such as D9, D10, D7, D2, D4 or D24),
+their selected-planet Vimshopaka dignity values, and selected KP cusp/sub-lord inputs,
 not a separate prediction engine. Use them only to verify or clarify the directly relevant point. Never say
-that a divisional chart or a KP candidate proves an event, and never derive a new date from it. The server's
+that a divisional chart, Vimshopaka score, or KP candidate proves an event, and never derive a new date from it. The server's
 calculated dasha timing line remains the only permitted timing statement.
 
 Do not invent placements, dashas, transit events, sources, remedies, mantras, or quotations. Do not provide
@@ -636,6 +636,29 @@ def _advanced_cross_check(
             for planet in selected_planets
             if planet in divisional_planets
         ]
+        vimshopaka_by_planet = {
+            str(item["planet"]): item
+            for item in kundli_data.get("vimshopaka_bala", {}).get("planet_scores", [])
+        }
+        vimshopaka_planets = []
+        for placement in placements:
+            planet = str(placement["planet"])
+            score = vimshopaka_by_planet.get(planet)
+            if not score:
+                continue
+            varga_component = next(
+                (item for item in score.get("varga_breakdown", []) if item.get("chart") == division_key),
+                None,
+            )
+            vimshopaka_planets.append({
+                "planet": planet,
+                "score": score["score"],
+                "out_of": score["out_of"],
+                "band": score["band"],
+                "topic_varga_contribution": varga_component.get("contribution") if varga_component else None,
+                "topic_varga_relationship": varga_component.get("relationship", {}).get("grade") if varga_component else None,
+            })
+        vimshopaka_planets.sort(key=lambda item: (-float(item["score"]), item["planet"]))
 
         kp_data = kp_studio(
             KPRequest(
@@ -659,6 +682,13 @@ def _advanced_cross_check(
                 "name": specification["label"],
                 "ascendant_sign": kundli_data["divisional_ascendants"][division_key]["sign"],
                 "selected_placements": placements,
+            },
+            "topic_varga_vimshopaka": {
+                "scope": "selected topic planets only; a dignity cross-check, not an outcome or timing guarantee",
+                "division": division_key,
+                "rule_pack": kundli_data["vimshopaka_bala"]["rule_pack"],
+                "relevant_planets": vimshopaka_planets,
+                "excluded_planets": [planet for planet in selected_planets if planet not in vimshopaka_by_planet],
             },
             "kp": {
                 "event_house_set": sorted(target_houses),
@@ -1036,6 +1066,11 @@ def _timing_windows(
         for item in advanced_cross_check.get("kp", {}).get("ranked_significators", [])
         if isinstance(item.get("event_score"), (int, float))
     }
+    vimshopaka_scores = {
+        str(item["planet"]): float(item["score"])
+        for item in advanced_cross_check.get("topic_varga_vimshopaka", {}).get("relevant_planets", [])
+        if isinstance(item.get("score"), (int, float))
+    }
     divisional_focus_house = {"relationships": 7, "career": 10, "children": 5, "wealth": 2, "property": 4, "education": 5}.get(domain)
     divisional_supporters = {
         str(item["planet"])
@@ -1054,17 +1089,21 @@ def _timing_windows(
         # children (5th). Shared houses/significators such as 2, 11 or Guru
         # are still considered, but cannot by themselves force both events
         # into the same short period.
-        score = (10 if antar == primary_lord else 0) + (5 if maha == primary_lord else 0)
-        score += 8 if praty == primary_lord else 0
-        score += (3 if antar in relevant_lords else 0) + (1 if maha in relevant_lords else 0)
-        score += 2 if praty in relevant_lords else 0
-        score += 2 if antar in significators else 0
-        score += 1 if maha in significators else 0
-        score += 2 if praty in significators else 0
-        # KP is only a cross-check: its transparent hierarchy can modestly
-        # rank an already-calculated dasha candidate, but cannot create timing.
-        score += min(4, kp_event_scores.get(praty, 0) // 5) if praty in kp_significators else 0
-        score += 2 if praty in divisional_supporters else 0
+        dasha_score = (10 if antar == primary_lord else 0) + (5 if maha == primary_lord else 0)
+        dasha_score += 8 if praty == primary_lord else 0
+        dasha_score += (3 if antar in relevant_lords else 0) + (1 if maha in relevant_lords else 0)
+        dasha_score += 2 if praty in relevant_lords else 0
+        dasha_score += 2 if antar in significators else 0
+        dasha_score += 1 if maha in significators else 0
+        dasha_score += 2 if praty in significators else 0
+        # Cross-checks may rank an existing calculated dasha candidate, but
+        # cannot create a date by themselves.
+        score = dasha_score
+        if dasha_score:
+            score += min(4, kp_event_scores.get(praty, 0) // 5) if praty in kp_significators else 0
+            score += 2 if praty in divisional_supporters else 0
+            vimshopaka_score = vimshopaka_scores.get(praty)
+            score += 2 if vimshopaka_score is not None and vimshopaka_score >= 15 else 1 if vimshopaka_score is not None and vimshopaka_score >= 10 else 0
         if score:
             candidates.append({**period, "support_score": score})
 
@@ -1083,6 +1122,7 @@ def _timing_windows(
         "primary_event_lord": primary_lord,
         "kp_candidate_significators": sorted(kp_significators),
         "kp_event_scores": kp_event_scores,
+        "vimshopaka_scores": vimshopaka_scores,
         "divisional_supporters": sorted(divisional_supporters),
         "relevant_house_lords": sorted(relevant_lords),
         "natural_significators": sorted(significators),
@@ -1093,7 +1133,7 @@ def _timing_windows(
         "method_notice": (
             "Candidate windows are limited to the next 24 months and are selected from "
             "calculated Vimshottari dasha/antardasha/pratyantardasha overlap, led by the primary event-house lord "
-            "and supplemented by relevant D-chart/KP factors when available. Current transit is contextual only; this "
+            "and supplemented by relevant D-chart, Vimshopaka and KP factors when available. Current transit is contextual only; this "
             "does not promise that an event will occur."
         ),
     }

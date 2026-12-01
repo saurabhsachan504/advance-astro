@@ -312,6 +312,26 @@ def test_marriage_and_children_prioritise_their_own_primary_house_lords():
     assert children["candidate_windows"][0]["pratyantardasha_lord"] == "Mars"
 
 
+def test_vimshopaka_cross_check_cannot_create_a_timing_window_by_itself():
+    context = {
+        "ascendant": {"sign": "Aries"},
+        "next_24_month_pratyantardashas": [
+            {"mahadasha_lord": "Ketu", "antardasha_lord": "Ketu", "pratyantardasha_lord": "Mercury", "start": "2027-04-01T00:00:00+05:30", "end": "2027-05-31T00:00:00+05:30"},
+        ],
+        "next_24_month_antardashas": [],
+    }
+    cross_check = {
+        "topic_varga_vimshopaka": {
+            "relevant_planets": [{"planet": "Mercury", "score": 20}],
+        },
+    }
+
+    timing = _timing_windows("meri shadi kab hogi?", context, cross_check)
+
+    assert timing is not None
+    assert timing["candidate_windows"] == []
+
+
 def test_single_profile_cannot_receive_child_timing_before_marriage():
     request = SimpleNamespace(
         marital_status="unknown",
