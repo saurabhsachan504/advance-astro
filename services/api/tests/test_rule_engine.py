@@ -59,3 +59,21 @@ def test_structured_matrix_exposes_versioned_catalogue_and_precise_evidence():
     assert engine["observed_rule_counts"]["nakshatra_pada"] == 9
     assert any(item["family"] == "graha_drishti" for item in engine["evidence"])
     assert any(item["family"] == "dasha" and item["status"] == "active" for item in engine["evidence"])
+
+
+def test_curated_yoga_dosha_bhanga_pack_keeps_mitigation_as_review():
+    rows = _planets()
+    rows_by_name = {row["name"]: row for row in rows}
+    rows_by_name["Sun"].update({"sign": "Aries", "longitude": 2})
+    rows_by_name["Mercury"].update({"sign": "Aries", "longitude": 5})
+    rows_by_name["Moon"].update({"sign": "Aries", "longitude": 8})
+    rows_by_name["Mars"].update({"sign": "Aries", "longitude": 10})
+    rows_by_name["Rahu"].update({"sign": "Aries", "longitude": 4})
+    rows_by_name["Ketu"].update({"sign": "Libra", "longitude": 184})
+    engine = evaluate_rule_engine("Libra", rows)
+
+    assert engine["yoga_dosha_bhanga_pack"]["id"] == "lahiri-parashari-yoga-dosha-bhanga-v1"
+    assert next(item for item in engine["yogas"] if item["id"] == "budha-aditya")["status"] == "present"
+    assert next(item for item in engine["yogas"] if item["id"] == "chandra-mangala")["status"] == "present"
+    assert next(item for item in engine["doshas"] if item["id"] == "grahan-sun")["status"] == "review"
+    assert any(item["id"] == "manglik-dignity" and item["status"] == "mitigating-review" for item in engine["bhanga_review"])

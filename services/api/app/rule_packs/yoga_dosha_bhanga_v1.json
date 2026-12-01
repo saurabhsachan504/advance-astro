@@ -1,0 +1,38 @@
+{
+  "id": "lahiri-parashari-yoga-dosha-bhanga-v1",
+  "version": "1.0.0",
+  "zodiac": "Lahiri sidereal",
+  "house_system": "whole-sign",
+  "scope": "transparent natal screening with review-only mitigation; not a deterministic prediction or compatibility verdict",
+  "conjunction": {"orb_degrees": 8, "same_sign_fallback": true},
+  "yogas": [
+    {"id": "gajakesari", "name": "Gajakesari Yoga", "topics": ["general", "career", "relationships"], "condition": "Jupiter is in the same, fourth, seventh or tenth sign from Moon."},
+    {"id": "budha-aditya", "name": "Budha-Aditya Yoga", "topics": ["general", "career", "education"], "condition": "Sun and Mercury meet the configured conjunction screen."},
+    {"id": "chandra-mangala", "name": "Chandra-Mangala Yoga", "topics": ["general", "money", "career"], "condition": "Moon and Mars meet the configured conjunction screen."},
+    {"id": "raja-yoga-link", "name": "Kendra-Trikona lord link", "topics": ["general", "career", "relationships"], "condition": "A distinct Kendra and Trikona lord are connected by configured conjunction or sign exchange."},
+    {"id": "vipareeta-harsha", "name": "Harsha Vipareeta pattern", "topics": ["general", "career"], "condition": "Sixth-house lord is in a dusthana house."},
+    {"id": "vipareeta-sarala", "name": "Sarala Vipareeta pattern", "topics": ["general"], "condition": "Eighth-house lord is in a dusthana house."},
+    {"id": "vipareeta-vimala", "name": "Vimala Vipareeta pattern", "topics": ["general", "foreign"], "condition": "Twelfth-house lord is in a dusthana house."}
+  ],
+  "doshas": [
+    {"id": "manglik", "name": "Manglik Dosha", "topics": ["relationships"], "condition": "Mars is in H1, H4, H7, H8 or H12 from Lagna."},
+    {"id": "kaal-sarp", "name": "Kaal Sarp pattern", "topics": ["general"], "condition": "All seven classical planets fall inside one Rahu-Ketu semicircle using this configured screen."},
+    {"id": "kemadruma", "name": "Kemadruma pattern", "topics": ["general"], "condition": "No classical planet other than Moon occupies the adjacent signs from Moon."},
+    {"id": "grahan-sun", "name": "Solar Grahan pattern", "topics": ["general"], "condition": "Sun meets Rahu or Ketu under the configured conjunction screen."},
+    {"id": "grahan-moon", "name": "Lunar Grahan pattern", "topics": ["general"], "condition": "Moon meets Rahu or Ketu under the configured conjunction screen."},
+    {"id": "shakata", "name": "Shakata pattern", "topics": ["general", "money"], "condition": "Jupiter is sixth, eighth or twelfth from Moon."}
+  ],
+  "bhanga_review_rules": [
+    {"id": "manglik-dignity", "for": "manglik", "condition": "Mars is exalted or in own sign.", "effect": "mitigating factor only; no automatic cancellation"},
+    {"id": "manglik-partner-balance", "for": "manglik", "condition": "Both partner charts are available and assessed under one declared matching tradition.", "effect": "requires separate matching workflow"},
+    {"id": "kemadruma-kendra-from-moon", "for": "kemadruma", "condition": "One or more classical planets occupy a Kendra from Moon.", "effect": "review factor; lineage-specific cancellation rules differ"},
+    {"id": "kemadruma-moon-kendra", "for": "kemadruma", "condition": "Moon occupies a Kendra from Lagna.", "effect": "review factor; not an automatic cancellation"},
+    {"id": "neecha-bhanga-kendra", "for": "debilitation", "condition": "A debilitated planet's sign dispositor or exaltation-sign lord is in a Kendra from Lagna.", "effect": "configured Neecha-bhanga review indication; verify full traditional conditions"}
+  ],
+  "guardrails": [
+    "A detected yoga or dosha is a chart pattern, not a verdict on a person or future event.",
+    "Bhanga entries are mitigation and review facts unless every required condition of the declared tradition is verified.",
+    "Kaal Sarp, Grahan and Kemadruma definitions vary by lineage; this pack exposes its chosen screen rather than claiming universal doctrine.",
+    "Relationship compatibility requires both charts and informed real-world consent, communication and judgement."
+  ]
+}

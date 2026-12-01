@@ -97,6 +97,8 @@ def yoga_dosha_analyzer(request: YogaDoshaRequest, settings: Settings) -> dict:
         "yogas": yogas,
         "doshas": doshas,
         "rule_engine": engine,
+        "curated_yoga_dosha_bhanga_pack": engine["yoga_dosha_bhanga_pack"],
+        "bhanga_review": engine["bhanga_review"],
         "chart_basis": {"ayanamsa": "Lahiri sidereal", "ascendant_longitude": round(ascendant, 4)},
-        "notice": "Yoga and Dosha Analyzer now includes an additive Lahiri-Parashari rule screen with conditions, exceptions and transparent strength factors. It is not a complete chart judgement, compatibility conclusion, or guaranteed outcome.",
+        "notice": "Yoga and Dosha Analyzer includes additive Lahiri-Parashari screens plus a curated Yoga/Dosha/Bhanga review pack. It is not a complete chart judgement, compatibility conclusion, or guaranteed outcome.",
     }
