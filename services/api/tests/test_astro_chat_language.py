@@ -93,6 +93,8 @@ def test_partner_loyalty_question_uses_the_direct_verified_format():
     }
 
     assert _is_partner_loyalty_question("Kya mera partner loyal rahega?")
+    assert not _is_partner_loyalty_question("Meri shadi kab hogi?")
+    assert not _is_partner_loyalty_question("Kya meri kundali mein inter-caste marriage ke yog hain?")
     result = _relationship_loyalty_reply(lens, "Hindi")
 
     assert result is not None

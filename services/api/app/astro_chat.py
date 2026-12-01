@@ -808,7 +808,7 @@ def _hindi_position_text(position: tuple[str, str, int] | None) -> str:
     if not position:
         return "कुंडली की प्रासंगिक स्थिति"
     lord, sign, house = position
-    return f"{_hindi_term(lord)} का {_hindi_term(sign)} राशि के {_HINDI_HOUSE_ORDINALS[house]} भाव में होना"
+    return f"{_hindi_term(lord)} {_hindi_term(sign)} राशि के {_HINDI_HOUSE_ORDINALS[house]} भाव में स्थित हैं"
 
 
 def _is_intercaste_question(question: str) -> bool:
@@ -1425,7 +1425,11 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         calculated_facts["current_gochar"] = _hindi_gochar_context(chart_context["current_gochar"])
     calculated_facts["verified_reading_lens"] = reading_lens
     first_paragraph_facts = _first_paragraph_verified_facts(reading_lens, chart_context, response_language)
-    direct_answer = _relationship_loyalty_reply(reading_lens, response_language)
+    direct_answer = (
+        _relationship_loyalty_reply(reading_lens, response_language)
+        if _is_partner_loyalty_question(request.question)
+        else None
+    )
     if direct_answer is None:
         direct_answer = _natural_topic_reply(request.question, reading_lens, response_language)
     # Chart facts remain available to the model, but are woven into the
