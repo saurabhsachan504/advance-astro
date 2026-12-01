@@ -70,8 +70,10 @@ def test_career_and_children_openings_use_verified_house_facts():
 
 
 def test_reference_catalogue_topics_select_their_own_chart_scope():
+    assert _reading_domain("What should I consider before a career change?", ()) == "career"
     assert _reading_domain("mera visa kab lagega?", ()) == "foreign"
     assert _reading_domain("mujhe property kab leni chahiye?", ()) == "property"
+    assert _reading_domain("meri car kab aayegi?", ()) == "property"
     assert _reading_domain("meri scholarship ke yog hain?", ()) == "education"
     assert _reading_domain("meri salary kab badhegi?", ()) == "wealth"
     assert _reading_domain("mere parents ke sath relation kaisa rahega?", ()) == "family"

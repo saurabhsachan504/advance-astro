@@ -241,6 +241,8 @@ _CHILD_KEYWORDS = ("child", "children", "baby", "pregnancy", "santan", "bachcha"
 # Covers the life areas in the 100-question consultation reference. It selects
 # a chart-reading scope, never a predicted outcome.
 _QUESTION_PROFILES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("career", ("career", "job", "promotion", "business", "work", "naukri", "padonnati", "vyapar", "करियर", "नौकरी", "पदोन्नति", "व्यापार")),
+    ("relationships", ("marriage", "relationship", "spouse", "partner", "shaadi", "shadi", "vivah", "विवाह", "शादी", "रिश्ता")),
     ("children", ("\u092c\u091a\u094d\u091a", "\u0938\u0902\u0924\u093e\u0928", "\u0917\u0930\u094d\u092d")),
     ("foreign", ("\u0935\u093f\u0926\u0947\u0936", "\u0935\u0940\u091c\u093e", "\u0928\u093e\u0917\u0930\u093f\u0915\u0924\u093e")),
     ("property", ("\u0938\u0902\u092a\u0924\u094d\u0924\u093f", "\u092e\u0915\u093e\u0928", "\u0918\u0930", "\u091c\u092e\u0940\u0928", "\u0917\u093e\u0921\u093c\u0940", "\u0935\u093e\u0939\u0928")),
@@ -656,9 +658,23 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
     if any(keyword in lowered for keyword in _CHILD_KEYWORDS):
         return "children"
     for domain, keywords in _QUESTION_PROFILES:
-        if any(keyword in lowered for keyword in keywords):
+        if any(_question_keyword_matches(lowered, keyword) for keyword in keywords):
             return domain
     return next((topic for topic in _READING_DOMAINS if topic in topics), None)
+
+
+def _question_keyword_matches(question: str, keyword: str) -> bool:
+    """Match catalogue keywords without treating short words as substrings.
+
+    For example, ``car`` must match a car question but not the word ``career``.
+    Devanagari terms are intentionally matched as substrings because inflected
+    forms commonly attach suffixes without spaces.
+    """
+    if not keyword:
+        return False
+    if re.search(r"[a-z]", keyword):
+        return re.search(rf"(?<![a-z0-9]){re.escape(keyword)}(?![a-z0-9])", question) is not None
+    return keyword in question
 
 
 def _answer_shape(question: str, domain: str | None) -> str:
