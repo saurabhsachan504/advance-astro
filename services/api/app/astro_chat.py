@@ -12,7 +12,7 @@ import httpx
 from fastapi import HTTPException
 
 from .advanced import SIGN_LORDS, gochar, kp_studio, kundli, vimshottari_dasha
-from .astrology import SIGNS, calculate_chart
+from .astrology import SIGNS, VIMSHOTTARI_LORDS, VIMSHOTTARI_YEARS, calculate_chart
 from .config import Settings
 from .rag import expand_query, infer_topics, is_configured, retrieve
 from .rule_engine import evaluate_rule_engine, focus_rule_summary
@@ -524,6 +524,7 @@ def _compact_chart_context(request: AstroChatRequest, settings: Settings) -> dic
             break
 
     upcoming_antardashas = []
+    upcoming_pratyantardashas = []
     horizon = now + timedelta(days=730)
     for period in dasha.get("periods", []):
         for antar in period.get("antardashas", []):
@@ -538,12 +539,35 @@ def _compact_chart_context(request: AstroChatRequest, settings: Settings) -> dic
                 "end": min(antar_end, horizon).isoformat(),
             })
 
+            # A two-year antardasha is too broad for a useful visitor-facing
+            # answer. Split it into the standard nine pratyantardashas so
+            # different life questions can be matched to different calculated
+            # month/year windows rather than all receiving the same 24-month
+            # fallback.
+            antar_days = (antar_end - antar_start).total_seconds() / 86400
+            praty_cursor = antar_start
+            antar_index = VIMSHOTTARI_LORDS.index(antar["lord"])
+            for offset in range(9):
+                praty_lord = VIMSHOTTARI_LORDS[(antar_index + offset) % 9]
+                praty_days = antar_days * VIMSHOTTARI_YEARS[(antar_index + offset) % 9] / 120
+                praty_end = praty_cursor + timedelta(days=praty_days)
+                if praty_end >= now and praty_cursor <= horizon:
+                    upcoming_pratyantardashas.append({
+                        "mahadasha_lord": period["lord"],
+                        "antardasha_lord": antar["lord"],
+                        "pratyantardasha_lord": praty_lord,
+                        "start": max(praty_cursor, now).isoformat(),
+                        "end": min(praty_end, horizon).isoformat(),
+                    })
+                praty_cursor = praty_end
+
     context = {
         "calculation_system": "Swiss Ephemeris, Lahiri sidereal, whole-sign Vedic houses",
         "ascendant": {"sign": chart.ascendant.sign, "nakshatra": chart.ascendant.nakshatra},
         "planets": [{"name": item.name, "sign": item.sign, "nakshatra": item.nakshatra} for item in chart.planets],
         "current_vimshottari_period": active_period,
         "next_24_month_antardashas": upcoming_antardashas,
+        "next_24_month_pratyantardashas": upcoming_pratyantardashas,
     }
     context["rule_engine"] = evaluate_rule_engine(chart.ascendant.sign, context["planets"])
     return context
@@ -758,6 +782,125 @@ def _relationship_loyalty_reply(reading_lens: dict[str, Any], response_language:
     )
 
 
+def _hindi_house_position(reading_lens: dict[str, Any], house_number: int) -> tuple[str, str, int] | None:
+    """Return one verified lord position for concise deterministic templates."""
+    item = next(
+        (entry for entry in reading_lens.get("relevant_houses_and_lords", []) if entry.get("house_from_lagna") == house_number),
+        None,
+    )
+    if not item:
+        return None
+    lord, sign, house = item.get("lord"), item.get("lord_sign"), item.get("lord_house_from_lagna")
+    if not lord or not sign or not isinstance(house, int):
+        return None
+    return str(lord), str(sign), house
+
+
+def _hindi_active_dasha(reading_lens: dict[str, Any]) -> str:
+    period = reading_lens.get("active_timing") or {}
+    maha, antar = period.get("lord"), period.get("antardasha_lord")
+    if maha and antar:
+        return f"{_hindi_term(str(maha))} की महादशा और {_hindi_term(str(antar))} की अंतरदशा"
+    return "वर्तमान दशा"
+
+
+def _hindi_position_text(position: tuple[str, str, int] | None) -> str:
+    if not position:
+        return "कुंडली की प्रासंगिक स्थिति"
+    lord, sign, house = position
+    return f"{_hindi_term(lord)} का {_hindi_term(sign)} राशि के {_HINDI_HOUSE_ORDINALS[house]} भाव में होना"
+
+
+def _is_intercaste_question(question: str) -> bool:
+    text = question.casefold()
+    return any(term in text for term in ("inter-caste", "intercaste", "inter caste", "inter-religion", "interreligion", "antarjati", "antarjaati", "अंतरजातीय", "अंतरधार्मिक"))
+
+
+def _natural_topic_reply(question: str, reading_lens: dict[str, Any], response_language: str) -> str | None:
+    """Use stable Hindi consultation wording for the app's common life questions.
+
+    The LLM remains available for unusual questions. These high-frequency topics
+    receive a concise answer that is anchored only to the supplied chart facts,
+    which prevents generic advice from replacing the requested prediction style.
+    """
+    if not response_language.startswith("Hindi"):
+        return None
+
+    domain = str(reading_lens.get("focus") or "")
+    timing = _question_intent(question) == "timing"
+    dasha = _hindi_active_dasha(reading_lens)
+    relationship = _hindi_house_position(reading_lens, 7)
+    career = _hindi_house_position(reading_lens, 10)
+    children = _hindi_house_position(reading_lens, 5)
+    wealth = _hindi_house_position(reading_lens, 2)
+    foreign = _hindi_house_position(reading_lens, 9) or _hindi_house_position(reading_lens, 12)
+    property_position = _hindi_house_position(reading_lens, 4)
+    text = question.casefold()
+
+    if domain == "relationships and marriage":
+        if _is_intercaste_question(question):
+            return (
+                f"देखिए, आपकी कुंडली में विवाह के सप्तम भाव के स्वामी {_hindi_position_text(relationship)} और शुक्र की स्थिति "
+                "परंपरा से अलग पृष्ठभूमि वाले संबंध की संभावना को पूरी तरह नकारती नहीं है। ऐसे योग बनने पर "
+                "आपकी अपनी पसंद, परिवार की सहमति और आपसी समझ सबसे महत्वपूर्ण भूमिका निभाएंगे।"
+            )
+        if timing:
+            return (
+                f"देखिए, आपकी कुंडली में विवाह के सप्तम भाव के स्वामी {_hindi_position_text(relationship)} रिश्ते को गंभीरता और "
+                "जिम्मेदारी से आगे बढ़ाने का संकेत देते हैं। शुक्र की स्थिति जीवनसाथी के मामले में समझदारी और भावनात्मक जुड़ाव को महत्व देती है। "
+                f"वर्तमान में {dasha} चल रही है, इसलिए विवाह और रिश्ते से जुड़े विषय सक्रिय बने हुए हैं।"
+            )
+        return (
+            f"देखिए, आपकी कुंडली में विवाह के सप्तम भाव के स्वामी {_hindi_position_text(relationship)}। शुक्र की स्थिति रिश्ते में "
+            "समझदारी, संवाद और एक-दूसरे को समझने की प्रवृत्ति का संकेत देती है।"
+        )
+
+    if domain == "career and work":
+        business = any(word in text for word in ("business", "vyapar", "व्यापार", "बिजनेस", "startup"))
+        if business:
+            return (
+                f"देखिए, आपकी कुंडली में कर्म भाव के स्वामी {_hindi_position_text(career)}, जिससे काम को समझने और अपने दम पर आगे बढ़ने की क्षमता दिखाई देती है। "
+                "व्यवसाय आपके लिए संभव है, लेकिन शुरुआत नौकरी या मौजूदा आय के साथ छोटे स्तर पर करना अधिक संतुलित रहेगा। "
+                "अनुभव और नियमित आय बनने के बाद ही बड़े निवेश या पूर्णकालिक व्यवसाय का निर्णय लेना बेहतर होगा।"
+            )
+        if timing:
+            label = "पदोन्नति" if any(word in text for word in ("promotion", "padonnati", "पदोन्नति")) else "नई नौकरी"
+            return (
+                f"देखिए, आपकी कुंडली में कर्म भाव के स्वामी {_hindi_position_text(career)}, जो काम में पहचान और आगे बढ़ने की क्षमता का संकेत देते हैं। "
+                f"वर्तमान में {dasha} चल रही है, इसलिए {label} से जुड़े प्रयासों में गति बन सकती है। "
+                "आपकी मेहनत और जिम्मेदारियों का परिणाम धीरे-धीरे अधिक स्पष्ट होने का संकेत है।"
+            )
+        return (
+            f"देखिए, आपकी कुंडली में कर्म भाव के स्वामी {_hindi_position_text(career)}। यह स्थिति काम में जिम्मेदारी, "
+            "सीखने की क्षमता और लगातार प्रयास से पहचान बनाने का संकेत देती है।"
+        )
+
+    if domain == "children and family growth" and timing:
+        return (
+            f"देखिए, आपकी कुंडली में संतान के पंचम भाव के स्वामी {_hindi_position_text(children)}। संतान के कारक गुरु की स्थिति "
+            f"और वर्तमान {dasha} परिवार के विस्तार से जुड़े विषयों को सक्रिय दिखाते हैं। कुंडली में इस विषय के लिए धैर्य और सकारात्मक तैयारी के संकेत हैं।"
+        )
+
+    if domain == "income, resources, and financial decisions" and timing:
+        return (
+            f"देखिए, आपकी कुंडली में धन भाव के स्वामी {_hindi_position_text(wealth)}। वर्तमान {dasha} आय, बचत और कामकाज से जुड़े "
+            "निर्णयों को सक्रिय कर रही है, इसलिए धीरे-धीरे आर्थिक स्थिति बेहतर बनाने के अवसर बन सकते हैं।"
+        )
+
+    if domain == "foreign travel and relocation":
+        return (
+            f"देखिए, आपकी कुंडली में विदेश और लंबी यात्रा से जुड़े भावों के स्वामी {_hindi_position_text(foreign)}। इससे विदेश से जुड़े "
+            "अवसर या स्थान-परिवर्तन की संभावना दिखाई देती है। वीज़ा या आवेदन का परिणाम केवल कुंडली से निश्चित नहीं होता, लेकिन विदेश संबंधी दिशा के संकेत अनुकूल दिखाई देते हैं।"
+        )
+
+    if domain == "home, property, and vehicles" and timing:
+        return (
+            f"देखिए, आपकी कुंडली में चतुर्थ भाव के स्वामी {_hindi_position_text(property_position)}। वर्तमान {dasha} घर, संपत्ति और "
+            "स्थिरता से जुड़े निर्णयों को सक्रिय कर रही है, इसलिए योजनाबद्ध तरीके से आगे बढ़ने पर अनुकूल अवसर बन सकते हैं।"
+        )
+    return None
+
+
 def _timing_question_focus(question: str, domain: str) -> str:
     """Keep a calculated timing line limited to the visitor's actual event."""
     lowered = question.casefold()
@@ -789,17 +932,23 @@ def _timing_windows(question: str, chart_context: dict[str, Any]) -> dict[str, A
     }
     significators = set(specification["significators"])
     candidates = []
-    for period in chart_context.get("next_24_month_antardashas", []):
+    # Prefer pratyantardashas. Their shorter calculated spans prevent every
+    # life area from inheriting the same long antardasha as its answer window.
+    periods = chart_context.get("next_24_month_pratyantardashas") or chart_context.get("next_24_month_antardashas", [])
+    for period in periods:
         maha = str(period["mahadasha_lord"])
         antar = str(period["antardasha_lord"])
-        score = (2 if antar in relevant_lords else 0) + (1 if maha in relevant_lords else 0)
-        score += 1 if antar in significators else 0
+        praty = str(period.get("pratyantardasha_lord") or "")
+        score = (4 if antar in relevant_lords else 0) + (2 if maha in relevant_lords else 0)
+        score += 3 if praty in relevant_lords else 0
+        score += 2 if antar in significators else 0
         score += 1 if maha in significators else 0
+        score += 2 if praty in significators else 0
         if score:
             candidates.append({**period, "support_score": score})
 
     candidates.sort(key=lambda item: (-int(item["support_score"]), str(item["start"])))
-    available_periods = chart_context.get("next_24_month_antardashas", [])
+    available_periods = periods
     broad_window = None
     if available_periods:
         broad_window = {
@@ -816,7 +965,7 @@ def _timing_windows(question: str, chart_context: dict[str, Any]) -> dict[str, A
         "broad_window": broad_window,
         "method_notice": (
             "Candidate windows are limited to the next 24 months and are selected from "
-            "calculated Vimshottari dasha/antardasha lord overlap with the stated house "
+            "calculated Vimshottari dasha/antardasha/pratyantardasha lord overlap with the stated house "
             "lords and natural significators. Current transit is contextual only; this "
             "does not promise that an event will occur."
         ),
@@ -1276,11 +1425,9 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         calculated_facts["current_gochar"] = _hindi_gochar_context(chart_context["current_gochar"])
     calculated_facts["verified_reading_lens"] = reading_lens
     first_paragraph_facts = _first_paragraph_verified_facts(reading_lens, chart_context, response_language)
-    direct_answer = (
-        _relationship_loyalty_reply(reading_lens, response_language)
-        if _is_partner_loyalty_question(request.question)
-        else None
-    )
+    direct_answer = _relationship_loyalty_reply(reading_lens, response_language)
+    if direct_answer is None:
+        direct_answer = _natural_topic_reply(request.question, reading_lens, response_language)
     # Chart facts remain available to the model, but are woven into the
     # consultation paragraph instead of being rendered as a separate
     # calculation block above the answer.

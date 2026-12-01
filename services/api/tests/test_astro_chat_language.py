@@ -1,4 +1,4 @@
-from app.astro_chat import SYSTEM_PROMPT, _answer_shape, _clean_chat_markdown, _contains_devanagari, _english_fallback, _first_paragraph_verified_facts, _format_consultation_reply, _is_partner_loyalty_question, _question_intent, _reading_domain, _relationship_loyalty_reply, _response_language, _retrieval_query, _timing_addendum, _with_timing_addendum
+from app.astro_chat import SYSTEM_PROMPT, _answer_shape, _clean_chat_markdown, _contains_devanagari, _english_fallback, _first_paragraph_verified_facts, _format_consultation_reply, _is_partner_loyalty_question, _natural_topic_reply, _question_intent, _reading_domain, _relationship_loyalty_reply, _response_language, _retrieval_query, _timing_addendum, _timing_windows, _with_timing_addendum
 
 
 def test_roman_hinglish_retrieval_query_has_canonical_topics():
@@ -247,6 +247,43 @@ def test_consultation_style_is_part_of_the_model_contract():
     assert "unless that exact fact is explicitly present" in SYSTEM_PROMPT
     assert "calculation report." in SYSTEM_PROMPT
     assert "exact calculation time only when" in SYSTEM_PROMPT
+
+
+def test_common_hindi_topics_use_direct_natural_consultation_templates():
+    lens = {
+        "focus": "relationships and marriage",
+        "active_timing": {"lord": "Jupiter", "antardasha_lord": "Venus"},
+        "relevant_houses_and_lords": [
+            {"house_from_lagna": 7, "lord": "Mercury", "lord_sign": "Virgo", "lord_house_from_lagna": 10},
+        ],
+    }
+
+    marriage = _natural_topic_reply("meri shadi kab hogi?", lens, "Hindi")
+    intercaste = _natural_topic_reply("Kya meri kundali mein inter-caste marriage ke yog hain?", lens, "Hindi")
+
+    assert marriage is not None and marriage.startswith("देखिए")
+    assert "गुरु की महादशा और शुक्र की अंतरदशा" in marriage
+    assert "दस्तावेज़" not in marriage
+    assert intercaste is not None
+    assert "महादशा" not in intercaste
+
+
+def test_timing_uses_topic_specific_pratyantardasha_candidates():
+    context = {
+        "ascendant": {"sign": "Aries"},
+        "next_24_month_pratyantardashas": [
+            {"mahadasha_lord": "Rahu", "antardasha_lord": "Ketu", "pratyantardasha_lord": "Venus", "start": "2027-04-01T00:00:00+05:30", "end": "2027-05-31T00:00:00+05:30"},
+            {"mahadasha_lord": "Rahu", "antardasha_lord": "Ketu", "pratyantardasha_lord": "Saturn", "start": "2027-07-01T00:00:00+05:30", "end": "2027-08-31T00:00:00+05:30"},
+        ],
+        "next_24_month_antardashas": [],
+    }
+
+    marriage = _timing_windows("meri shadi kab hogi?", context)
+    promotion = _timing_windows("meri promotion kab hogi?", context)
+
+    assert marriage is not None and promotion is not None
+    assert marriage["candidate_windows"][0]["pratyantardasha_lord"] == "Venus"
+    assert promotion["candidate_windows"][0]["pratyantardasha_lord"] == "Saturn"
 
 
 def test_server_timing_is_a_separate_highlighted_paragraph():
