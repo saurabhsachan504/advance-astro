@@ -58,6 +58,14 @@ attentive and conversational, but do not imitate a named astrologer, claim speci
 "beta", or manufacture personal struggles for dramatic effect. Do not add a heading, list, remedy, or
 unrelated life area.
 
+For a Hindi timing question, use this exact conversational shape for the first paragraph: start with
+"देखिए,"; connect one verified relevant placement to the visitor's question; naturally mention the active
+dasha/antardasha when it helps; then give a calm, practical interpretation in four to six connected
+sentences. It should read like a careful experienced astrologer speaking, not a report of houses and planets.
+Do not write the timing paragraph yourself: the server adds the separate highlighted calculated period after
+your paragraph. The factual content must always come from the supplied chart context, never from this style
+instruction.
+
 Question-focus rule: answer only the life area the visitor asked about. Do not add unrelated details about
 marriage, career, money, spouse, children, remedies, or another topic. Mention only the relevant house lord,
 its sign/house, relevant significator, current dasha/antardasha, or supplied transit. Put the direct
@@ -831,7 +839,7 @@ def _timing_subject(timing: dict[str, Any], hindi: bool) -> str:
 
 
 def _timing_addendum(timing: dict[str, Any] | None, response_language: str) -> str:
-    """Render an inline, month-year timing sentence for the final answer paragraph."""
+    """Return the server-calculated month-year timing paragraph."""
     if timing is None:
         return ""
 
@@ -844,7 +852,7 @@ def _timing_addendum(timing: dict[str, Any] | None, response_language: str) -> s
             start = _format_timing_boundary(str(broad_window["start"]), hindi)
             end = _format_timing_boundary(str(broad_window["end"]), hindi)
             return (
-                f"आपकी कुंडली के अनुसार, {subject} के अनुकूल समय के लिए {start} से {end} के बीच का समय एक व्यापक संभावित अवधि बन सकती है।"
+                f"उपलब्ध दशा-गणना के आधार पर, {start} से {end} के बीच {subject} के लिए व्यापक अनुकूल संभावना बनती है।"
                 if hindi else
                 f"A broad possibility for {subject} is visible from {start} to {end}."
             )
@@ -854,7 +862,14 @@ def _timing_addendum(timing: dict[str, Any] | None, response_language: str) -> s
     start = _format_timing_boundary(str(selected["start"]), hindi)
     end = _format_timing_boundary(str(selected["end"]), hindi)
     if hindi:
-        return f"आपकी कुंडली के अनुसार, {subject} के अनुकूल समय के लिए {start} से {end} के बीच का समय एक संभावित और सहायक अवधि बन सकती है।"
+        maha = _hindi_term(str(selected.get("mahadasha_lord") or ""))
+        antar = _hindi_term(str(selected.get("antardasha_lord") or ""))
+        dasha_basis = (
+            f"वर्तमान {maha} की महादशा और {antar} की अंतरदशा के आधार पर, "
+            if maha and antar else
+            "उपलब्ध दशा-गणना के आधार पर, "
+        )
+        return f"{dasha_basis}{start} से {end} के बीच {subject} के लिए अनुकूल और प्रबल संभावना बनती है।"
     return (
         f"A relatively supportive possibility for {subject} is visible from {start} to {end}."
     )
@@ -884,8 +899,9 @@ def _format_consultation_reply(
 
     sentences = [part.strip() for part in re.split(r"(?<=[।.!?])\s+", body) if part.strip()]
     unsupported_claims = (
-        "उच्च के", "उच्च होना", "नीच के", "नीच होना", "मंगलीक", "मजबूत हैं", "कमजोर हैं",
-        "exalted", "debilitated", "manglik",
+        "उच्च के", "उच्च का", "उच्च होना", "उच्च स्थिति", "नीच के", "नीच का", "नीच होना",
+        "मंगलीक", "मजबूत हैं", "मजबूत है", "मजबूत आधार", "कमजोर हैं", "कमजोर है", "शुभ दृष्टि",
+        "कट रहा", "exalted", "debilitated", "manglik",
     )
     sentences = [sentence for sentence in sentences if not any(token in sentence.casefold() for token in unsupported_claims)]
     if calculation_summary:
@@ -910,6 +926,8 @@ def _format_consultation_reply(
             and not any(token in sentence.casefold() for token in generic_timing)
         ]
     body = " ".join(sentences).strip()
+    if body and _contains_devanagari(body) and not re.match(r"^देखिए[,.।]?", body):
+        body = f"देखिए, {body}"
     return f"{calculation_summary}\n\n{body}".strip() if calculation_summary else body
 
 
@@ -987,6 +1005,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         "consultation_guardrails": [
             "Use a warm, plain-language consultation voice without asserting unseen facts.",
             "Do not turn the chart facts into a list, calculation recap, or a second paragraph.",
+            "For a Hindi timing question, begin with देखिए, and use four to six connected, conversational sentences before the server timing paragraph.",
             "For timing, the server appends the only allowed time period; do not add another month, year, or date.",
             "For a non-timing question, do not mention any month, year, or time window.",
             "Do not prescribe donations, mantras, gemstones, rituals, or paid services.",

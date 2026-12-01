@@ -59,7 +59,8 @@ def test_hindi_timing_addendum_shows_the_calculated_window():
     )
 
     assert "दिसंबर 2026 से अप्रैल 2027" in result
-    assert "विवाह के अनुकूल समय" in result
+    assert "विवाह के लिए अनुकूल और प्रबल संभावना" in result
+    assert "राहु की महादशा और बुध की अंतरदशा के आधार पर" in result
 
 
 def test_timing_without_a_clear_candidate_still_gives_a_broad_window():
@@ -69,7 +70,7 @@ def test_timing_without_a_clear_candidate_still_gives_a_broad_window():
     )
 
     assert "दिसंबर 2026 से नवंबर 2028" in result
-    assert "व्यापक संभावित अवधि" in result
+    assert "व्यापक अनुकूल संभावना" in result
 
 
 def test_english_fallback_never_contains_hindi_script():
@@ -104,6 +105,7 @@ def test_consultation_style_is_part_of_the_model_contract():
     assert "natural, respectful Pandit ji consultation" in SYSTEM_PROMPT
     assert "Natural Consultation Mode is always on" in SYSTEM_PROMPT
     assert "Pandit ji-style paragraph" in SYSTEM_PROMPT
+    assert "exact conversational shape" in SYSTEM_PROMPT
     assert "Manglik" in SYSTEM_PROMPT
     assert "unless that exact fact is explicitly present" in SYSTEM_PROMPT
     assert "calculation report." in SYSTEM_PROMPT
