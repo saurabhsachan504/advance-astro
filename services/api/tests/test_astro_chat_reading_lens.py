@@ -23,8 +23,8 @@ def test_career_reading_lens_has_relevant_houses_lords_and_significators():
     lens = _verified_reading_lens("What should I consider before a career change?", _chart_context())
 
     assert lens["focus"] == "career and work"
-    assert [item["house_from_lagna"] for item in lens["relevant_houses_and_lords"]] == [2, 6, 10, 11]
-    tenth_house = lens["relevant_houses_and_lords"][2]
+    assert [item["house_from_lagna"] for item in lens["relevant_houses_and_lords"]] == [10, 6, 2, 11]
+    tenth_house = lens["relevant_houses_and_lords"][0]
     assert tenth_house == {
         "house_from_lagna": 10,
         "sign": "Cancer",

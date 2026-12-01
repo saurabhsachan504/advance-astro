@@ -19,7 +19,7 @@ _TOPIC_KEYWORDS: dict[str, tuple[str, ...]] = {
     "gochar": ("gochar", "transit", "transits", "गोचर", "वर्तमान ग्रह", "ग्रहों की स्थिति"),
     "dasha": ("dasha", "vimshottari", "mahadasha", "antardasha", "दशा", "महादशा", "अंतरदशा", "विंशोत्तरी"),
     "nakshatra": ("nakshatra", "नक्षत्र", "जन्म नक्षत्र"),
-    "lagna": ("lagna", "ascendant", "house", "houses", "birth chart", "लग्न", "भाव", "कुंडली", "जन्म कुंडली"),
+    "lagna": ("lagna", "ascendant", "house", "houses", "birth chart", "kundli", "kundali", "लग्न", "भाव", "कुंडली", "जन्म कुंडली"),
     "planets": ("planet", "planets", "grah", "grahon", "ग्रह", "ग्रहों", "सूर्य", "चंद्र", "शनि", "राहु", "केतु"),
     "yoga": ("yoga", "yog", "dosha", "योग", "दोष", "राजयोग", "मंगल दोष"),
     "relationships": ("marriage", "relationship", "relationships", "vivah", "shadi", "shaadi", "family", "partner", "wife", "husband", "spouse", "child", "children", "baby", "santan", "bachcha", "bachche", "pregnancy", "विवाह", "शादी", "रिश्त", "परिवार", "जीवनसाथी", "पत्नी", "पति", "बच्च", "संतान", "गर्भ"),
