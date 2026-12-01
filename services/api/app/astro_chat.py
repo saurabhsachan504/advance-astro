@@ -66,6 +66,12 @@ Do not write the timing paragraph yourself: the server adds the separate highlig
 your paragraph. The factual content must always come from the supplied chart context, never from this style
 instruction.
 
+For a marriage-timing question, follow this cadence particularly closely: explain the verified seventh-house
+lord placement in plain language, connect the active dasha/antardasha to relationship activity, then give a
+calm statement about the possibility of marriage and the practical importance of communication and family
+readiness. When answer_blueprint includes first_paragraph_verified_facts, weave those facts into this prose;
+never display them as separate calculation lines or replace them with generic statements.
+
 Question-focus rule: answer only the life area the visitor asked about. Do not add unrelated details about
 marriage, career, money, spouse, children, remedies, or another topic. Mention only the relevant house lord,
 its sign/house, relevant significator, current dasha/antardasha, or supplied transit. Put the direct
@@ -730,6 +736,40 @@ _HINDI_HOUSE_ORDINALS = (
 )
 
 
+def _first_paragraph_verified_facts(
+    reading_lens: dict[str, Any], chart_context: dict[str, Any], response_language: str,
+) -> list[str]:
+    """Give the model a small prose-ready fact set for its consultation opening."""
+    if not response_language.startswith("Hindi"):
+        return []
+
+    facts: list[str] = []
+    relevant_houses = reading_lens.get("relevant_houses_and_lords", [])
+    focus = str(reading_lens.get("focus") or "")
+    if focus == "relationships and marriage" and relevant_houses:
+        seventh = next((item for item in relevant_houses if item.get("house_from_lagna") == 7), relevant_houses[0])
+        lord, sign, house = seventh.get("lord"), seventh.get("lord_sign"), seventh.get("lord_house_from_lagna")
+        if lord and sign and house:
+            facts.append(
+                f"विवाह के सप्तम भाव के स्वामी {_hindi_term(str(lord))} {_hindi_term(str(sign))} राशि के "
+                f"{_HINDI_HOUSE_ORDINALS[int(house)]} भाव में हैं।"
+            )
+        venus = next((item for item in reading_lens.get("natural_significators", []) if item.get("planet") == "Venus"), None)
+        if venus and venus.get("sign") and venus.get("house_from_lagna"):
+            facts.append(
+                f"विवाह के कारक शुक्र {_hindi_term(str(venus['sign']))} राशि के "
+                f"{_HINDI_HOUSE_ORDINALS[int(venus['house_from_lagna'])]} भाव में हैं।"
+            )
+
+    active_period = chart_context.get("current_vimshottari_period") or {}
+    maha, antar = active_period.get("lord"), active_period.get("antardasha_lord")
+    if maha and antar:
+        facts.append(
+            f"वर्तमान में {_hindi_term(str(maha))} की महादशा और {_hindi_term(str(antar))} की अंतरदशा चल रही है।"
+        )
+    return facts
+
+
 def _calculation_summary(
     reading_lens: dict[str, Any], chart_context: dict[str, Any], response_language: str,
 ) -> str:
@@ -830,7 +870,7 @@ def _timing_subject(timing: dict[str, Any], hindi: bool) -> str:
     domain = str(timing.get("domain") or "")
     if hindi:
         return {
-            "marriage and relationships": "विवाह",
+            "relationships and marriage": "विवाह",
             "career and work": "नौकरी या करियर",
             "children and family growth": "संतान से जुड़ी बात",
             "money and resources": "धन और कामकाज",
@@ -838,7 +878,24 @@ def _timing_subject(timing: dict[str, Any], hindi: bool) -> str:
     return domain or "this question"
 
 
-def _timing_addendum(timing: dict[str, Any] | None, response_language: str) -> str:
+def _has_relevant_jupiter_gochar(
+    timing: dict[str, Any], current_gochar: dict[str, Any] | None,
+) -> bool:
+    """Use Guru-gochar wording only when its calculated house is relevant."""
+    if not current_gochar:
+        return False
+    relevant_houses = {int(house) for house in timing.get("relevant_houses", [])}
+    for planet in current_gochar.get("planets", []):
+        if planet.get("name") == "Jupiter" and int(planet.get("house_from_lagna", 0)) in relevant_houses:
+            return True
+    return False
+
+
+def _timing_addendum(
+    timing: dict[str, Any] | None,
+    response_language: str,
+    current_gochar: dict[str, Any] | None = None,
+) -> str:
     """Return the server-calculated month-year timing paragraph."""
     if timing is None:
         return ""
@@ -852,7 +909,7 @@ def _timing_addendum(timing: dict[str, Any] | None, response_language: str) -> s
             start = _format_timing_boundary(str(broad_window["start"]), hindi)
             end = _format_timing_boundary(str(broad_window["end"]), hindi)
             return (
-                f"उपलब्ध दशा-गणना के आधार पर, {start} से {end} के बीच {subject} के लिए व्यापक अनुकूल संभावना बनती है।"
+                f"उपलब्ध दशा-गणना के हिसाब से, {start} से {end} के बीच {subject} के लिए व्यापक अनुकूल संभावना बनती है।"
                 if hindi else
                 f"A broad possibility for {subject} is visible from {start} to {end}."
             )
@@ -862,13 +919,13 @@ def _timing_addendum(timing: dict[str, Any] | None, response_language: str) -> s
     start = _format_timing_boundary(str(selected["start"]), hindi)
     end = _format_timing_boundary(str(selected["end"]), hindi)
     if hindi:
-        maha = _hindi_term(str(selected.get("mahadasha_lord") or ""))
-        antar = _hindi_term(str(selected.get("antardasha_lord") or ""))
         dasha_basis = (
-            f"वर्तमान {maha} की महादशा और {antar} की अंतरदशा के आधार पर, "
-            if maha and antar else
-            "उपलब्ध दशा-गणना के आधार पर, "
+            "दशा और गुरु के गोचर के हिसाब से, "
+            if _has_relevant_jupiter_gochar(timing, current_gochar) else
+            "दशा के हिसाब से, "
         )
+        if subject == "विवाह":
+            return f"{dasha_basis}{start} से {end} के बीच आपका रिश्ता पक्का होने और विवाह संपन्न होने के सबसे प्रबल योग बन रहे हैं।"
         return f"{dasha_basis}{start} से {end} के बीच {subject} के लिए अनुकूल और प्रबल संभावना बनती है।"
     return (
         f"A relatively supportive possibility for {subject} is visible from {start} to {end}."
@@ -985,6 +1042,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     if response_language.startswith("Hindi") and chart_context.get("current_gochar"):
         calculated_facts["current_gochar"] = _hindi_gochar_context(chart_context["current_gochar"])
     calculated_facts["verified_reading_lens"] = reading_lens
+    first_paragraph_facts = _first_paragraph_verified_facts(reading_lens, chart_context, response_language)
     # Chart facts remain available to the model, but are woven into the
     # consultation paragraph instead of being rendered as a separate
     # calculation block above the answer.
@@ -996,6 +1054,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     business_decision_question = any(keyword in lowered_question for keyword in ("business", "vyapar", "व्यापार", "बिजनेस"))
     answer_blueprint = {
         "intent": _question_intent(request.question),
+        "first_paragraph_verified_facts": first_paragraph_facts,
         "required_flow": (
             ["one natural consultation paragraph", "server highlighted timing paragraph"]
             if timing else
@@ -1033,7 +1092,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         f"{item['source']} · {item['section']}" if item["section"] else item["source"]
         for item in references
     ))
-    return messages, sources, _timing_addendum(timing, response_language), calculation_summary
+    return messages, sources, _timing_addendum(timing, response_language, chart_context.get("current_gochar")), calculation_summary
 
 
 def _completion_headers(settings: Settings) -> dict[str, str]:
