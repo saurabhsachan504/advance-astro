@@ -289,7 +289,7 @@ async def astro_chat(request: AstroChatRequest) -> AstroChatResponse:
 async def astro_chat_stream(request: AstroChatRequest) -> StreamingResponse:
     """Stream a local vLLM answer so the chat starts rendering immediately."""
     try:
-        messages, sources, timing_addendum, calculation_lines = await prepare_astro_chat(request, settings)
+        messages, sources, timing_addendum = await prepare_astro_chat(request, settings)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     is_hindi_request = should_reply_in_hindi(request.question)
@@ -301,7 +301,6 @@ async def astro_chat_stream(request: AstroChatRequest) -> StreamingResponse:
             normalize_hindi=is_hindi_request,
             require_english=not is_hindi_request,
             timing_addendum=timing_addendum,
-            calculation_lines=calculation_lines,
         ),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "Connection": "keep-alive", "X-Accel-Buffering": "no"},

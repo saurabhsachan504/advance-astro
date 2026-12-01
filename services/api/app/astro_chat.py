@@ -51,8 +51,8 @@ Write polished chat-ready text. Do not use Markdown syntax: never output **, *, 
 tables. Do not use numbered lists. Do not repeat the question or give an unnecessarily long report unless
 the visitor specifically asks for detail.
 
-Natural Consultation Mode is always on. The server places the exact calculated fact lines above your reply.
-Write one normal focused answer paragraph only. Do not repeat those fact lines; do not add a second paragraph,
+Natural Consultation Mode is always on. Write one normal focused answer paragraph only. Begin naturally with
+the one or two relevant calculated chart facts, then give the direct answer. Do not add a second paragraph,
 a remedy, a list, or an unrelated life area. Do not add a heading before that paragraph.
 The paragraph must answer only the visitor's particular question in warm, cautious language. Sound attentive
 and conversational, but do not imitate a named astrologer, claim special insight, call the visitor "beta", or
@@ -60,9 +60,9 @@ manufacture personal struggles for dramatic effect. A short answer with actual c
 a long generic reading.
 
 Question-focus rule: answer only the life area the visitor asked about. Do not add unrelated details about
-marriage, career, money, spouse, children, remedies, or another topic. The server's calculation lines contain
-only the relevant house lord, its sign/house, relevant significator, current dasha/antardasha, or supplied
-transit. Put the single direct conclusion in the one unlabelled paragraph. For a timing question, the
+marriage, career, money, spouse, children, remedies, or another topic. Mention only the relevant house lord,
+its sign/house, relevant significator, current dasha/antardasha, or supplied transit. Put the single direct
+conclusion in the one unlabelled paragraph. For a timing question, the
 deterministic timing line supplied after your reply is mandatory: do not omit it or add a different date. For
 a non-timing question, do not volunteer a month, year, or time window.
 
@@ -84,7 +84,7 @@ same warm consultation flow in clear natural English without imitating Indian-la
 
 Every answer must meet this response-quality contract:
 - Return exactly one unlabelled paragraph with the direct, plain-language answer to the visitor's actual
-  question. The server renders the concise, relevant calculation lines before it.
+  question, including one or two concise relevant calculated facts at its beginning.
 - Include only the calculated facts that are relevant to that question. Never list unrelated planets, houses,
   dashas, or sources simply because they are available in the context.
 - Clearly separate a calculation fact from its cautious traditional interpretation. Treat a transit or dasha
@@ -615,65 +615,6 @@ def _verified_reading_lens(question: str, chart_context: dict[str, Any]) -> dict
     }
 
 
-_HINDI_HOUSE_ORDINALS = (
-    "", "प्रथम", "द्वितीय", "तृतीय", "चतुर्थ", "पंचम", "षष्ठ", "सप्तम",
-    "अष्टम", "नवम", "दशम", "एकादश", "द्वादश",
-)
-
-
-def _required_calculation_lines(
-    reading_lens: dict[str, Any], chart_context: dict[str, Any], response_language: str,
-) -> list[str]:
-    """Build the short, verifiable chart facts shown above every consultation.
-
-    Keeping these deterministic stops the model from turning a fact line into an
-    unsupported interpretation, while leaving it free to write the natural
-    consultation paragraph below.
-    """
-    hindi = response_language.startswith("Hindi")
-    lines: list[str] = []
-    for item in reading_lens.get("relevant_houses_and_lords", [])[:2]:
-        house = int(item["house_from_lagna"])
-        lord = str(item["lord"])
-        lord_sign = item.get("lord_sign")
-        lord_house = item.get("lord_house_from_lagna")
-        if not lord_sign or not lord_house:
-            continue
-        if hindi:
-            lines.append(
-                f"{_HINDI_HOUSE_ORDINALS[house]} भाव की राशि {_hindi_term(str(item['sign']))} है और उसके स्वामी "
-                f"{_hindi_term(lord)} {_hindi_term(str(lord_sign))} राशि के {_HINDI_HOUSE_ORDINALS[int(lord_house)]} भाव में हैं।"
-            )
-        else:
-            lines.append(
-                f"The {house}th house is {item['sign']}; its lord {lord} is in {lord_sign} in the {lord_house}th house."
-            )
-
-    active_period = chart_context.get("current_vimshottari_period") or {}
-    maha = active_period.get("lord")
-    antar = active_period.get("antardasha_lord")
-    if maha and antar:
-        lines.append(
-            f"वर्तमान में {_hindi_term(str(maha))} की महादशा और {_hindi_term(str(antar))} की अंतरदशा चल रही है।"
-            if hindi else
-            f"The current Vimshottari period is {maha} mahadasha with {antar} antardasha."
-        )
-    elif maha:
-        lines.append(
-            f"वर्तमान में {_hindi_term(str(maha))} की महादशा चल रही है।"
-            if hindi else
-            f"The current Vimshottari period is {maha} mahadasha."
-        )
-
-    if len(lines) < 2:
-        ascendant_sign = str(chart_context["ascendant"]["sign"])
-        lines.insert(
-            0,
-            f"लग्न राशि {_hindi_term(ascendant_sign)} है।" if hindi else f"The ascendant is {ascendant_sign}."
-        )
-    return lines[:3]
-
-
 def _needs_transit(question: str) -> bool:
     if _question_intent(question) == "timing":
         return True
@@ -739,7 +680,7 @@ def _timing_subject(timing: dict[str, Any], hindi: bool) -> str:
     domain = str(timing.get("domain") or "")
     if hindi:
         return {
-            "marriage and relationships": "विवाह और रिश्ते",
+            "marriage and relationships": "विवाह",
             "career and work": "नौकरी या करियर",
             "children and family growth": "संतान से जुड़ी बात",
             "money and resources": "धन और कामकाज",
@@ -761,7 +702,7 @@ def _timing_addendum(timing: dict[str, Any] | None, response_language: str) -> s
             start = _format_timing_boundary(str(broad_window["start"]), hindi)
             end = _format_timing_boundary(str(broad_window["end"]), hindi)
             return (
-                f"{start} से {end} के बीच {subject} के लिए व्यापक संभावना बनती है।"
+                f"आपकी कुंडली के अनुसार, {subject} के अनुकूल समय के लिए {start} से {end} के बीच का समय एक व्यापक संभावित अवधि बन सकती है।"
                 if hindi else
                 f"A broad possibility for {subject} is visible from {start} to {end}."
             )
@@ -771,22 +712,20 @@ def _timing_addendum(timing: dict[str, Any] | None, response_language: str) -> s
     start = _format_timing_boundary(str(selected["start"]), hindi)
     end = _format_timing_boundary(str(selected["end"]), hindi)
     if hindi:
-        return f"{start} से {end} के बीच {subject} के लिए अपेक्षाकृत अनुकूल संभावना बनती है।"
+        return f"आपकी कुंडली के अनुसार, {subject} के अनुकूल समय के लिए {start} से {end} के बीच का समय एक संभावित और सहायक अवधि बन सकती है।"
     return (
         f"A relatively supportive possibility for {subject} is visible from {start} to {end}."
     )
 
 
-def _format_consultation_reply(answer: str, calculation_lines: list[str]) -> str:
-    """Guarantee the compact calculation-lines-plus-one-paragraph chat format."""
+def _format_consultation_reply(answer: str) -> str:
+    """Keep the consultation reply to one clean, direct paragraph."""
     body = answer.replace("[[ANSWER]]", "").replace("[[/ANSWER]]", "").strip()
     body = re.sub(r"^(?:उत्तर|Answer)\s*:\s*", "", body, flags=re.IGNORECASE)
     # The model is asked for one paragraph. Flatten accidental line breaks so
     # the browser always shows the requested single direct-answer paragraph.
     body = re.sub(r"\s+", " ", body).strip()
-    if not calculation_lines:
-        return body
-    return "\n".join(calculation_lines) + f"\n\n{body}"
+    return body
 
 
 def _with_timing_addendum(answer: str, timing_addendum: str) -> str:
@@ -796,7 +735,7 @@ def _with_timing_addendum(answer: str, timing_addendum: str) -> str:
     return f"{answer.rstrip()} [[TIMING::{timing_addendum.strip()}]]"
 
 
-async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> tuple[list[dict[str, str]], list[str], str, list[str]]:
+async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> tuple[list[dict[str, str]], list[str], str]:
     """Prepare trusted calculation context before opening an LLM response stream."""
     if not settings.llm_base_url or not settings.llm_model:
         raise HTTPException(status_code=503, detail="Astro AI is not configured yet. Set LLM_BASE_URL and LLM_MODEL for the local vLLM server.")
@@ -830,20 +769,18 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     if response_language.startswith("Hindi") and chart_context.get("current_gochar"):
         calculated_facts["current_gochar"] = _hindi_gochar_context(chart_context["current_gochar"])
     reading_lens = _verified_reading_lens(request.question, chart_context)
-    calculation_lines = _required_calculation_lines(reading_lens, chart_context, response_language)
     calculated_facts["verified_reading_lens"] = reading_lens
-    calculated_facts["required_calculation_lines"] = calculation_lines
     timing = _timing_windows(request.question, chart_context)
     if timing:
         calculated_facts["potential_timing_windows"] = timing
     answer_blueprint = {
         "intent": _question_intent(request.question),
         "required_flow": (
-            ["server-generated calculation lines", "one unlabelled focused answer paragraph", "required calculated timing sentence"]
+            ["one focused paragraph with relevant calculated facts", "required calculated timing sentence"]
             if timing else
-            ["server-generated calculation lines", "one unlabelled focused answer paragraph", "no extra paragraph or unrelated life area"]
+            ["one focused paragraph with relevant calculated facts", "no extra paragraph or unrelated life area"]
         ),
-        "style": "Return only the one direct answer paragraph. The server shows calculation lines above it and renders only its calculated timing sentence in a different colour.",
+        "style": "Return one direct paragraph only. The server renders only its calculated timing sentence in a different colour.",
         "consultation_guardrails": [
             "Use a warm, plain-language consultation voice without asserting unseen facts.",
             "For timing, the server appends the only allowed time period; do not add another month, year, or date.",
@@ -868,7 +805,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         f"{item['source']} · {item['section']}" if item["section"] else item["source"]
         for item in references
     ))
-    return messages, sources, _timing_addendum(timing, response_language), calculation_lines
+    return messages, sources, _timing_addendum(timing, response_language)
 
 
 def _completion_headers(settings: Settings) -> dict[str, str]:
@@ -918,7 +855,7 @@ def _english_fallback() -> str:
 
 
 async def answer_astro_question(request: AstroChatRequest, settings: Settings) -> dict[str, Any]:
-    messages, sources, timing_addendum, calculation_lines = await prepare_astro_chat(request, settings)
+    messages, sources, timing_addendum = await prepare_astro_chat(request, settings)
     answer = await _complete_astro_answer(messages, settings)
     if should_reply_in_hindi(request.question):
         answer = _normalise_hindi_reply(answer)
@@ -926,7 +863,7 @@ async def answer_astro_question(request: AstroChatRequest, settings: Settings) -
         retry = await _english_only_retry(messages, settings)
         answer = retry if not _contains_devanagari(retry) else _english_fallback()
     answer = _clean_chat_markdown(answer)
-    answer = _format_consultation_reply(answer, calculation_lines)
+    answer = _format_consultation_reply(answer)
     answer = _with_timing_addendum(answer, timing_addendum)
     return {"answer": answer, "sources": sources, "rag_used": bool(sources)}
 
@@ -942,7 +879,6 @@ async def stream_astro_answer(
     normalize_hindi: bool = False,
     require_english: bool = False,
     timing_addendum: str = "",
-    calculation_lines: list[str] | None = None,
 ) -> AsyncIterator[str]:
     """Forward vLLM's OpenAI stream as small browser-safe Server-Sent Events."""
     payload = {"model": settings.llm_model, "messages": messages, "temperature": 0.20, "max_tokens": 360, "stream": True}
@@ -981,7 +917,7 @@ async def stream_astro_answer(
         # The browser receives an authoritative final replacement after streaming.
         # This keeps the first response responsive while guaranteeing that a Hindi
         # answer cannot retain a Latin-script word split across stream chunks.
-        replacement = _format_consultation_reply(_normalise_hindi_reply(cleaned_answer), calculation_lines or [])
+        replacement = _format_consultation_reply(_normalise_hindi_reply(cleaned_answer))
         yield _sse({"replace": _with_timing_addendum(replacement, timing_addendum)})
     elif raw_answer and require_english and _contains_devanagari(raw_answer):
         try:
@@ -991,11 +927,11 @@ async def stream_astro_answer(
         # Preserve streaming responsiveness, then replace only a wrong-language
         # answer before completion so an English visitor never keeps Hindi text.
         replacement = retry if retry and not _contains_devanagari(retry) else _english_fallback()
-        replacement = _format_consultation_reply(_clean_chat_markdown(replacement), calculation_lines or [])
+        replacement = _format_consultation_reply(_clean_chat_markdown(replacement))
         yield _sse({"replace": _with_timing_addendum(replacement, timing_addendum)})
     elif raw_answer:
         # Keep normal token streaming responsive, then replace formatting leaked
         # by the model before the browser marks the reply as complete.
-        replacement = _format_consultation_reply(cleaned_answer, calculation_lines or [])
+        replacement = _format_consultation_reply(cleaned_answer)
         yield _sse({"replace": _with_timing_addendum(replacement, timing_addendum)})
     yield _sse({"done": True, "sources": sources, "rag_used": bool(sources)})
