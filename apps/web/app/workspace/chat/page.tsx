@@ -63,7 +63,7 @@ export default function AstroChatPage() {
     setMessages((current) => [...current, { from: "user", text: question }]);
     setInput(""); setLoading(true);
     try {
-      const response = await fetch("/api/v1/astro/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question, profile_name: profile.name, relationship: profile.relationship || "Profile", marital_status: profile.marital_status || "unknown", children_status: profile.children_status || "unknown", birth_datetime: profile.birth_datetime, timezone: profile.timezone, latitude: profile.latitude, longitude: profile.longitude, history: priorMessages.map((message) => ({ role: message.from === "user" ? "user" : "assistant", content: message.text.slice(0, 1500) })) }) });
+      const response = await fetch("/api/v1/astro/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question, profile_reference: profile.id, profile_name: profile.name, relationship: profile.relationship || "Profile", marital_status: profile.marital_status || "unknown", children_status: profile.children_status || "unknown", birth_datetime: profile.birth_datetime, timezone: profile.timezone, latitude: profile.latitude, longitude: profile.longitude, history: priorMessages.map((message) => ({ role: message.from === "user" ? "user" : "assistant", content: message.text.slice(0, 1500) })) }) });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || typeof payload.answer !== "string") throw new Error(payload.detail || "Astro AI could not reply right now.");
       const hindi = shouldUseHindiReply(question);

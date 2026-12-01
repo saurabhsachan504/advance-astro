@@ -483,6 +483,7 @@ export default function WorkspacePage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           question,
+          profile_reference: profile.id,
           profile_name: profile.name,
           relationship: profile.relationship,
           marital_status: profile.marital_status || "unknown",

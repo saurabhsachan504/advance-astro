@@ -93,6 +93,7 @@ class AstroChatHistoryMessage(BaseModel):
 
 class AstroChatRequest(ChartRequest):
     question: str = Field(min_length=2, max_length=1200)
+    profile_reference: str | None = Field(default=None, min_length=3, max_length=128)
     profile_name: str = Field(default="this profile", min_length=1, max_length=80)
     relationship: str = Field(default="Profile", min_length=1, max_length=60)
     marital_status: Literal["unknown", "single", "engaged", "married", "separated", "divorced", "widowed"] = "unknown"

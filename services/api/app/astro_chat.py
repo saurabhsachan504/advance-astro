@@ -14,6 +14,7 @@ from fastapi import HTTPException
 from .advanced import SIGN_LORDS, gochar, kp_studio, kundli, vimshottari_dasha
 from .astrology import SIGNS, VIMSHOTTARI_LORDS, VIMSHOTTARI_YEARS, calculate_chart
 from .config import Settings
+from .profile_ledger import chart_fingerprint, evidence_by_domain, load_evidence, save_evidence
 from .rag import expand_query, infer_topics, is_configured, retrieve
 from .rule_engine import evaluate_rule_engine, focus_rule_summary
 from .schemas import AstroChatRequest, DashaRequest, KPRequest, KundliRequest, TransitRequest
@@ -994,6 +995,7 @@ def _apply_family_timing_sequence(
     timing: dict[str, Any] | None,
     marriage_timing: dict[str, Any] | None,
     life_context: dict[str, Any],
+    stored_marriage_windows: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any] | None:
     """Prevent an unmarried profile's child window from preceding marriage."""
     if not timing or str(timing.get("domain")) != "children and family growth":
@@ -1003,7 +1005,7 @@ def _apply_family_timing_sequence(
 
     adjusted = dict(timing)
     adjusted["requires_marriage_first"] = True
-    marriage_windows = (marriage_timing or {}).get("candidate_windows") or []
+    marriage_windows = (marriage_timing or {}).get("candidate_windows") or stored_marriage_windows or []
     if not marriage_windows:
         adjusted["candidate_windows"] = []
         adjusted["broad_window"] = None
@@ -1021,6 +1023,81 @@ def _apply_family_timing_sequence(
     adjusted["broad_window"] = None
     adjusted["dependency_notice"] = "प्रोफाइल के अनुसार विवाह पहले अपेक्षित है; उपलब्ध गणना में विवाह के बाद संतान के लिए अलग समय-खंड अभी स्पष्ट नहीं है।"
     return adjusted
+
+
+def _stored_timing_windows(entry: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """Read only valid, chart-bound timing metadata from a prior ledger entry."""
+    if not isinstance(entry, dict):
+        return []
+    timing = entry.get("timing")
+    if not isinstance(timing, dict):
+        return []
+    windows = timing.get("candidate_windows")
+    if not isinstance(windows, list):
+        return []
+    return [
+        window
+        for window in windows
+        if isinstance(window, dict)
+        and isinstance(window.get("start"), str)
+        and isinstance(window.get("end"), str)
+    ]
+
+
+def _ledger_evidence(
+    domain: str | None,
+    life_context: dict[str, Any],
+    reading_lens: dict[str, Any],
+    advanced_cross_check: dict[str, Any],
+    timing: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Build small deterministic evidence for same-chart cross-question consistency.
+
+    The ledger intentionally contains no message text, generated answer, name,
+    or inferred life event. It is evidence, not a prediction cache.
+    """
+    relevant_houses = []
+    for item in reading_lens.get("relevant_houses_and_lords", []):
+        if isinstance(item, dict):
+            relevant_houses.append({
+                key: item.get(key)
+                for key in ("house_from_lagna", "sign", "lord", "lord_sign", "lord_house_from_lagna")
+            })
+
+    topic_varga = advanced_cross_check.get("topic_varga_vimshopaka", {}) if isinstance(advanced_cross_check, dict) else {}
+    relevant_planets = []
+    for item in topic_varga.get("relevant_planets", []) if isinstance(topic_varga, dict) else []:
+        if isinstance(item, dict):
+            relevant_planets.append({
+                key: item.get(key)
+                for key in ("planet", "score", "band", "topic_varga", "relationship")
+            })
+
+    windows = []
+    if isinstance(timing, dict):
+        for item in timing.get("candidate_windows", [])[:3]:
+            if isinstance(item, dict) and isinstance(item.get("start"), str) and isinstance(item.get("end"), str):
+                windows.append({
+                    key: item.get(key)
+                    for key in ("start", "end", "mahadasha_lord", "antardasha_lord", "pratyantardasha_lord", "support_score")
+                })
+    return {
+        "domain": domain,
+        "evidence_version": "v1",
+        "profile_facts": {
+            "marital_status": life_context.get("marital_status"),
+            "children_status": life_context.get("children_status"),
+        },
+        "relevant_houses_and_lords": relevant_houses,
+        "topic_varga_vimshopaka": {
+            "division": topic_varga.get("division") if isinstance(topic_varga, dict) else None,
+            "relevant_planets": relevant_planets,
+        },
+        "timing": {
+            "candidate_windows": windows,
+            "requires_marriage_first": bool(timing and timing.get("requires_marriage_first")),
+        },
+    }
 
 
 def _timing_question_focus(question: str, domain: str) -> str:
@@ -1577,11 +1654,12 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         for item in passages
     ]
     history = [{"role": item.role, "content": item.content} for item in request.history[-8:]]
+    question_domain = _reading_domain(request.question, infer_topics(request.question))
     reading_lens = _verified_reading_lens(request.question, chart_context)
     advanced_cross_check = _advanced_cross_check(
         request,
         settings,
-        _reading_domain(request.question, infer_topics(request.question)),
+        question_domain,
         reading_lens.get("relevant_houses_and_lords", []),
         reading_lens.get("natural_significators", []),
     )
@@ -1608,6 +1686,15 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     calculation_summary = ""
     life_context = _profile_life_context(request)
     calculated_facts["profile_life_context"] = life_context
+    fingerprint = chart_fingerprint(request)
+    prior_evidence = evidence_by_domain(load_evidence(request.profile_reference, fingerprint))
+    # Raw entries remain deterministic server-side state. The model receives
+    # only the policy and the domains already grounded in this exact chart.
+    calculated_facts["profile_consistency"] = {
+        "enabled": bool(request.profile_reference),
+        "stored_domains_for_same_chart": sorted(prior_evidence),
+        "policy": "Explicit profile status and recent user statements override chart inference; stored evidence is same-chart calculation context only.",
+    }
     timing = _timing_windows(request.question, chart_context, advanced_cross_check)
     if timing and str(timing.get("domain")) == "children and family growth" and life_context["children_require_marriage_first"]:
         marriage_lens = _verified_reading_lens("meri shadi kab hogi?", chart_context)
@@ -1619,7 +1706,12 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
             marriage_lens.get("natural_significators", []),
         )
         marriage_timing = _timing_windows("meri shadi kab hogi?", chart_context, marriage_cross_check)
-        timing = _apply_family_timing_sequence(timing, marriage_timing, life_context)
+        timing = _apply_family_timing_sequence(
+            timing,
+            marriage_timing,
+            life_context,
+            _stored_timing_windows(prior_evidence.get("relationships")),
+        )
     if timing:
         candidates = timing.get("candidate_windows") or []
         if candidates:
@@ -1645,7 +1737,12 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         calculated_facts["potential_timing_windows"] = timing
     lowered_question = request.question.casefold()
     business_decision_question = any(keyword in lowered_question for keyword in ("business", "vyapar", "व्यापार", "बिजनेस"))
-    question_domain = _reading_domain(request.question, infer_topics(request.question))
+    save_evidence(
+        request.profile_reference,
+        fingerprint,
+        question_domain,
+        _ledger_evidence(question_domain, life_context, reading_lens, advanced_cross_check, timing),
+    )
     answer_blueprint = {
         "intent": _question_intent(request.question),
         "question_domain": question_domain,

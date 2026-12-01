@@ -360,6 +360,31 @@ def test_single_profile_cannot_receive_child_timing_before_marriage():
     assert result["candidate_windows"][0]["start"].startswith("2029-01")
 
 
+def test_single_profile_uses_stored_marriage_window_when_current_chart_has_no_candidate():
+    request = SimpleNamespace(
+        marital_status="single",
+        children_status="no_children",
+        question="meri santan sukh ke yog kab hain?",
+        history=[],
+    )
+    context = _profile_life_context(request)
+    children = {
+        "domain": "children and family growth",
+        "candidate_windows": [
+            {"start": "2027-05-01T00:00:00+05:30", "end": "2027-07-31T00:00:00+05:30"},
+            {"start": "2029-01-01T00:00:00+05:30", "end": "2029-03-31T00:00:00+05:30"},
+        ],
+    }
+    stored_marriage_windows = [
+        {"start": "2028-09-01T00:00:00+05:30", "end": "2028-11-30T00:00:00+05:30"},
+    ]
+
+    result = _apply_family_timing_sequence(children, None, context, stored_marriage_windows)
+
+    assert result is not None
+    assert result["candidate_windows"][0]["start"].startswith("2029-01")
+
+
 def test_latest_explicit_chat_status_overrides_saved_profile_status():
     request = SimpleNamespace(
         marital_status="single",
