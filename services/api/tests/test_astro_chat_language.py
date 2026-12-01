@@ -86,7 +86,8 @@ def test_consultation_formatter_removes_duplicate_recap_and_model_timing():
     model_reply = (
         "दशम भाव की राशि कर्क है और उसके स्वामी चंद्र सिंह राशि में हैं। "
         "वर्तमान में राहु की महादशा और बुध की अंतरदशा चल रही है। "
-        "देखिए, व्यवसाय को धीरे-धीरे परखना बेहतर रहेगा। "
+        "देखिए, व्यवसाय को धीरे-धीरे परखना बेहतर रहेगा। वर्तमान में राहु की महादशा और बुध की अंतरदशा चल रही है। "
+        "बुध का उच्च होना आपकी संवाद क्षमता दिखाता है। "
         "दिसंबर 2026 से नवंबर 2028 तक संभावित अनुकूल समय का संकेत मिलता है।"
     )
 
@@ -94,6 +95,8 @@ def test_consultation_formatter_removes_duplicate_recap_and_model_timing():
 
     assert result.startswith("SERVER FACTS\n\nदेखिए, व्यवसाय को धीरे-धीरे परखना बेहतर रहेगा।")
     assert "दशम भाव की राशि" not in result
+    assert "महादशा" not in result
+    assert "उच्च होना" not in result
     assert "दिसंबर 2026" not in result
 
 

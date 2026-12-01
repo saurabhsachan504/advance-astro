@@ -891,8 +891,20 @@ def _format_consultation_reply(
             body = f"{marker}{focused}".strip()
 
     sentences = [part.strip() for part in re.split(r"(?<=[।.!?])\s+", body) if part.strip()]
-    unsupported_claims = ("उच्च के", "नीच के", "मंगलीक", "मजबूत हैं", "कमजोर हैं", "exalted", "debilitated", "manglik")
+    unsupported_claims = (
+        "उच्च के", "उच्च होना", "नीच के", "नीच होना", "मंगलीक", "मजबूत हैं", "कमजोर हैं",
+        "exalted", "debilitated", "manglik",
+    )
     sentences = [sentence for sentence in sentences if not any(token in sentence.casefold() for token in unsupported_claims)]
+    if calculation_summary:
+        # The visible summary has already supplied the D1 house-lord positions
+        # and active dasha. Keep the model paragraph focused on the direct
+        # answer rather than repeating those facts in different words.
+        sentences = [
+            sentence for sentence in sentences
+            if not ("महादशा" in sentence and "अंतरदशा" in sentence)
+            and not ("भाव" in sentence and "स्वामी" in sentence and any(term in sentence for term in ("स्थित", "होना", "राशि")))
+        ]
     if has_server_timing:
         month_or_year = re.compile(
             r"\b20\d{2}\b|जनवरी|फ़रवरी|मार्च|अप्रैल|मई|जून|जुलाई|अगस्त|सितंबर|अक्टूबर|नवंबर|दिसंबर|"
