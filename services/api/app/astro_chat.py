@@ -67,6 +67,13 @@ conclusion in the one unlabelled paragraph. For a timing question, the
 deterministic timing line supplied after your reply is mandatory: do not omit it or add a different date. For
 a non-timing question, do not volunteer a month, year, or time window.
 
+The answer_blueprint contains the exact server calculation summary already visible above your paragraph.
+Do not restate any house, sign, planet placement, mahadasha, or antardasha from that summary. For a timing
+question, do not write a generic timing conclusion either: give only the direct, cautious interpretation and
+leave every time statement to the server line. For a business decision question, begin with a clear, cautious
+recommendation about whether to explore business, employment, or a gradual side-business route; then give one
+chart-based reason. Do not name a specific industry unless the supplied facts directly support it.
+
 For a personal marriage, career, or future question, use this consultation voice: begin with a calm direct
 answer such as "देखिए" only when it sounds natural; connect one or two relevant chart facts in everyday
 language; then give the next practical step. When a calculated timing window is supplied, call it a
@@ -861,14 +868,44 @@ def _timing_addendum(timing: dict[str, Any] | None, response_language: str) -> s
     )
 
 
-def _format_consultation_reply(answer: str, calculation_summary: str = "") -> str:
-    """Keep the reply compact and reserve all timing text for the server marker."""
+def _format_consultation_reply(
+    answer: str,
+    calculation_summary: str = "",
+    has_server_timing: bool = False,
+) -> str:
+    """Keep the reply focused and reserve every timing statement for the server marker."""
     body = answer.replace("[[ANSWER]]", "").replace("[[/ANSWER]]", "").strip()
+    body = re.sub(r"\[\[(?:TIMING|टीआईएमआईएनजी)::.*?\]\]", "", body, flags=re.IGNORECASE | re.DOTALL)
     body = re.sub(r"^(?:उत्तर|Answer)\s*:\s*", "", body, flags=re.IGNORECASE)
     body = re.sub(r"(?:संभावित समय(?: अवधि)?|Potential timing)\s*:\s*[^।\n]+[।.]?", "", body, flags=re.IGNORECASE)
     # The model is asked for one paragraph. Flatten accidental line breaks so
     # the browser always shows the requested single direct-answer paragraph.
     body = re.sub(r"\s+", " ", body).strip()
+
+    # Smaller local models occasionally restate the factual lines even though
+    # the browser has already rendered them immediately above the answer.
+    marker = "देखिए,"
+    if marker in body:
+        leading, focused = body.split(marker, 1)
+        if any(token in leading for token in ("भाव की राशि", "महादशा", "अंतरदशा")):
+            body = f"{marker}{focused}".strip()
+
+    sentences = [part.strip() for part in re.split(r"(?<=[।.!?])\s+", body) if part.strip()]
+    unsupported_claims = ("उच्च के", "नीच के", "मंगलीक", "मजबूत हैं", "कमजोर हैं", "exalted", "debilitated", "manglik")
+    sentences = [sentence for sentence in sentences if not any(token in sentence.casefold() for token in unsupported_claims)]
+    if has_server_timing:
+        month_or_year = re.compile(
+            r"\b20\d{2}\b|जनवरी|फ़रवरी|मार्च|अप्रैल|मई|जून|जुलाई|अगस्त|सितंबर|अक्टूबर|नवंबर|दिसंबर|"
+            r"\b(?:january|february|march|april|may|june|july|august|september|october|november|december)\b",
+            re.IGNORECASE,
+        )
+        generic_timing = ("संभावित अनुकूल समय", "अनुकूल समय का संकेत", "समय का संकेत मिलता", "important time for", "favourable time is indicated")
+        sentences = [
+            sentence for sentence in sentences
+            if not month_or_year.search(sentence)
+            and not any(token in sentence.casefold() for token in generic_timing)
+        ]
+    body = " ".join(sentences).strip()
     return f"{calculation_summary}\n\n{body}".strip() if calculation_summary else body
 
 
@@ -930,8 +967,11 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     timing = _timing_windows(request.question, chart_context)
     if timing:
         calculated_facts["potential_timing_windows"] = timing
+    lowered_question = request.question.casefold()
+    business_decision_question = any(keyword in lowered_question for keyword in ("business", "vyapar", "व्यापार", "बिजनेस"))
     answer_blueprint = {
         "intent": _question_intent(request.question),
+        "already_displayed_calculation_summary": calculation_summary,
         "required_flow": (
             ["server calculation summary", "one focused answer paragraph", "required calculated timing sentence"]
             if timing else
@@ -940,11 +980,17 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         "style": "Return one direct paragraph only. The server places its calculation summary above it and renders only its calculated timing sentence in a different colour.",
         "consultation_guardrails": [
             "Use a warm, plain-language consultation voice without asserting unseen facts.",
+            "Do not repeat any fact from already_displayed_calculation_summary in the answer paragraph.",
             "For timing, the server appends the only allowed time period; do not add another month, year, or date.",
             "For a non-timing question, do not mention any month, year, or time window.",
             "Do not prescribe donations, mantras, gemstones, rituals, or paid services.",
         ],
     }
+    if business_decision_question:
+        answer_blueprint["business_decision_rule"] = (
+            "Start with a cautious direct recommendation about exploring business, employment, or a gradual side-business route. "
+            "Do not open with a calculation recap and do not name an industry without explicit supporting facts."
+        )
     user_context = {
         "profile": {"name": request.profile_name, "relationship": request.relationship},
         "question": request.question,
@@ -1020,7 +1066,7 @@ async def answer_astro_question(request: AstroChatRequest, settings: Settings) -
         retry = await _english_only_retry(messages, settings)
         answer = retry if not _contains_devanagari(retry) else _english_fallback()
     answer = _clean_chat_markdown(answer)
-    answer = _format_consultation_reply(answer, calculation_summary)
+    answer = _format_consultation_reply(answer, calculation_summary, bool(timing_addendum))
     answer = _with_timing_addendum(answer, timing_addendum)
     return {"answer": answer, "sources": sources, "rag_used": bool(sources)}
 
@@ -1075,7 +1121,7 @@ async def stream_astro_answer(
         # The browser receives an authoritative final replacement after streaming.
         # This keeps the first response responsive while guaranteeing that a Hindi
         # answer cannot retain a Latin-script word split across stream chunks.
-        replacement = _format_consultation_reply(_normalise_hindi_reply(cleaned_answer), calculation_summary)
+        replacement = _format_consultation_reply(_normalise_hindi_reply(cleaned_answer), calculation_summary, bool(timing_addendum))
         yield _sse({"replace": _with_timing_addendum(replacement, timing_addendum)})
     elif raw_answer and require_english and _contains_devanagari(raw_answer):
         try:
@@ -1085,11 +1131,11 @@ async def stream_astro_answer(
         # Preserve streaming responsiveness, then replace only a wrong-language
         # answer before completion so an English visitor never keeps Hindi text.
         replacement = retry if retry and not _contains_devanagari(retry) else _english_fallback()
-        replacement = _format_consultation_reply(_clean_chat_markdown(replacement), calculation_summary)
+        replacement = _format_consultation_reply(_clean_chat_markdown(replacement), calculation_summary, bool(timing_addendum))
         yield _sse({"replace": _with_timing_addendum(replacement, timing_addendum)})
     elif raw_answer:
         # Keep normal token streaming responsive, then replace formatting leaked
         # by the model before the browser marks the reply as complete.
-        replacement = _format_consultation_reply(cleaned_answer, calculation_summary)
+        replacement = _format_consultation_reply(cleaned_answer, calculation_summary, bool(timing_addendum))
         yield _sse({"replace": _with_timing_addendum(replacement, timing_addendum)})
     yield _sse({"done": True, "sources": sources, "rag_used": bool(sources)})

@@ -1,4 +1,4 @@
-from app.astro_chat import SYSTEM_PROMPT, _clean_chat_markdown, _contains_devanagari, _english_fallback, _question_intent, _response_language, _retrieval_query, _timing_addendum
+from app.astro_chat import SYSTEM_PROMPT, _clean_chat_markdown, _contains_devanagari, _english_fallback, _format_consultation_reply, _question_intent, _response_language, _retrieval_query, _timing_addendum
 
 
 def test_roman_hinglish_retrieval_query_has_canonical_topics():
@@ -80,6 +80,21 @@ def test_chat_markdown_is_removed_before_rendering():
     reply = "**Current facts**\n1. `Sun` in Scorpio\n- Review your options"
 
     assert _clean_chat_markdown(reply) == "Current facts\n\nSun in Scorpio\n\nReview your options"
+
+
+def test_consultation_formatter_removes_duplicate_recap_and_model_timing():
+    model_reply = (
+        "दशम भाव की राशि कर्क है और उसके स्वामी चंद्र सिंह राशि में हैं। "
+        "वर्तमान में राहु की महादशा और बुध की अंतरदशा चल रही है। "
+        "देखिए, व्यवसाय को धीरे-धीरे परखना बेहतर रहेगा। "
+        "दिसंबर 2026 से नवंबर 2028 तक संभावित अनुकूल समय का संकेत मिलता है।"
+    )
+
+    result = _format_consultation_reply(model_reply, "SERVER FACTS", has_server_timing=True)
+
+    assert result.startswith("SERVER FACTS\n\nदेखिए, व्यवसाय को धीरे-धीरे परखना बेहतर रहेगा।")
+    assert "दशम भाव की राशि" not in result
+    assert "दिसंबर 2026" not in result
 
 
 def test_consultation_style_is_part_of_the_model_contract():
