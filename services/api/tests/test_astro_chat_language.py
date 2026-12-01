@@ -88,6 +88,45 @@ def test_marriage_timing_mentions_guru_gochar_only_when_its_house_is_relevant():
     assert result.startswith("दशा और गुरु के गोचर के हिसाब से")
 
 
+def test_promotion_timing_uses_a_specific_highlighted_sentence():
+    timing = {
+        "domain": "career and work",
+        "question_focus": "promotion",
+        "relevant_houses": [10, 6, 2, 11],
+        "candidate_windows": [{"start": "2027-03-01T00:00:00+05:30", "end": "2027-08-31T00:00:00+05:30"}],
+    }
+    forecast_gochar = {"planets": [{"name": "Jupiter", "house_from_lagna": 10}]}
+
+    result = _timing_addendum(timing, "Hindi", forecast_gochar)
+
+    assert result.startswith("मार्च 2027 के बाद जैसे ही गुरु का गोचर आपके कर्म स्थान को देखेगा")
+    assert "पदोन्नति के प्रबल योग" in result
+
+
+def test_children_timing_uses_a_specific_highlighted_sentence():
+    timing = {
+        "domain": "children and family growth",
+        "relevant_houses": [5, 2, 11],
+        "candidate_windows": [{"start": "2027-06-01T00:00:00+05:30", "end": "2027-12-31T00:00:00+05:30"}],
+    }
+    forecast_gochar = {"planets": [{"name": "Jupiter", "house_from_lagna": 5}]}
+
+    result = _timing_addendum(timing, "Hindi", forecast_gochar)
+
+    assert result.startswith("दशा और गुरु के अनुकूल गोचर को मिलाकर देखें तो")
+    assert "संतान प्राप्ति" in result
+
+
+def test_malformed_model_timing_marker_is_removed_before_rendering():
+    result = _format_consultation_reply(
+        "देखिए, पदोन्नति के संकेत हैं। [[टीआईएमआईएनजी: उपलब्ध गणना के अनुसार, पदोन्नति के योग हैं।]]",
+        has_server_timing=True,
+    )
+
+    assert "[[" not in result
+    assert "टीआईएमआईएनजी" not in result
+
+
 def test_english_fallback_never_contains_hindi_script():
     assert not _contains_devanagari(_english_fallback())
 

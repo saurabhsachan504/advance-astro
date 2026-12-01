@@ -608,6 +608,17 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
     return next((topic for topic in _READING_DOMAINS if topic in topics), None)
 
 
+def _timing_question_focus(question: str, domain: str) -> str:
+    """Keep a calculated timing line limited to the visitor's actual event."""
+    lowered = question.casefold()
+    if domain == "career":
+        if any(term in lowered for term in ("promotion", "padonnati", "पदोन्नति")):
+            return "promotion"
+        if any(term in lowered for term in ("job", "naukri", "naukari", "नौकरी")):
+            return "job"
+    return domain
+
+
 def _timing_windows(question: str, chart_context: dict[str, Any]) -> dict[str, Any] | None:
     """Return transparent, bounded dasha windows for supported life domains.
 
@@ -647,6 +658,7 @@ def _timing_windows(question: str, chart_context: dict[str, Any]) -> dict[str, A
         }
     return {
         "domain": specification["label"],
+        "question_focus": _timing_question_focus(question, domain),
         "relevant_houses": list(specification["houses"]),
         "relevant_house_lords": sorted(relevant_lords),
         "natural_significators": sorted(significators),
@@ -878,17 +890,22 @@ def _timing_subject(timing: dict[str, Any], hindi: bool) -> str:
     return domain or "this question"
 
 
+def _jupiter_gochar_house(gochar_context: dict[str, Any] | None) -> int | None:
+    """Return Guru's calculated whole-sign house for a transit snapshot."""
+    if not gochar_context:
+        return None
+    for planet in gochar_context.get("planets", []):
+        house = planet.get("house_from_lagna")
+        if planet.get("name") == "Jupiter" and isinstance(house, int):
+            return house
+    return None
+
+
 def _has_relevant_jupiter_gochar(
     timing: dict[str, Any], current_gochar: dict[str, Any] | None,
 ) -> bool:
     """Use Guru-gochar wording only when its calculated house is relevant."""
-    if not current_gochar:
-        return False
-    relevant_houses = {int(house) for house in timing.get("relevant_houses", [])}
-    for planet in current_gochar.get("planets", []):
-        if planet.get("name") == "Jupiter" and int(planet.get("house_from_lagna", 0)) in relevant_houses:
-            return True
-    return False
+    return _jupiter_gochar_house(current_gochar) in {int(house) for house in timing.get("relevant_houses", [])}
 
 
 def _timing_addendum(
@@ -919,13 +936,25 @@ def _timing_addendum(
     start = _format_timing_boundary(str(selected["start"]), hindi)
     end = _format_timing_boundary(str(selected["end"]), hindi)
     if hindi:
+        domain = str(timing.get("domain") or "")
+        question_focus = str(timing.get("question_focus") or domain)
+        forecast_gochar = timing.get("forecast_gochar") or current_gochar
+        jupiter_house = _jupiter_gochar_house(forecast_gochar)
         dasha_basis = (
             "दशा और गुरु के गोचर के हिसाब से, "
-            if _has_relevant_jupiter_gochar(timing, current_gochar) else
+            if _has_relevant_jupiter_gochar(timing, forecast_gochar) else
             "दशा के हिसाब से, "
         )
         if subject == "विवाह":
             return f"{dasha_basis}{start} से {end} के बीच आपका रिश्ता पक्का होने और विवाह संपन्न होने के सबसे प्रबल योग बन रहे हैं।"
+        if domain == "career and work":
+            outcome = "पदोन्नति" if question_focus == "promotion" else "नई नौकरी मिलने"
+            if jupiter_house == 10:
+                return f"{start} के बाद जैसे ही गुरु का गोचर आपके कर्म स्थान को देखेगा और नई अंतरदशा सक्रिय होगी, आपके लिए {outcome} के प्रबल योग बनेंगे।"
+            return f"दशा के हिसाब से, {start} से {end} के बीच आपके लिए {outcome} के प्रबल योग बन रहे हैं।"
+        if domain == "children and family growth":
+            child_basis = "दशा और गुरु के अनुकूल गोचर को मिलाकर देखें तो, " if _has_relevant_jupiter_gochar(timing, forecast_gochar) else "दशा के हिसाब से, "
+            return f"{child_basis}{start} से {end} के बीच संतान प्राप्ति या परिवार में इस खुशखबरी के आने के सबसे प्रबल योग बन रहे हैं।"
         return f"{dasha_basis}{start} से {end} के बीच {subject} के लिए अनुकूल और प्रबल संभावना बनती है।"
     return (
         f"A relatively supportive possibility for {subject} is visible from {start} to {end}."
@@ -939,7 +968,7 @@ def _format_consultation_reply(
 ) -> str:
     """Keep the reply focused and reserve every timing statement for the server marker."""
     body = answer.replace("[[ANSWER]]", "").replace("[[/ANSWER]]", "").strip()
-    body = re.sub(r"\[\[(?:TIMING|टीआईएमआईएनजी)::.*?\]\]", "", body, flags=re.IGNORECASE | re.DOTALL)
+    body = re.sub(r"\[\[\s*(?:TIMING|टीआईएमआईएनजी)\s*:{1,2}.*?\]\]", "", body, flags=re.IGNORECASE | re.DOTALL)
     body = re.sub(r"^(?:उत्तर|Answer)\s*:\s*", "", body, flags=re.IGNORECASE)
     body = re.sub(r"(?:संभावित समय(?: अवधि)?|Potential timing)\s*:\s*[^।\n]+[।.]?", "", body, flags=re.IGNORECASE)
     # The model is asked for one paragraph. Flatten accidental line breaks so
@@ -1049,6 +1078,27 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     calculation_summary = ""
     timing = _timing_windows(request.question, chart_context)
     if timing:
+        candidates = timing.get("candidate_windows") or []
+        if candidates:
+            try:
+                forecast_at = datetime.fromisoformat(str(candidates[0]["start"])).replace(tzinfo=None)
+                forecast = gochar(
+                    TransitRequest(
+                        birth_datetime=request.birth_datetime,
+                        timezone=request.timezone,
+                        latitude=request.latitude,
+                        longitude=request.longitude,
+                        transit_datetime=forecast_at,
+                    ),
+                    settings,
+                )
+                timing["forecast_gochar"] = {
+                    "at": forecast["transit_local_datetime"],
+                    "planets": forecast["planets"],
+                }
+            except Exception:
+                # Dasha timing remains useful even when a transit snapshot is unavailable.
+                pass
         calculated_facts["potential_timing_windows"] = timing
     lowered_question = request.question.casefold()
     business_decision_question = any(keyword in lowered_question for keyword in ("business", "vyapar", "व्यापार", "बिजनेस"))
