@@ -489,6 +489,38 @@ def test_child_sequence_searches_all_dasha_candidates_before_the_display_cap():
     assert result["all_candidate_windows"][0]["start"].startswith("2030-01")
 
 
+def test_child_sequence_prefers_the_same_profile_marriage_window_already_shown():
+    request = SimpleNamespace(
+        marital_status="single",
+        children_status="no_children",
+        question="meri santan sukh ke yog kab hain?",
+        history=[],
+    )
+    context = _profile_life_context(request)
+    children = {
+        "domain": "children and family growth",
+        "candidate_windows": [
+            {"start": "2029-08-01T00:00:00+05:30", "end": "2029-10-31T00:00:00+05:30"},
+        ],
+    }
+    fresh_extended_horizon_marriage = {
+        "candidate_windows": [{"start": "2028-09-01T00:00:00+05:30", "end": "2028-11-30T00:00:00+05:30"}],
+    }
+    stored_shown_marriage = [
+        {"start": "2028-05-01T00:00:00+05:30", "end": "2028-05-31T00:00:00+05:30"},
+    ]
+
+    result = _apply_family_timing_sequence(
+        children,
+        fresh_extended_horizon_marriage,
+        context,
+        stored_shown_marriage,
+    )
+
+    assert result is not None
+    assert result["candidate_windows"][0]["start"].startswith("2029-08")
+
+
 def test_latest_explicit_chat_status_overrides_saved_profile_status():
     request = SimpleNamespace(
         marital_status="single",

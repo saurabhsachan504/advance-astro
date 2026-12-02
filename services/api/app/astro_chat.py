@@ -1010,7 +1010,10 @@ def _apply_family_timing_sequence(
 
     adjusted = dict(timing)
     adjusted["requires_marriage_first"] = True
-    marriage_windows = (marriage_timing or {}).get("candidate_windows") or stored_marriage_windows or []
+    # A same-profile marriage answer already shown to the visitor is the
+    # consistency anchor. A child query may use a longer search horizon, which
+    # can otherwise rank a different marriage period than the one just shown.
+    marriage_windows = stored_marriage_windows or (marriage_timing or {}).get("candidate_windows") or []
     if not marriage_windows:
         adjusted["all_candidate_windows"] = []
         adjusted["candidate_windows"] = []
@@ -1821,7 +1824,12 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     }
     timing = _timing_windows(request.question, chart_context, advanced_cross_check)
     if timing and str(timing.get("domain")) == "children and family growth" and life_context["children_require_marriage_first"]:
-        marriage_lens = _verified_reading_lens("meri shadi kab hogi?", chart_context)
+        # Use the exact default marriage horizon for the anchor. The child
+        # query needs a longer horizon to locate a 12-18 month follow-up, but
+        # it must not silently choose a different marriage period from the one
+        # a direct marriage question would show.
+        marriage_chart_context = _compact_chart_context(request, settings, timing_horizon_days=730)
+        marriage_lens = _verified_reading_lens("meri shadi kab hogi?", marriage_chart_context)
         marriage_cross_check = _advanced_cross_check(
             request,
             settings,
@@ -1830,7 +1838,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
             marriage_lens.get("natural_significators", []),
         )
         marriage_timing = _rank_timing_windows_with_transits(
-            _timing_windows("meri shadi kab hogi?", chart_context, marriage_cross_check),
+            _timing_windows("meri shadi kab hogi?", marriage_chart_context, marriage_cross_check),
             request,
             settings,
         )
