@@ -127,6 +127,24 @@ def test_hindi_timing_addendum_shows_the_calculated_window():
     assert "इस विषय" not in result
 
 
+def test_same_month_timing_renders_as_one_month_not_a_repeated_range():
+    result = _timing_addendum(
+        {
+            "domain": "relationships and marriage",
+            "candidate_windows": [
+                {
+                    "start": "2028-05-01T00:00:00+05:30",
+                    "end": "2028-05-31T00:00:00+05:30",
+                }
+            ],
+        },
+        "Hindi",
+    )
+
+    assert "मई 2028 में" in result
+    assert "मई 2028 से मई 2028" not in result
+
+
 def test_timing_without_a_clear_candidate_still_gives_a_broad_window():
     result = _timing_addendum(
         {"domain": "relationships and marriage", "candidate_windows": [], "broad_window": {"start": "2026-12-01T00:00:00+05:30", "end": "2028-11-30T00:00:00+05:30"}},

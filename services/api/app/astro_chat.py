@@ -1441,6 +1441,17 @@ def _format_timing_boundary(value: str, hindi: bool) -> str:
     return instant.strftime("%B %Y")
 
 
+def _format_timing_window(start_value: str, end_value: str, hindi: bool) -> str:
+    """Render a month-based window without the awkward 'May to May' form."""
+    start_instant = datetime.fromisoformat(start_value)
+    end_instant = datetime.fromisoformat(end_value)
+    start = _format_timing_boundary(start_value, hindi)
+    end = _format_timing_boundary(end_value, hindi)
+    if (start_instant.year, start_instant.month) == (end_instant.year, end_instant.month):
+        return f"{start} \u092e\u0947\u0902" if hindi else f"in {start}"
+    return f"{start} \u0938\u0947 {end} \u0915\u0947 \u092c\u0940\u091a" if hindi else f"from {start} to {end}"
+
+
 def _timing_subject(timing: dict[str, Any], hindi: bool) -> str:
     domain = str(timing.get("domain") or "")
     if hindi:
@@ -1497,18 +1508,17 @@ def _timing_addendum(
     if not windows:
         broad_window = timing.get("broad_window")
         if broad_window:
-            start = _format_timing_boundary(str(broad_window["start"]), hindi)
-            end = _format_timing_boundary(str(broad_window["end"]), hindi)
+            window = _format_timing_window(str(broad_window["start"]), str(broad_window["end"]), hindi)
             return (
-                f"उपलब्ध दशा-गणना के हिसाब से, {start} से {end} के बीच {subject} के लिए व्यापक अनुकूल संभावना बनती है।"
+                f"उपलब्ध दशा-गणना के हिसाब से, {window} {subject} के लिए व्यापक अनुकूल संभावना बनती है।"
                 if hindi else
-                f"A broad possibility for {subject} is visible from {start} to {end}."
+                f"A broad possibility for {subject} is visible {window}."
             )
         return ""
 
     selected = windows[0]
     start = _format_timing_boundary(str(selected["start"]), hindi)
-    end = _format_timing_boundary(str(selected["end"]), hindi)
+    window = _format_timing_window(str(selected["start"]), str(selected["end"]), hindi)
     if hindi:
         domain = str(timing.get("domain") or "")
         question_focus = str(timing.get("question_focus") or domain)
@@ -1520,19 +1530,19 @@ def _timing_addendum(
             "दशा के हिसाब से, "
         )
         if subject == "विवाह":
-            return f"{dasha_basis}{start} से {end} के बीच आपका रिश्ता पक्का होने और विवाह संपन्न होने के सबसे प्रबल योग बन रहे हैं।"
+            return f"{dasha_basis}{window} आपका रिश्ता पक्का होने और विवाह संपन्न होने के सबसे प्रबल योग बन रहे हैं।"
         if domain == "career and work":
             outcome = "पदोन्नति" if question_focus == "promotion" else "नई नौकरी मिलने"
             if jupiter_house == 10:
                 return f"{start} के बाद जैसे ही गुरु का गोचर आपके कर्म स्थान को देखेगा और नई अंतरदशा सक्रिय होगी, आपके लिए {outcome} के प्रबल योग बनेंगे।"
-            return f"दशा के हिसाब से, {start} से {end} के बीच आपके लिए {outcome} के प्रबल योग बन रहे हैं।"
+            return f"दशा के हिसाब से, {window} आपके लिए {outcome} के प्रबल योग बन रहे हैं।"
         if domain == "children and family growth":
             child_basis = "दशा और गुरु के अनुकूल गोचर को मिलाकर देखें तो, " if _has_relevant_jupiter_gochar(timing, forecast_gochar) else "दशा के हिसाब से, "
             after_marriage = "विवाह के बाद, " if timing.get("requires_marriage_first") else ""
-            return f"{child_basis}{after_marriage}{start} से {end} के बीच संतान प्राप्ति या परिवार में इस खुशखबरी के आने के सबसे प्रबल योग बन रहे हैं।"
-        return f"{dasha_basis}{start} से {end} के बीच {subject} के लिए अनुकूल और प्रबल संभावना बनती है।"
+            return f"{child_basis}{after_marriage}{window} संतान प्राप्ति या परिवार में इस खुशखबरी के आने के सबसे प्रबल योग बन रहे हैं।"
+        return f"{dasha_basis}{window} {subject} के लिए अनुकूल और प्रबल संभावना बनती है।"
     return (
-        f"A relatively supportive possibility for {subject} is visible from {start} to {end}."
+        f"A relatively supportive possibility for {subject} is visible {window}."
     )
 
 
