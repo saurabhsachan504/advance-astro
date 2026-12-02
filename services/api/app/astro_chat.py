@@ -1911,9 +1911,11 @@ async def _knowledge_context(question: str, settings: Settings) -> list[dict[str
         # canonical multilingual query. This is especially important for
         # Roman Hinglish terms such as "kundli" and "gochar".
         # The expansion is generated only from known Roman Hinglish topic
-        # terms. A modestly lower threshold prevents spelling/transliteration
-        # variation from suppressing an otherwise approved knowledge passage.
-        expanded = await retrieve(expanded_query, 4, settings, minimum_score=0.40, topics=topics)
+        # terms. Its lower score threshold is safe because topic-aware
+        # reranking and the visible-source category filter run immediately
+        # afterwards.  It prevents a short query such as "spouse nature" from
+        # losing its approved relationship pack before those checks can run.
+        expanded = await retrieve(expanded_query, 4, settings, minimum_score=0.20, topics=topics)
         merged: dict[tuple[str, str], dict[str, Any]] = {}
         for item in [*original, *expanded]:
             key = (str(item.get("source") or ""), str(item.get("section") or ""))
