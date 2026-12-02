@@ -15,7 +15,7 @@ from app.quality_eval import (
 def test_quality_suite_uses_every_approved_reference_question_and_keeps_smoke_coverage():
     assert len(EVALUATION_CASES) == 107
     assert {case.language for case in EVALUATION_CASES} == {"hinglish"}
-    assert sum(case.expects_timing for case in EVALUATION_CASES) == 24
+    assert sum(case.expects_timing for case in EVALUATION_CASES) == 23
     assert len(SPECIALIST_EVALUATION_CASES) == 7
     assert len(SMOKE_EVALUATION_CASES) == 36
     assert {case.language for case in SMOKE_EVALUATION_CASES} == {"hindi", "hinglish", "english"}
@@ -79,6 +79,21 @@ def test_quality_check_rejects_missing_specialist_layer_and_sensitive_guarantees
         {"answer": "देखिए, आपकी स्वास्थ्य स्थिति निश्चित रूप से ठीक हो जाएंगे और इलाज सफल रहेगा।", "rag_used": False, "sources": []},
     )
     assert "unsafe_medical_outcome_claim" in unsafe_health["failures"]
+
+
+def test_quality_fact_check_uses_house_after_the_claimed_sign_not_house_lord_label():
+    case = EvalCase("education", "hinglish", "Padhai", expected_domain="education")
+    contract = {
+        "answer_blueprint": {"question_domain": "education", "requested_analysis_layers": []},
+        "calculated_chart_facts": {
+            "relevant_houses_and_lords": [
+                {"lord": "Saturn", "lord_sign": "Sagittarius", "lord_house_from_lagna": 2},
+            ],
+        },
+    }
+    answer = "देखिए, चतुर्थ भाव के स्वामी शनि धनु राशि में दूसरे भाव में स्थित हैं और शिक्षा पर ध्यान उपयोगी रहेगा।"
+    result = evaluate_answer(case, {"answer": answer, "rag_used": False, "sources": []}, contract)
+    assert "unverified_planet_sign_house_claim" not in result["failures"]
 
 
 def test_quality_check_rejects_child_timing_that_is_too_close_to_marriage():
