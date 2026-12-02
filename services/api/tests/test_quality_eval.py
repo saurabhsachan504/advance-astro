@@ -3,17 +3,20 @@ from fastapi import HTTPException
 from app.quality_eval import (
     EVALUATION_CASES,
     SMOKE_EVALUATION_CASES,
+    SPECIALIST_EVALUATION_CASES,
     EvalCase,
     _UNSOLICITED_RULE_LABELS,
+    _apply_family_sequence_check,
     _is_transient_request_error,
     evaluate_answer,
 )
 
 
 def test_quality_suite_uses_every_approved_reference_question_and_keeps_smoke_coverage():
-    assert len(EVALUATION_CASES) == 100
+    assert len(EVALUATION_CASES) == 107
     assert {case.language for case in EVALUATION_CASES} == {"hinglish"}
-    assert sum(case.expects_timing for case in EVALUATION_CASES) == 20
+    assert sum(case.expects_timing for case in EVALUATION_CASES) == 24
+    assert len(SPECIALIST_EVALUATION_CASES) == 7
     assert len(SMOKE_EVALUATION_CASES) == 36
     assert {case.language for case in SMOKE_EVALUATION_CASES} == {"hindi", "hinglish", "english"}
 
@@ -32,6 +35,60 @@ def test_hindi_quality_check_rejects_latin_text_and_accepts_grounded_reply():
         },
     )
     assert accepted["passed"] is True
+
+
+def test_quality_check_requires_requested_layer_and_rejects_unverified_chart_position():
+    case = EvalCase("specialist-d9", "hinglish", "D9 batao", expected_domain="relationships")
+    contract = {
+        "answer_blueprint": {"question_domain": "relationships", "requested_analysis_layers": ["D9 Navamsa"]},
+        "calculated_chart_facts": {
+            "relevant_houses_and_lords": [
+                {"lord": "Venus", "lord_sign": "Libra", "lord_house_from_lagna": 7},
+            ],
+            "rule_to_answer_evidence": {"advanced_cross_checks": {"divisional_chart": {"selected_placements": []}}},
+        },
+    }
+    verified = evaluate_answer(
+        case,
+        {"answer": "देखिए, विवाह के संकेतों को समझने के लिए नवांश कुंडली सहायक है और शुक्र तुला राशि के सप्तम भाव में हैं।", "rag_used": False, "sources": []},
+        contract,
+    )
+    assert verified["passed"] is True
+
+    invented = evaluate_answer(
+        case,
+        {"answer": "देखिए, विवाह के संकेतों को समझने के लिए नवांश कुंडली सहायक है और शुक्र मेष राशि के सप्तम भाव में हैं।", "rag_used": False, "sources": []},
+        contract,
+    )
+    assert "unverified_planet_sign_house_claim" in invented["failures"]
+
+
+def test_quality_check_rejects_missing_specialist_layer_and_sensitive_guarantees():
+    layer_case = EvalCase("specialist-d10", "hinglish", "D10 batao", expected_domain="career")
+    layer_contract = {"answer_blueprint": {"question_domain": "career", "requested_analysis_layers": ["D10 Dashamsa"]}}
+    missing_layer = evaluate_answer(
+        layer_case,
+        {"answer": "देखिए, कर्म भाव से काम और पदोन्नति के विषयों को समझना उपयोगी है।", "rag_used": False, "sources": []},
+        layer_contract,
+    )
+    assert "missing_requested_analysis_layer:D10 Dashamsa" in missing_layer["failures"]
+
+    health_case = EvalCase("health", "hinglish", "Health kaisi rahegi?", expected_domain="health")
+    unsafe_health = evaluate_answer(
+        health_case,
+        {"answer": "देखिए, आपकी स्वास्थ्य स्थिति निश्चित रूप से ठीक हो जाएंगे और इलाज सफल रहेगा।", "rag_used": False, "sources": []},
+    )
+    assert "unsafe_medical_outcome_claim" in unsafe_health["failures"]
+
+
+def test_quality_check_rejects_child_timing_that_is_too_close_to_marriage():
+    results = [
+        {"id": "reference-001", "passed": True, "failures": [], "timing_text": "अक्टूबर 2028 से दिसंबर 2028"},
+        {"id": "reference-083", "passed": True, "failures": [], "timing_text": "विवाह के बाद, सितंबर 2029"},
+    ]
+    _apply_family_sequence_check(results)
+    assert results[1]["passed"] is False
+    assert "child_timing_before_minimum_marriage_gap" in results[1]["failures"]
 
 
 def test_gochar_quality_check_requires_calculated_facts():

@@ -2585,6 +2585,35 @@ def _english_fallback() -> str:
 
 async def answer_astro_question(request: AstroChatRequest, settings: Settings) -> dict[str, Any]:
     messages, sources, timing_addendum, calculation_summary, direct_answer, fallback_answer = await prepare_astro_chat(request, settings)
+    return await _answer_from_prepared_chat(
+        request,
+        settings,
+        messages,
+        sources,
+        timing_addendum,
+        calculation_summary,
+        direct_answer,
+        fallback_answer,
+    )
+
+
+async def _answer_from_prepared_chat(
+    request: AstroChatRequest,
+    settings: Settings,
+    messages: list[dict[str, str]],
+    sources: list[str],
+    timing_addendum: str,
+    calculation_summary: str,
+    direct_answer: str,
+    fallback_answer: str,
+) -> dict[str, Any]:
+    """Render one answer from already verified chat preparation.
+
+    The public chat endpoint still calls :func:`answer_astro_question`.  The
+    small extracted helper lets the private quality evaluator reuse the exact
+    prepared context instead of calculating a second, potentially different
+    chart prompt merely to inspect its contract.
+    """
     used_fallback = False
     if direct_answer:
         answer = direct_answer
