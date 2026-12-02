@@ -72,8 +72,41 @@ def test_curated_yoga_dosha_bhanga_pack_keeps_mitigation_as_review():
     rows_by_name["Ketu"].update({"sign": "Libra", "longitude": 184})
     engine = evaluate_rule_engine("Libra", rows)
 
-    assert engine["yoga_dosha_bhanga_pack"]["id"] == "lahiri-parashari-yoga-dosha-bhanga-v1"
+    assert engine["yoga_dosha_bhanga_pack"]["id"] == "lahiri-parashari-yoga-dosha-bhanga-v2"
     assert next(item for item in engine["yogas"] if item["id"] == "budha-aditya")["status"] == "present"
     assert next(item for item in engine["yogas"] if item["id"] == "chandra-mangala")["status"] == "present"
     assert next(item for item in engine["doshas"] if item["id"] == "grahan-sun")["status"] == "review"
     assert any(item["id"] == "manglik-dignity" and item["status"] == "mitigating-review" for item in engine["bhanga_review"])
+
+
+def test_expanded_pack_detects_mahapurusha_and_neutral_node_patterns():
+    rows = _planets()
+    by_name = {row["name"]: row for row in rows}
+    by_name["Jupiter"].update({"sign": "Aries", "longitude": 6})
+    by_name["Rahu"].update({"sign": "Aries", "longitude": 4})
+    by_name["Saturn"].update({"sign": "Aries", "longitude": 3})
+    engine = evaluate_rule_engine("Libra", rows)
+
+    assert next(item for item in engine["yogas"] if item["id"] == "ruchaka")["status"] == "present"
+    assert next(item for item in engine["yogas"] if item["id"] == "sasa")["status"] == "not present"
+    assert next(item for item in engine["doshas"] if item["id"] == "guru-chandal")["status"] == "review"
+    assert next(item for item in engine["doshas"] if item["id"] == "shrapit")["status"] == "review"
+    assert "curse" in next(item for item in engine["doshas"] if item["id"] == "shrapit")["exceptions"][0]
+
+
+def test_neecha_bhanga_uses_the_debilitated_planets_exaltation_sign_lord():
+    rows = _planets()
+    by_name = {row["name"]: row for row in rows}
+    by_name["Sun"]["sign"] = "Libra"  # Sun is debilitated; Aries lord Mars is in a Lagna Kendra.
+    engine = evaluate_rule_engine("Libra", rows)
+
+    review = next(item for item in engine["bhanga_review"] if item["id"] == "neecha-bhanga-kendra-lagna:sun")
+    assert "Mars" in review["evidence"][-1]
+
+
+def test_focus_summary_excludes_general_only_patterns_from_personal_topics():
+    summary = focus_rule_summary(evaluate_rule_engine("Libra", _planets()), "relationships")
+
+    assert summary is not None
+    assert all("relationships" in item["applicable_topics"] for item in summary["relevant_yogas"])
+    assert all("relationships" in item["applicable_topics"] for item in summary["relevant_doshas"])

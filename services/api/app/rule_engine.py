@@ -55,7 +55,7 @@ def load_rule_pack() -> dict[str, Any]:
 @lru_cache(maxsize=1)
 def load_yoga_dosha_bhanga_pack() -> dict[str, Any]:
     """Load the separately versioned yoga/dosha/bhanga review pack."""
-    path = Path(__file__).with_name("rule_packs") / "yoga_dosha_bhanga_v1.json"
+    path = Path(__file__).with_name("rule_packs") / "yoga_dosha_bhanga_v2.json"
     return json.loads(path.read_text(encoding="utf-8"))
 
 
@@ -262,6 +262,26 @@ def _conjunction_fact(first: str, second: str, planets: dict[str, dict[str, Any]
     return same_sign, "same-sign fallback; exact longitude orb unavailable"
 
 
+def _house_lords(ascendant_sign: str) -> dict[int, str]:
+    ascendant_index = SIGNS.index(ascendant_sign)
+    return {
+        house: SIGN_LORDS[SIGNS[(ascendant_index + house - 1) % 12]]
+        for house in range(1, 13)
+    }
+
+
+def _lord_connection(first: str, second: str, planets: dict[str, dict[str, Any]], houses: dict[str, int], first_house: int, second_house: int) -> str | None:
+    """Return the explicitly supported association between two distinct lords."""
+    if first == second:
+        return None
+    conjunct, _ = _conjunction_fact(first, second, planets)
+    if conjunct:
+        return "conjunction"
+    if houses[first] == second_house and houses[second] == first_house:
+        return "sign exchange"
+    return None
+
+
 def _bhanga_review(planets: dict[str, dict[str, Any]], houses: dict[str, int], manglik_flagged: bool, moon_kendra_planets: list[str]) -> list[dict[str, Any]]:
     """Return only explicit mitigation/review facts, never automatic cancellation."""
     review: list[dict[str, Any]] = []
@@ -279,10 +299,18 @@ def _bhanga_review(planets: dict[str, dict[str, Any]], houses: dict[str, int], m
         if dignity != "debilitated":
             continue
         dispositor = SIGN_LORDS[sign]
-        exaltation_lord = next((name for name, exaltation_sign in EXALTATION_SIGNS.items() if exaltation_sign == sign), None)
-        supports = [name for name in (dispositor, exaltation_lord) if name and name in houses and houses[name] in kendra]
-        if supports:
-            review.append({"id": f"neecha-bhanga-kendra:{planet.lower()}", "for": "debilitation", "status": "mitigating-review", "planet": planet, "condition": "A debilitated planet's sign dispositor or exaltation-sign lord is in a Kendra from Lagna.", "evidence": [f"{planet} is debilitated in {sign}", f"Kendra support planet(s): {', '.join(supports)}"], "effect": "configured Neecha-bhanga review indication; verify full traditional conditions"})
+        exaltation_sign = EXALTATION_SIGNS[planet]
+        exaltation_lord = SIGN_LORDS[exaltation_sign]
+        support_planets = tuple(dict.fromkeys((dispositor, exaltation_lord)))
+        lagna_supports = [name for name in support_planets if houses[name] in kendra]
+        moon_supports = [
+            name for name in support_planets
+            if _relative_house(str(planets["Moon"]["sign"]), str(planets[name]["sign"])) in kendra
+        ]
+        if lagna_supports:
+            review.append({"id": f"neecha-bhanga-kendra-lagna:{planet.lower()}", "for": "debilitation", "status": "mitigating-review", "planet": planet, "condition": "A debilitated planet's sign dispositor or exaltation-sign lord is in a Kendra from Lagna.", "evidence": [f"{planet} is debilitated in {sign}", f"Kendra-from-Lagna support planet(s): {', '.join(lagna_supports)}"], "effect": "configured Neecha-bhanga review indication; verify full traditional conditions"})
+        if moon_supports:
+            review.append({"id": f"neecha-bhanga-kendra-moon:{planet.lower()}", "for": "debilitation", "status": "mitigating-review", "planet": planet, "condition": "A debilitated planet's sign dispositor or exaltation-sign lord is in a Kendra from Moon.", "evidence": [f"{planet} is debilitated in {sign}", f"Kendra-from-Moon support planet(s): {', '.join(moon_supports)}"], "effect": "configured Neecha-bhanga review indication; verify full traditional conditions"})
     return review
 
 
@@ -291,7 +319,14 @@ def _yoga_dosha_screen(planets: dict[str, dict[str, Any]], houses: dict[str, int
     gajakesari_present = moon_jupiter_distance in {0, 3, 6, 9}
     gajakesari_strength = round((_planet_strength("Moon", str(planets["Moon"]["sign"]), houses["Moon"])["score"] + _planet_strength("Jupiter", str(planets["Jupiter"]["sign"]), houses["Jupiter"])["score"]) / 2, 1)
     kendra_planets = [name for name in CLASSICAL_PLANETS if houses[name] in {1, 4, 7, 10}]
-    mars_sign, manglik_flagged = str(planets["Mars"]["sign"]), houses["Mars"] in {1, 4, 7, 8, 12}
+    mars_sign = str(planets["Mars"]["sign"])
+    manglik_reference_houses = {
+        "Lagna": houses["Mars"],
+        "Moon": _relative_house(str(planets["Moon"]["sign"]), mars_sign),
+        "Venus": _relative_house(str(planets["Venus"]["sign"]), mars_sign),
+    }
+    manglik_hits = [reference for reference, house in manglik_reference_houses.items() if house in {1, 4, 7, 8, 12}]
+    manglik_flagged = bool(manglik_hits)
     mars_dignity, _ = _dignity("Mars", mars_sign)
     manglik_exceptions = []
     if manglik_flagged and mars_dignity in {"exalted", "own sign"}:
@@ -313,17 +348,17 @@ def _yoga_dosha_screen(planets: dict[str, dict[str, Any]], houses: dict[str, int
     moon_mars, moon_mars_evidence = _conjunction_fact("Moon", "Mars", planets)
     kendra_houses, trikona_houses, dusthana_houses = {1, 4, 7, 10}, {1, 5, 9}, {6, 8, 12}
     ascendant_index = (SIGNS.index(str(planets["Sun"]["sign"])) - houses["Sun"] + 1) % 12
-    house_lords = {house: SIGN_LORDS[SIGNS[(ascendant_index + house - 1) % 12]] for house in range(1, 13)}
+    ascendant_sign = SIGNS[ascendant_index]
+    house_lords = _house_lords(ascendant_sign)
     raja_links: list[str] = []
     for kendra_house in kendra_houses:
         for trikona_house in trikona_houses:
             first, second = house_lords[kendra_house], house_lords[trikona_house]
             if first == second:
                 continue
-            conjunct, _ = _conjunction_fact(first, second, planets)
-            exchanged = houses[first] == trikona_house and houses[second] == kendra_house
-            if conjunct or exchanged:
-                raja_links.append(f"H{kendra_house} lord {first} and H{trikona_house} lord {second} ({'conjunction' if conjunct else 'sign exchange'})")
+            connection = _lord_connection(first, second, planets, houses, kendra_house, trikona_house)
+            if connection:
+                raja_links.append(f"H{kendra_house} lord {first} and H{trikona_house} lord {second} ({connection})")
     vipareeta_specs = (
         ("vipareeta-harsha", "Harsha Vipareeta pattern", 6, ["general", "career"]),
         ("vipareeta-sarala", "Sarala Vipareeta pattern", 8, ["general"]),
@@ -339,8 +374,51 @@ def _yoga_dosha_screen(planets: dict[str, dict[str, Any]], houses: dict[str, int
             "exceptions": ["Vipareeta interpretations vary by lineage; dignity, association and full-chart context require review."],
             "strength_score": None, "strength_band": "review required", "applicable_topics": topics,
         })
+    mahapurusha_specs = (
+        ("ruchaka", "Ruchaka Mahapurusha Yoga", "Mars", ["general", "career"]),
+        ("bhadra", "Bhadra Mahapurusha Yoga", "Mercury", ["general", "career", "education"]),
+        ("hamsa", "Hamsa Mahapurusha Yoga", "Jupiter", ["general", "career", "relationships", "children"]),
+        ("malavya", "Malavya Mahapurusha Yoga", "Venus", ["general", "relationships", "money"]),
+        ("sasa", "Sasa Mahapurusha Yoga", "Saturn", ["general", "career"]),
+    )
+    mahapurusha_yogas = []
+    for identifier, name, planet, topics in mahapurusha_specs:
+        strength = _planet_strength(planet, str(planets[planet]["sign"]), houses[planet])
+        present = strength["dignity"] in {"exalted", "own sign"} and houses[planet] in kendra_houses
+        mahapurusha_yogas.append({
+            "id": identifier, "name": name, "status": "present" if present else "not present",
+            "conditions": [f"{planet} dignity: {strength['dignity']}", f"{planet} is in H{houses[planet]} from Lagna", "Configured Kendras: H1, H4, H7, H10"],
+            "exceptions": ["This is a natal placement screen; aspects, combustion, lordship, divisional support and dasha remain separate review factors."],
+            "strength_score": strength["score"], "strength_band": strength["band"], "applicable_topics": topics,
+        })
+    dharma_karma_connection = _lord_connection(house_lords[9], house_lords[10], planets, houses, 9, 10)
+    dhana_links: list[str] = []
+    seen_dhana_pairs: set[tuple[str, str]] = set()
+    for wealth_house in (2, 11):
+        for fortune_house in (5, 9):
+            first, second = house_lords[wealth_house], house_lords[fortune_house]
+            pair = tuple(sorted((first, second)))
+            if pair in seen_dhana_pairs:
+                continue
+            seen_dhana_pairs.add(pair)
+            connection = _lord_connection(first, second, planets, houses, wealth_house, fortune_house)
+            if connection:
+                dhana_links.append(f"H{wealth_house} lord {first} and H{fortune_house} lord {second} ({connection})")
     grahan_sun = [node for node in ("Rahu", "Ketu") if node in planets and _conjunction_fact("Sun", node, planets)[0]]
     grahan_moon = [node for node in ("Rahu", "Ketu") if node in planets and _conjunction_fact("Moon", node, planets)[0]]
+    guru_chandal = [node for node in ("Rahu", "Ketu") if node in planets and _conjunction_fact("Jupiter", node, planets)[0]]
+    shrapit = "Rahu" in planets and _conjunction_fact("Saturn", "Rahu", planets)[0]
+    malefics = ("Mars", "Saturn", "Rahu", "Ketu")
+    relationship_papakartari = {
+        6: [planet for planet in malefics if houses.get(planet) == 6],
+        8: [planet for planet in malefics if houses.get(planet) == 8],
+    }
+    career_papakartari = {
+        9: [planet for planet in malefics if houses.get(planet) == 9],
+        11: [planet for planet in malefics if houses.get(planet) == 11],
+    }
+    relationship_papakartari_flagged = all(relationship_papakartari.values())
+    career_papakartari_flagged = all(career_papakartari.values())
     moon_jupiter_relative_house = moon_jupiter_distance + 1
     shakata_flagged = moon_jupiter_relative_house in {6, 8, 12}
     yogas = [
@@ -348,15 +426,22 @@ def _yoga_dosha_screen(planets: dict[str, dict[str, Any]], houses: dict[str, int
         {"id": "kendra-support", "name": "Kendra support", "status": "present" if kendra_planets else "not present", "conditions": [f"Planets in kendra houses from Lagna: {', '.join(kendra_planets) if kendra_planets else 'none'}"], "exceptions": ["Kendra placement alone is not a complete yoga or outcome prediction."], "strength_score": round(sum(_planet_strength(name, str(planets[name]["sign"]), houses[name])["score"] for name in kendra_planets) / len(kendra_planets), 1) if kendra_planets else 0, "strength_band": "review required", "applicable_topics": ["general"]},
         {"id": "budha-aditya", "name": "Budha-Aditya Yoga", "status": "present" if sun_mercury else "not present", "conditions": ["Sun and Mercury meet the configured conjunction screen", sun_mercury_evidence], "exceptions": ["Combustion, dignity, house lordship and the complete chart remain separate review factors."], "strength_score": round((_planet_strength("Sun", str(planets["Sun"]["sign"]), houses["Sun"])["score"] + _planet_strength("Mercury", str(planets["Mercury"]["sign"]), houses["Mercury"])["score"]) / 2, 1), "strength_band": "review required", "applicable_topics": ["general", "career", "education"]},
         {"id": "chandra-mangala", "name": "Chandra-Mangala Yoga", "status": "present" if moon_mars else "not present", "conditions": ["Moon and Mars meet the configured conjunction screen", moon_mars_evidence], "exceptions": ["This screen does not infer financial outcomes from the pattern alone."], "strength_score": round((_planet_strength("Moon", str(planets["Moon"]["sign"]), houses["Moon"])["score"] + _planet_strength("Mars", str(planets["Mars"]["sign"]), houses["Mars"])["score"]) / 2, 1), "strength_band": "review required", "applicable_topics": ["general", "money", "career"]},
+        *mahapurusha_yogas,
+        {"id": "dharma-karmadhipati", "name": "Dharma-Karmadhipati link", "status": "review" if dharma_karma_connection else "not present", "conditions": [f"H9 lord: {house_lords[9]}", f"H10 lord: {house_lords[10]}", f"Observed connection: {dharma_karma_connection or 'none'}"], "exceptions": ["This bounded screen requires distinct lords and does not infer status, profession or result from one link alone."], "strength_score": None, "strength_band": "review required", "applicable_topics": ["general", "career"]},
+        {"id": "dhana-lord-link", "name": "Dhana lord link", "status": "review" if dhana_links else "not present", "conditions": ["Configured links connect H2/H11 lords with H5/H9 lords by conjunction or sign exchange", *(dhana_links or ["Observed connections: none"])], "exceptions": ["This is not a wealth promise; income, assets and financial decisions require the full chart and real-world planning."], "strength_score": None, "strength_band": "review required", "applicable_topics": ["money", "career"]},
         {"id": "raja-yoga-link", "name": "Kendra-Trikona lord link", "status": "review" if raja_links else "not present", "conditions": ["A distinct Kendra and Trikona lord are connected by configured conjunction or sign exchange", *raja_links], "exceptions": ["This is a bounded relationship screen, not a final Raja Yoga judgement."], "strength_score": None, "strength_band": "review required", "applicable_topics": ["general", "career", "relationships"]},
         *vipareeta_yogas,
     ]
     doshas = [
-        {"id": "manglik", "name": "Manglik Dosha", "status": "flagged" if manglik_flagged else "not flagged", "conditions": [f"Mars is in house {houses['Mars']} from Lagna", "Configured screening houses: 1, 4, 7, 8, 12"], "exceptions": manglik_exceptions or ["No configured primary condition is present."], "strength_score": _planet_strength("Mars", mars_sign, houses["Mars"])["score"], "strength_band": _planet_strength("Mars", mars_sign, houses["Mars"])["band"], "applicable_topics": ["relationships"]},
+        {"id": "manglik", "name": "Manglik screening", "status": "flagged" if manglik_flagged else "not flagged", "conditions": [f"Mars from Lagna/Moon/Venus: H{manglik_reference_houses['Lagna']}/H{manglik_reference_houses['Moon']}/H{manglik_reference_houses['Venus']}", f"Configured screening houses: 1, 4, 7, 8, 12; triggered references: {', '.join(manglik_hits) if manglik_hits else 'none'}"], "exceptions": manglik_exceptions or ["No configured primary condition is present."], "strength_score": _planet_strength("Mars", mars_sign, houses["Mars"])["score"], "strength_band": _planet_strength("Mars", mars_sign, houses["Mars"])["band"], "applicable_topics": ["relationships"]},
         {"id": "kaal-sarp", "name": "Kaal Sarp pattern", "status": "review" if kaal_sarp_flagged else "not flagged", "conditions": ["All seven classical planets are screened against the Rahu-Ketu semicircle", f"Observed one-semicircle pattern: {'yes' if kaal_sarp_flagged else 'no'}"], "exceptions": ["Node conjunction and tradition-specific inclusion rules are not treated as cancellation automatically."], "strength_score": None, "strength_band": "review required", "applicable_topics": ["general"]},
         {"id": "kemadruma", "name": "Kemadruma pattern", "status": "review" if not neighbour_planets else "not flagged", "conditions": [f"Planets in signs adjacent to Moon: {', '.join(neighbour_planets) if neighbour_planets else 'none'}"], "exceptions": [f"Moon-kendra review factors: {', '.join(moon_kendra_planets) if moon_kendra_planets else 'none'}", "Kendra and cancellation traditions require a full-chart review."], "strength_score": None, "strength_band": "review required", "applicable_topics": ["general"]},
         {"id": "grahan-sun", "name": "Solar Grahan pattern", "status": "review" if grahan_sun else "not flagged", "conditions": ["Sun meets Rahu or Ketu under the configured conjunction screen", f"Node(s) meeting screen: {', '.join(grahan_sun) if grahan_sun else 'none'}"], "exceptions": ["This is a conjunction pattern, not a character or life-outcome verdict."], "strength_score": None, "strength_band": "review required", "applicable_topics": ["general"]},
         {"id": "grahan-moon", "name": "Lunar Grahan pattern", "status": "review" if grahan_moon else "not flagged", "conditions": ["Moon meets Rahu or Ketu under the configured conjunction screen", f"Node(s) meeting screen: {', '.join(grahan_moon) if grahan_moon else 'none'}"], "exceptions": ["This is a conjunction pattern, not a character or mental-health verdict."], "strength_score": None, "strength_band": "review required", "applicable_topics": ["general"]},
+        {"id": "guru-chandal", "name": "Jupiter-node conjunction pattern", "status": "review" if guru_chandal else "not flagged", "conditions": ["Jupiter meets Rahu or Ketu under the configured conjunction screen", f"Node(s) meeting screen: {', '.join(guru_chandal) if guru_chandal else 'none'}"], "exceptions": ["This traditional pattern label is not a moral, character or life-outcome judgement."], "strength_score": None, "strength_band": "review required", "applicable_topics": ["general"]},
+        {"id": "shrapit", "name": "Saturn-Rahu conjunction pattern", "status": "review" if shrapit else "not flagged", "conditions": ["Saturn meets Rahu under the configured conjunction screen", f"Observed conjunction: {'yes' if shrapit else 'no'}"], "exceptions": ["This traditional pattern label is not a curse, punishment or deterministic outcome claim."], "strength_score": None, "strength_band": "review required", "applicable_topics": ["general"]},
+        {"id": "relationship-papakartari", "name": "Relationship-house Papakartari screen", "status": "review" if relationship_papakartari_flagged else "not flagged", "conditions": ["Configured malefics are Mars, Saturn, Rahu and Ketu", f"H6 malefics: {', '.join(relationship_papakartari[6]) or 'none'}", f"H8 malefics: {', '.join(relationship_papakartari[8]) or 'none'}"], "exceptions": ["This is a narrow whole-sign enclosure screen, not a relationship prediction or compatibility verdict."], "strength_score": None, "strength_band": "review required", "applicable_topics": ["relationships"]},
+        {"id": "career-papakartari", "name": "Career-house Papakartari screen", "status": "review" if career_papakartari_flagged else "not flagged", "conditions": ["Configured malefics are Mars, Saturn, Rahu and Ketu", f"H9 malefics: {', '.join(career_papakartari[9]) or 'none'}", f"H11 malefics: {', '.join(career_papakartari[11]) or 'none'}"], "exceptions": ["This is a narrow whole-sign enclosure screen, not a career prediction or a statement about personal ability."], "strength_score": None, "strength_band": "review required", "applicable_topics": ["career"]},
         {"id": "shakata", "name": "Shakata pattern", "status": "review" if shakata_flagged else "not flagged", "conditions": ["Jupiter is sixth, eighth or twelfth from Moon", f"Observed Jupiter placement: H{moon_jupiter_relative_house} from Moon"], "exceptions": ["Traditional Shakata definitions and mitigating factors differ; the pattern requires full-chart review."], "strength_score": None, "strength_band": "review required", "applicable_topics": ["general", "money"]},
     ]
     return yogas, doshas, _bhanga_review(planets, houses, manglik_flagged, moon_kendra_planets)
@@ -393,6 +478,7 @@ def focus_rule_summary(engine: dict[str, Any], domain: str | None) -> dict[str, 
     relevant_planets = {item["planet"] for item in engine["domain_strengths"][domain]["natural_significators"]}
     relevant_planets.update(item["planet"] for item in engine["domain_strengths"][domain]["house_lords"])
     evidence = [item for item in engine["evidence"] if item["family"] == "dasha" or item.get("house") in relevant_houses or item.get("lord_house") in relevant_houses or item.get("target_house") in relevant_houses or item.get("planet") in relevant_planets or item.get("aspecting_planet") in relevant_planets]
+    bhanga_for_domain = {"relationships": {"manglik"}}.get(domain, set())
     return {"rule_pack": engine["rule_pack"], "rule_pack_version": engine["rule_pack_version"], "domain_strength": engine["domain_strengths"][domain], "relevant_evidence": evidence[:24],
-            "relevant_yogas": [item for item in engine["yogas"] if set(item["applicable_topics"]).intersection({domain, "general"})], "relevant_doshas": [item for item in engine["doshas"] if domain in item["applicable_topics"]],
-            "relevant_bhanga_review": [item for item in engine["bhanga_review"] if item["for"] in {"manglik", "kemadruma", "debilitation"}], "method_notice": engine["method_notice"]}
+            "relevant_yogas": [item for item in engine["yogas"] if domain in item["applicable_topics"]], "relevant_doshas": [item for item in engine["doshas"] if domain in item["applicable_topics"]],
+            "relevant_bhanga_review": [item for item in engine["bhanga_review"] if item["for"] in bhanga_for_domain], "method_notice": engine["method_notice"]}

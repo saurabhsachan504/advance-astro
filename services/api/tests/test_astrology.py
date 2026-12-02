@@ -227,7 +227,7 @@ def test_yoga_dosha_returns_transparent_screening_rules(tmp_path):
     assert result["chart_basis"]["ayanamsa"] == "Lahiri sidereal"
     assert result["doshas"]
     assert all({"name", "status", "rule"}.issubset(row) for row in [*result["yogas"], *result["doshas"]])
-    assert result["curated_yoga_dosha_bhanga_pack"]["id"] == "lahiri-parashari-yoga-dosha-bhanga-v1"
+    assert result["curated_yoga_dosha_bhanga_pack"]["id"] == "lahiri-parashari-yoga-dosha-bhanga-v2"
     assert isinstance(result["bhanga_review"], list)
 
 
