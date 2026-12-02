@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     llm_model: str | None = None
     llm_api_key: str | None = None
     llm_timeout_seconds: float = 90
+    llm_completion_retries: int = Field(default=2, ge=0, le=5)
+    llm_retry_base_delay_seconds: float = Field(default=0.5, ge=0.1, le=10)
     feedback_worker_secret: str | None = None
     twilio_account_sid: str | None = None
     twilio_auth_token: str | None = None

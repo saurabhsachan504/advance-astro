@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import logging
 import re
 from datetime import datetime, timedelta
 from typing import Any, AsyncIterator
@@ -18,6 +20,9 @@ from .profile_ledger import chart_fingerprint, evidence_by_domain, load_evidence
 from .rag import expand_query, infer_topics, is_configured, retrieve
 from .rule_engine import evaluate_rule_engine, focus_rule_summary
 from .schemas import AstroChatRequest, DashaRequest, KPRequest, KundliRequest, TransitRequest
+
+
+logger = logging.getLogger(__name__)
 
 
 SYSTEM_PROMPT = """You are VEDA Astro, a warm and respectful Indian astrology guide.
@@ -965,6 +970,68 @@ def _natural_topic_reply(question: str, reading_lens: dict[str, Any], response_l
     return None
 
 
+def _llm_failure_fallback(question: str, reading_lens: dict[str, Any], response_language: str) -> str:
+    """Return a chart-grounded response when the local LLM is temporarily unavailable.
+
+    This is intentionally concise: it uses only the already calculated reading
+    lens and does not pretend that a failed model produced an interpretation.
+    """
+    focus = str(reading_lens.get("focus") or "")
+    primary = next(
+        (
+            entry
+            for entry in reading_lens.get("relevant_houses_and_lords", [])
+            if isinstance(entry, dict)
+        ),
+        None,
+    )
+    position = None
+    if primary:
+        lord, sign, house = primary.get("lord"), primary.get("lord_sign"), primary.get("lord_house_from_lagna")
+        if lord and sign and isinstance(house, int):
+            position = str(lord), str(sign), house
+
+    if response_language.startswith("Hindi"):
+        subject = {
+            "relationships and marriage": "विवाह और रिश्तों",
+            "career and work": "काम और करियर",
+            "children and family growth": "संतान और परिवार-विस्तार",
+            "income, resources, and financial decisions": "आय और आर्थिक स्थिति",
+            "education and examinations": "पढ़ाई और उच्च शिक्षा",
+            "foreign travel and relocation": "विदेश और स्थान-परिवर्तन",
+            "home, property, and vehicles": "घर, संपत्ति और वाहन",
+            "family and home relationships": "परिवार और घर के माहौल",
+            "health and wellbeing": "स्वास्थ्य और मानसिक संतुलन",
+        }.get(focus, "इस विषय")
+        dasha = _hindi_active_dasha(reading_lens)
+        return (
+            f"देखिए, आपकी कुंडली में {subject} से जुड़े भावों के स्वामी {_hindi_position_text(position)}। "
+            f"वर्तमान में {dasha} का प्रभाव इन विषयों को सक्रिय दिखाता है। उपलब्ध गणना के आधार पर "
+            "धैर्य, स्पष्टता और योजनाबद्ध प्रयास के साथ आगे बढ़ना अधिक सहायक रहेगा।"
+        )
+
+    subject = {
+        "relationships and marriage": "relationships and marriage",
+        "career and work": "career and work",
+        "children and family growth": "children and family growth",
+        "income, resources, and financial decisions": "income and financial decisions",
+        "education and examinations": "education and higher studies",
+        "foreign travel and relocation": "foreign travel and relocation",
+        "home, property, and vehicles": "home, property, and vehicles",
+        "family and home relationships": "family and home relationships",
+        "health and wellbeing": "health and wellbeing",
+    }.get(focus, "this question")
+    period = reading_lens.get("active_timing") or {}
+    maha, antar = period.get("lord"), period.get("antardasha_lord")
+    position_text = (
+        f"The relevant house lord is {position[0]} in {position[1]} in the {position[2]}th house."
+        if position
+        else "The calculated chart factors for this topic remain the main reference."
+    )
+    dasha_text = f" The active period is {maha} mahadasha with {antar} antardasha." if maha and antar else ""
+    return f"The calculated chart factors for {subject} are available. {position_text}{dasha_text} A measured, practical approach is most helpful."
+
+
 def _profile_life_context(request: AstroChatRequest) -> dict[str, Any]:
     """Resolve only explicit family-status facts from the saved profile/chat.
 
@@ -1852,7 +1919,7 @@ def _with_timing_addendum(answer: str, timing_addendum: str) -> str:
     return f"{answer.rstrip()}\n\n[[TIMING::{timing_addendum.strip()}]]"
 
 
-async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> tuple[list[dict[str, str]], list[str], str, str, str]:
+async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> tuple[list[dict[str, str]], list[str], str, str, str, str]:
     """Prepare trusted calculation context before opening an LLM response stream."""
     if not settings.llm_base_url or not settings.llm_model:
         raise HTTPException(status_code=503, detail="Astro AI is not configured yet. Set LLM_BASE_URL and LLM_MODEL for the local vLLM server.")
@@ -1918,6 +1985,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     )
     if direct_answer is None:
         direct_answer = _natural_topic_reply(request.question, reading_lens, response_language)
+    fallback_answer = direct_answer or _llm_failure_fallback(request.question, reading_lens, response_language)
     # Chart facts remain available to the model, but are woven into the
     # consultation paragraph instead of being rendered as a separate
     # calculation block above the answer.
@@ -2027,6 +2095,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         _timing_addendum(timing, response_language, chart_context.get("current_gochar")),
         calculation_summary,
         direct_answer or "",
+        fallback_answer,
     )
 
 
@@ -2037,23 +2106,58 @@ def _completion_headers(settings: Settings) -> dict[str, str]:
     return headers
 
 
+def _is_retryable_llm_error(error: Exception) -> bool:
+    """Return whether retrying a local completion can safely recover."""
+    if isinstance(error, httpx.HTTPStatusError):
+        return error.response.status_code == 429 or error.response.status_code >= 500
+    return isinstance(error, httpx.RequestError)
+
+
+def _log_llm_failure(error: Exception, attempt: int, attempts: int) -> None:
+    """Log upstream diagnostics without logging profile or prompt content."""
+    if isinstance(error, httpx.HTTPStatusError):
+        body = error.response.text.replace("\n", " ").strip()[:400]
+        logger.warning(
+            "Local LLM completion failed on attempt %s/%s with HTTP %s: %s",
+            attempt,
+            attempts,
+            error.response.status_code,
+            body or error.response.reason_phrase,
+        )
+        return
+    logger.warning("Local LLM completion failed on attempt %s/%s: %s", attempt, attempts, type(error).__name__)
+
+
 async def _complete_astro_answer(messages: list[dict[str, str]], settings: Settings) -> str:
-    """Request one non-streaming completion from the local model."""
+    """Request a completion, retrying transient local-model failures."""
     payload = {"model": settings.llm_model, "messages": messages, "temperature": 0.20, "max_tokens": 360}
-    try:
-        async with httpx.AsyncClient(timeout=settings.llm_timeout_seconds) as client:
-            response = await client.post(
-                f"{settings.llm_base_url.rstrip('/')}/chat/completions",
-                headers=_completion_headers(settings),
-                json=payload,
-            )
-            response.raise_for_status()
-            answer = response.json()["choices"][0]["message"]["content"].strip()
-    except (httpx.HTTPError, KeyError, IndexError, AttributeError) as exc:
-        raise HTTPException(status_code=502, detail="Astro AI could not reply right now. Please try again in a moment.") from exc
-    if not answer:
-        raise HTTPException(status_code=502, detail="Astro AI returned an empty reply. Please try again.")
-    return answer
+    attempts = settings.llm_completion_retries + 1
+    last_error: Exception | None = None
+    for attempt in range(1, attempts + 1):
+        try:
+            async with httpx.AsyncClient(timeout=settings.llm_timeout_seconds) as client:
+                response = await client.post(
+                    f"{settings.llm_base_url.rstrip('/')}/chat/completions",
+                    headers=_completion_headers(settings),
+                    json=payload,
+                )
+                response.raise_for_status()
+                answer = response.json()["choices"][0]["message"]["content"].strip()
+            if answer:
+                return answer
+            last_error = ValueError("empty completion")
+        except (httpx.HTTPError, KeyError, IndexError, AttributeError, TypeError, ValueError) as exc:
+            last_error = exc
+
+        assert last_error is not None
+        _log_llm_failure(last_error, attempt, attempts)
+        retryable = _is_retryable_llm_error(last_error) or isinstance(last_error, ValueError)
+        if attempt < attempts and retryable:
+            await asyncio.sleep(settings.llm_retry_base_delay_seconds * attempt)
+            continue
+        break
+
+    raise HTTPException(status_code=502, detail="Astro AI could not reply right now. Please try again in a moment.") from last_error
 
 
 async def _english_only_retry(messages: list[dict[str, str]], settings: Settings) -> str:
@@ -2077,17 +2181,29 @@ def _english_fallback() -> str:
 
 
 async def answer_astro_question(request: AstroChatRequest, settings: Settings) -> dict[str, Any]:
-    messages, sources, timing_addendum, calculation_summary, direct_answer = await prepare_astro_chat(request, settings)
-    answer = direct_answer or await _complete_astro_answer(messages, settings)
+    messages, sources, timing_addendum, calculation_summary, direct_answer, fallback_answer = await prepare_astro_chat(request, settings)
+    used_fallback = False
+    if direct_answer:
+        answer = direct_answer
+    else:
+        try:
+            answer = await _complete_astro_answer(messages, settings)
+        except HTTPException:
+            logger.warning("Using calculated fallback after local LLM completion retries were exhausted")
+            answer = fallback_answer
+            used_fallback = True
     if should_reply_in_hindi(request.question):
         answer = _normalise_hindi_reply(answer)
     elif _contains_devanagari(answer):
-        retry = await _english_only_retry(messages, settings)
+        try:
+            retry = await _english_only_retry(messages, settings)
+        except HTTPException:
+            retry = ""
         answer = retry if not _contains_devanagari(retry) else _english_fallback()
     answer = _clean_chat_markdown(answer)
     answer = _format_consultation_reply(answer, calculation_summary, bool(timing_addendum))
     answer = _with_timing_addendum(answer, timing_addendum)
-    return {"answer": answer, "sources": sources, "rag_used": bool(sources)}
+    return {"answer": answer, "sources": [] if used_fallback else sources, "rag_used": bool(sources) and not used_fallback}
 
 
 def _sse(payload: dict[str, Any]) -> str:
@@ -2103,6 +2219,7 @@ async def stream_astro_answer(
     timing_addendum: str = "",
     calculation_summary: str = "",
     direct_answer: str = "",
+    fallback_answer: str = "",
 ) -> AsyncIterator[str]:
     """Forward vLLM's OpenAI stream as small browser-safe Server-Sent Events."""
     if direct_answer:
@@ -2112,28 +2229,47 @@ async def stream_astro_answer(
     payload = {"model": settings.llm_model, "messages": messages, "temperature": 0.20, "max_tokens": 360, "stream": True}
     normalizer = _HindiReplyStreamNormalizer() if normalize_hindi else None
     raw_answer_parts: list[str] = []
-    try:
-        async with httpx.AsyncClient(timeout=settings.llm_timeout_seconds) as client:
-            async with client.stream("POST", f"{settings.llm_base_url.rstrip('/')}/chat/completions", headers=_completion_headers(settings), json=payload) as response:
-                response.raise_for_status()
-                async for line in response.aiter_lines():
-                    if not line.startswith("data:"):
-                        continue
-                    event = line[5:].strip()
-                    if event == "[DONE]":
-                        break
-                    try:
-                        chunk = json.loads(event)
-                        delta = chunk.get("choices", [{}])[0].get("delta", {}).get("content", "")
-                    except (json.JSONDecodeError, AttributeError, IndexError):
-                        continue
-                    if isinstance(delta, str) and delta:
-                        raw_answer_parts.append(delta)
-                        visible_delta = normalizer.push(delta) if normalizer else delta
-                        if visible_delta:
-                            yield _sse({"delta": visible_delta})
-    except httpx.HTTPError:
-        yield _sse({"error": "Astro AI could not finish this reply. Please try again in a moment."})
+    attempts = settings.llm_completion_retries + 1
+    stream_error: Exception | None = None
+    for attempt in range(1, attempts + 1):
+        try:
+            async with httpx.AsyncClient(timeout=settings.llm_timeout_seconds) as client:
+                async with client.stream("POST", f"{settings.llm_base_url.rstrip('/')}/chat/completions", headers=_completion_headers(settings), json=payload) as response:
+                    response.raise_for_status()
+                    async for line in response.aiter_lines():
+                        if not line.startswith("data:"):
+                            continue
+                        event = line[5:].strip()
+                        if event == "[DONE]":
+                            break
+                        try:
+                            chunk = json.loads(event)
+                            delta = chunk.get("choices", [{}])[0].get("delta", {}).get("content", "")
+                        except (json.JSONDecodeError, AttributeError, IndexError):
+                            continue
+                        if isinstance(delta, str) and delta:
+                            raw_answer_parts.append(delta)
+                            visible_delta = normalizer.push(delta) if normalizer else delta
+                            if visible_delta:
+                                yield _sse({"delta": visible_delta})
+            stream_error = None
+            break
+        except httpx.HTTPError as exc:
+            stream_error = exc
+            _log_llm_failure(exc, attempt, attempts)
+            # A stream that has already emitted text cannot be safely replayed.
+            if raw_answer_parts or attempt == attempts or not _is_retryable_llm_error(exc):
+                break
+            await asyncio.sleep(settings.llm_retry_base_delay_seconds * attempt)
+
+    if stream_error is not None:
+        fallback = _format_consultation_reply(fallback_answer, calculation_summary, bool(timing_addendum))
+        rendered_fallback = _with_timing_addendum(fallback, timing_addendum)
+        if raw_answer_parts:
+            yield _sse({"replace": rendered_fallback})
+        else:
+            yield _sse({"delta": rendered_fallback})
+        yield _sse({"done": True, "sources": [], "rag_used": False, "fallback_used": True})
         return
     if normalizer:
         visible_tail = normalizer.finish()

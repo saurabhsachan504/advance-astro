@@ -1,7 +1,12 @@
+import asyncio
 from datetime import datetime
 from types import SimpleNamespace
 
-from app.astro_chat import SYSTEM_PROMPT, _answer_shape, _apply_family_timing_sequence, _clean_chat_markdown, _contains_devanagari, _english_fallback, _first_paragraph_verified_facts, _format_consultation_reply, _is_partner_loyalty_question, _natural_topic_reply, _profile_life_context, _question_intent, _rank_timing_windows_with_transits, _reading_domain, _relationship_loyalty_reply, _response_language, _retrieval_query, _timing_addendum, _timing_windows, _transit_support_for_candidate, _with_timing_addendum
+from fastapi import HTTPException
+
+from app.astro_chat import SYSTEM_PROMPT, _answer_shape, _apply_family_timing_sequence, _clean_chat_markdown, _contains_devanagari, _english_fallback, _first_paragraph_verified_facts, _format_consultation_reply, _is_partner_loyalty_question, _llm_failure_fallback, _natural_topic_reply, _profile_life_context, _question_intent, _rank_timing_windows_with_transits, _reading_domain, _relationship_loyalty_reply, _response_language, _retrieval_query, _timing_addendum, _timing_windows, _transit_support_for_candidate, _with_timing_addendum, answer_astro_question
+from app.config import Settings
+from app.schemas import AstroChatRequest
 
 
 def test_roman_hinglish_retrieval_query_has_canonical_topics():
@@ -289,6 +294,47 @@ def test_common_hindi_topics_use_direct_natural_consultation_templates():
     assert "दस्तावेज़" not in marriage
     assert intercaste is not None
     assert "महादशा" not in intercaste
+
+
+def test_calculated_fallback_keeps_a_hindi_question_answerable_when_llm_is_unavailable():
+    lens = {
+        "focus": "education and examinations",
+        "active_timing": {"lord": "Jupiter", "antardasha_lord": "Ketu"},
+        "relevant_houses_and_lords": [
+            {"house_from_lagna": 5, "lord": "Jupiter", "lord_sign": "Cancer", "lord_house_from_lagna": 9},
+        ],
+    }
+
+    answer = _llm_failure_fallback("Kya meri kundali mein higher studies ke yog hain?", lens, "Hindi")
+
+    assert answer.startswith("\u0926\u0947\u0916\u093f\u090f,")
+    assert "\u0917\u0941\u0930\u0941" in answer
+    assert "\u092e\u0939\u093e\u0926\u0936\u093e" in answer
+    assert not _contains_devanagari(_llm_failure_fallback("Will I study abroad?", lens, "English"))
+
+
+def test_answer_uses_calculated_fallback_when_completion_retries_are_exhausted(monkeypatch):
+    async def failed_completion(*_args, **_kwargs):
+        raise HTTPException(status_code=502, detail="upstream unavailable")
+
+    async def prepared_chat(*_args, **_kwargs):
+        return [], ["unused source"], "", "", "", "\u0926\u0947\u0916\u093f\u090f, \u0917\u0923\u0928\u093e \u0915\u0947 \u0906\u0927\u093e\u0930 \u092a\u0930 \u092f\u0939 \u0938\u094d\u0925\u093f\u0930 \u091c\u0935\u093e\u092c \u0939\u0948\u0964"
+
+    monkeypatch.setattr("app.astro_chat._complete_astro_answer", failed_completion)
+    monkeypatch.setattr("app.astro_chat.prepare_astro_chat", prepared_chat)
+    request = AstroChatRequest(
+        birth_datetime=datetime(1990, 9, 30, 10, 30),
+        timezone="Asia/Kolkata",
+        latitude=26.8467,
+        longitude=80.9462,
+        question="Kya meri kundali mein higher studies ke yog hain?",
+    )
+
+    result = asyncio.run(answer_astro_question(request, Settings()))
+
+    assert "\u0938\u094d\u0925\u093f\u0930 \u091c\u0935\u093e\u092c" in result["answer"]
+    assert result["sources"] == []
+    assert result["rag_used"] is False
 
 
 def test_timing_uses_topic_specific_pratyantardasha_candidates():
