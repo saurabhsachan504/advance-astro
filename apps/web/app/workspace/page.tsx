@@ -94,20 +94,31 @@ function initials(name: string) {
   );
 }
 
-const highlightSplit =
-  /(lagna|ascendant|dasha|mahadasha|antardasha|gochar|transit|nakshatra|kundli|rahu|ketu|shani|saturn|jupiter|career|relationship|remedy|upay|लग्न|दशा|गोचर|कुंडली|राहु|केतु|शनि|करियर|उपाय)/gi;
-const highlightWord =
-  /^(lagna|ascendant|dasha|mahadasha|antardasha|gochar|transit|nakshatra|kundli|rahu|ketu|shani|saturn|jupiter|career|relationship|remedy|upay|लग्न|दशा|गोचर|कुंडली|राहु|केतु|शनि|करियर|उपाय)$/i;
+const highlightTerm =
+  /lagna|ascendant|dasha|mahadasha|antardasha|gochar|transit|nakshatra|kundli|rahu|ketu|shani|saturn|jupiter|career|relationship|remedy|upay|लग्न|दशा|गोचर|कुंडली|राहु|केतु|शनि|करियर|उपाय/giu;
+const wordCharacter = /[\p{L}\p{M}\p{N}]/u;
+
+function hasTermBoundaries(text: string, start: number, length: number) {
+  const before = start > 0 ? text.charAt(start - 1) : "";
+  const after = text.charAt(start + length);
+  return !wordCharacter.test(before) && !wordCharacter.test(after);
+}
 
 function highlightAstroTerms(text: string, keyPrefix: string): ReactNode[] {
-  return text.split(highlightSplit).map((part, index) => {
-    highlightWord.lastIndex = 0;
-    return highlightWord.test(part) ? (
-      <mark key={`${keyPrefix}-term-${index}`}>{part}</mark>
-    ) : (
-      part
-    );
-  });
+  const parts: ReactNode[] = [];
+  let cursor = 0;
+  let match: RegExpExecArray | null;
+  let index = 0;
+  highlightTerm.lastIndex = 0;
+  while ((match = highlightTerm.exec(text)) !== null) {
+    const term = match[0];
+    if (!hasTermBoundaries(text, match.index, term.length)) continue;
+    if (match.index > cursor) parts.push(text.slice(cursor, match.index));
+    parts.push(<mark key={`${keyPrefix}-term-${index++}`}>{term}</mark>);
+    cursor = match.index + term.length;
+  }
+  if (cursor < text.length) parts.push(text.slice(cursor));
+  return parts.length ? parts : [text];
 }
 
 function formatInlineAstroReply(text: string, keyPrefix: string): ReactNode[] {
