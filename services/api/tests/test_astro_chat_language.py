@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 from fastapi import HTTPException
 
-from app.astro_chat import SYSTEM_PROMPT, _answer_shape, _apply_family_timing_sequence, _clean_chat_markdown, _completion_max_tokens, _contains_devanagari, _context_budget, _english_fallback, _estimate_prompt_tokens, _first_paragraph_verified_facts, _fit_messages_to_context, _format_consultation_reply, _is_partner_loyalty_question, _llm_failure_fallback, _natural_topic_reply, _profile_life_context, _question_intent, _rank_timing_windows_with_transits, _reading_domain, _relationship_loyalty_reply, _response_language, _retrieval_query, _timing_addendum, _timing_windows, _transit_support_for_candidate, _with_timing_addendum, answer_astro_question
+from app.astro_chat import SYSTEM_PROMPT, _answer_shape, _apply_family_timing_sequence, _clean_chat_markdown, _completion_max_tokens, _contains_devanagari, _context_budget, _english_fallback, _estimate_prompt_tokens, _first_paragraph_verified_facts, _fit_messages_to_context, _format_consultation_reply, _is_partner_loyalty_question, _llm_failure_fallback, _model_chart_facts, _natural_topic_reply, _profile_life_context, _question_intent, _rank_timing_windows_with_transits, _reading_domain, _relationship_loyalty_reply, _requested_analysis_layers, _response_language, _retrieval_query, _timing_addendum, _timing_windows, _transit_support_for_candidate, _with_timing_addendum, answer_astro_question
 from app.config import Settings
 from app.schemas import AstroChatRequest
 
@@ -79,6 +79,48 @@ def test_only_a_real_timing_request_gets_timing_intent():
     assert _question_intent("What are my next steps for a career change?") != "timing"
     assert _question_intent("meri shadi kab hogi?") == "timing"
     assert _question_intent("mere bachche kab honge?") == "timing"
+
+
+def test_requested_specialist_layers_are_not_flattened_into_a_generic_reading():
+    assert _requested_analysis_layers("Meri shadi kab hogi aur D9 isme kya sanket deta hai?") == ("D9 Navamsa",)
+    assert _requested_analysis_layers("Meri promotion ke yog kab hain? D10 aur dasha ke hisaab se batao.") == ("D10 Dashamsa",)
+    assert _requested_analysis_layers("Meri santan sukh ke yog kab hain? D7 aur Guru ke gochar ko dekho.") == ("D7 Saptamsa", "Gochar")
+    assert _requested_analysis_layers("KP astrology mein 7th cusp aur sub-lord kaise kaam karte hain?") == ("KP",)
+
+    lens = {
+        "focus": "relationships and marriage",
+        "relevant_houses_and_lords": [],
+        "natural_significators": [],
+    }
+    assert _natural_topic_reply("Meri shadi kab hogi aur D9 isme kya sanket deta hai?", lens, "Hindi") is None
+    assert _natural_topic_reply("KP astrology mein 7th cusp aur sub-lord kaise kaam karte hain?", lens, "Hindi") is None
+
+
+def test_requested_gochar_context_keeps_actual_jupiter_and_saturn_positions():
+    facts = _model_chart_facts(
+        {
+            "calculation_system": "test",
+            "ascendant": {"sign": "Aries"},
+            "current_vimshottari_period": {"lord": "Rahu", "antardasha_lord": "Sun"},
+            "current_gochar": {
+                "at": "2026-12-02T10:00:00+05:30",
+                "planets": [
+                    {"name": "Jupiter", "sign": "Gemini", "house_from_lagna": 3, "retrograde": False},
+                    {"name": "Saturn", "sign": "Pisces", "house_from_lagna": 12, "retrograde": True},
+                    {"name": "Mars", "sign": "Leo", "house_from_lagna": 5, "retrograde": False},
+                ],
+                "sade_sati": {},
+                "major_contacts": [],
+            },
+        },
+        {"question": "Meri santan sukh ke yog kab hain? D7 aur Guru ke gochar ko dekho.", "relevant_houses_and_lords": [], "natural_significators": []},
+        {},
+    )
+
+    assert facts["current_gochar"]["requested_planet_positions"] == [
+        {"name": "Jupiter", "sign": "Gemini", "house_from_lagna": 3, "retrograde": False},
+        {"name": "Saturn", "sign": "Pisces", "house_from_lagna": 12, "retrograde": True},
+    ]
 
 
 def test_career_and_children_openings_use_verified_house_facts():

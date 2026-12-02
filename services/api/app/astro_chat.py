@@ -147,6 +147,15 @@ not a separate prediction engine. Use them only to verify or clarify the directl
 that a divisional chart, Vimshopaka score, or KP candidate proves an event, and never derive a new date from it. The server's
 calculated dasha timing line remains the only permitted timing statement.
 
+When answer_blueprint.requested_analysis_layers is non-empty, it is the visitor's main question, not an
+optional detail. Address every requested layer by name in natural Hindi and use the corresponding supplied
+cross-check facts. For D9, D10, D7 or another divisional chart, explain what that chart is corroborating for
+the stated topic; do not replace it with a generic D1-only relationship, career, or children reply. For a KP
+method question, explain the requested cusp, star-lord/sub-lord or significator method first. Do not turn a
+general "how does KP work" question into that visitor's personal marriage-timing prediction. When Gochar is
+requested, use the supplied current planet placement(s) and connect them cautiously to the natal topic and
+active dasha. These layers are cross-checks, not guarantees or independent dates.
+
 Do not invent placements, dashas, transit events, sources, remedies, mantras, or quotations. Do not provide
 medical, legal, financial, gambling, self-harm, or emergency advice; respond kindly and recommend a qualified
 professional for such decisions. If the question is outside astrology, say you can help with astrology-related
@@ -755,6 +764,40 @@ def _question_intent(question: str) -> str:
     return "reading"
 
 
+def _requested_analysis_layers(question: str) -> tuple[str, ...]:
+    """Return explicitly requested specialist lenses in visitor-facing terms.
+
+    A question such as "shaadi kab hogi aur D9 kya kehta hai" is still a
+    relationship-timing question, but it must not be flattened into the normal
+    D1-only marriage template. Keeping this separate from the life-domain
+    classifier lets timing, retrieval, and the selected D-chart all work
+    together without treating a generic relationship question as technical.
+    """
+    lowered = question.casefold()
+    layers: list[str] = []
+    requested_vargas = (
+        ("D9 Navamsa", ("d9", "navamsa", "नवांश")),
+        ("D10 Dashamsa", ("d10", "dashamsa", "दशांश")),
+        ("D7 Saptamsa", ("d7", "saptamsa", "सप्तमांश")),
+        ("D2 Hora", ("d2", "hora", "होरा")),
+        ("D4 Chaturthamsha", ("d4", "chaturthamsha", "चतुर्थांश")),
+        ("D24 Siddhamsha", ("d24", "siddhamsha", "सिद्धांश")),
+    )
+    for label, keywords in requested_vargas:
+        if any(_question_keyword_matches(lowered, keyword) for keyword in keywords):
+            layers.append(label)
+    if any(_question_keyword_matches(lowered, keyword) for keyword in (
+        "kp", "krishnamurti", "sub-lord", "sub lord", "cusp", "significator",
+        "केपी", "कृष्णमूर्ति", "सब-लॉर्ड", "कस्प",
+    )):
+        layers.append("KP")
+    if any(_question_keyword_matches(lowered, keyword) for keyword in (
+        "gochar", "transit", "गोचर",
+    )):
+        layers.append("Gochar")
+    return tuple(layers)
+
+
 def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
     """Choose the one chart domain that answers the visitor's stated subject."""
     lowered = question.casefold()
@@ -893,6 +936,13 @@ def _natural_topic_reply(question: str, reading_lens: dict[str, Any], response_l
     which prevents generic advice from replacing the requested prediction style.
     """
     if not response_language.startswith("Hindi"):
+        return None
+
+    # Specialist questions need retrieved editorial explanation plus the
+    # calculated D-chart/KP/Gochar context. The compact templates below are
+    # reserved for ordinary consultation questions; otherwise a request for
+    # D9, D10, D7, KP, or Gochar gets silently reduced to D1.
+    if _requested_analysis_layers(question):
         return None
 
     domain = str(reading_lens.get("focus") or "")
@@ -1416,6 +1466,7 @@ def _verified_reading_lens(question: str, chart_context: dict[str, Any]) -> dict
     if domain is None:
         return {
             "focus": "current timing and the whole-chart context",
+            "question": question,
             "active_topics": list(topics),
             "review_order": ["birth chart context", "active dasha", "current transit when supplied"],
             "active_timing": chart_context.get("current_vimshottari_period"),
@@ -1456,6 +1507,7 @@ def _verified_reading_lens(question: str, chart_context: dict[str, Any]) -> dict
     ]
     return {
         "focus": specification["label"],
+        "question": question,
         "active_topics": list(topics),
         "relevant_houses_and_lords": relevant_houses,
         "natural_significators": significators,
@@ -1948,10 +2000,26 @@ def _model_chart_facts(
         ]
     gochar_context = chart_context.get("current_gochar")
     if isinstance(gochar_context, dict):
+        requested_layers = _requested_analysis_layers(str(reading_lens.get("question") or ""))
+        # Jupiter and Saturn are the slower transit layers used by the timing
+        # engine. Include their real calculated sign/house positions only
+        # when a visitor actually asks about gochar, keeping ordinary prompts
+        # compact and preventing generic transit prose.
+        requested_transit_planets = [
+            {
+                "name": item.get("name"),
+                "sign": item.get("sign"),
+                "house_from_lagna": item.get("house_from_lagna"),
+                "retrograde": item.get("retrograde"),
+            }
+            for item in gochar_context.get("planets", [])
+            if item.get("name") in {"Jupiter", "Saturn"}
+        ] if "Gochar" in requested_layers else []
         facts["current_gochar"] = {
             "at": gochar_context.get("at"),
             "sade_sati": gochar_context.get("sade_sati"),
             "major_contacts": list(gochar_context.get("major_contacts", []))[:4],
+            "requested_planet_positions": requested_transit_planets,
         }
     return facts
 
@@ -2181,6 +2249,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     answer_blueprint = {
         "intent": _question_intent(request.question),
         "question_domain": question_domain,
+        "requested_analysis_layers": list(_requested_analysis_layers(request.question)),
         "answer_shape": _answer_shape(request.question, question_domain),
         "first_paragraph_verified_facts": first_paragraph_facts,
         "required_flow": (
