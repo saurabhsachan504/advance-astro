@@ -126,6 +126,15 @@ present in the context; interpret them as possibilities, not as proof that the v
 problem or feeling. For timing, state only calculated dasha dates or explicitly supplied transit facts. Do
 not invent a month, year, promotion, marriage, loss, illness, conflict, or remedy.
 
+The context can also include rule_to_answer_evidence. This is the authoritative, compact bridge between
+calculated rules and the visitor-facing answer. Use only its observed items (never a rule marked "not present"
+or "not flagged"), and use at most two of them naturally in the paragraph. Do not name a yoga or dosha unless
+the visitor explicitly asks about that rule or pattern; otherwise translate the verified fact into calm, plain
+language. Its limitations are mandatory: a rule is supporting context, not proof of an event, personality,
+relationship outcome, or exact date. The selected divisional/KP facts are cross-checks only, never independent
+timing evidence. Do not add a rule, cancellation, Bhanga, D-chart, KP conclusion, or score that is absent from
+this evidence layer.
+
 For a question whose topic has a configured cross-check, the reading lens can additionally include a
 divisional, Vimshopaka and KP cross-check. These are factual topic-relevant placements (such as D9, D10, D7, D2, D4 or D24),
 their selected-planet Vimshopaka dignity values, and selected KP cusp/sub-lord inputs,
@@ -1396,6 +1405,104 @@ def _verified_reading_lens(question: str, chart_context: dict[str, Any]) -> dict
     }
 
 
+def _rule_to_answer_evidence(
+    question: str,
+    reading_lens: dict[str, Any],
+    advanced_cross_check: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Select a small, auditable fact set that is safe to turn into prose.
+
+    The rule engine intentionally evaluates a broad chart. This layer is the
+    final scope gate between that broad calculation and a single user answer:
+    it keeps only observed rules for the selected life domain, preserves their
+    limitations, and treats D-chart/KP data as corroboration rather than a new
+    prediction or timing source.
+    """
+    review = reading_lens.get("rule_engine_review")
+    if not isinstance(review, dict):
+        review = {"relevant_yogas": [], "relevant_doshas": [], "relevant_bhanga_review": []}
+
+    observed_statuses = {"present", "review", "flagged", "mitigating-review"}
+
+    def compact_rule(kind: str, item: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "kind": kind,
+            "id": item["id"],
+            "name": item["name"],
+            "status": item["status"],
+            "conditions": list(item.get("conditions", []))[:3],
+            "limitations": list(item.get("exceptions", []))[:2],
+        }
+
+    observed_rules = [
+        compact_rule("yoga", item)
+        for item in review.get("relevant_yogas", [])
+        if isinstance(item, dict) and item.get("status") in observed_statuses
+    ]
+    observed_rules.extend(
+        compact_rule("dosha", item)
+        for item in review.get("relevant_doshas", [])
+        if isinstance(item, dict) and item.get("status") in observed_statuses
+    )
+    # A short answer should never receive a broad catalogue dump. The order is
+    # deterministic: rule-engine ordering, then at most two observed facts.
+    observed_rules = observed_rules[:2]
+    mitigation_review = [
+        {
+            "id": item["id"], "for": item["for"], "status": item["status"],
+            "condition": item["condition"], "effect": item["effect"],
+        }
+        for item in review.get("relevant_bhanga_review", [])
+        if isinstance(item, dict) and item.get("status") == "mitigating-review"
+    ][:1]
+
+    advanced = advanced_cross_check or reading_lens.get("advanced_divisional_kp_cross_check")
+    advanced_evidence: dict[str, Any] = {}
+    if isinstance(advanced, dict):
+        division = advanced.get("divisional_chart", {})
+        topic_varga = advanced.get("topic_varga_vimshopaka", {})
+        kp = advanced.get("kp", {})
+        advanced_evidence = {
+            "divisional_chart": {
+                "name": division.get("name"),
+                "selected_placements": list(division.get("selected_placements", []))[:3],
+            },
+            "vimshopaka": [
+                {
+                    "planet": item.get("planet"),
+                    "band": item.get("band"),
+                    "topic_varga_relationship": item.get("topic_varga_relationship"),
+                }
+                for item in topic_varga.get("relevant_planets", [])[:3]
+            ],
+            "kp": {
+                "event_house_set": kp.get("event_house_set", []),
+                "candidate_significator_planets": list(kp.get("candidate_significator_planets", []))[:3],
+            },
+            "limitation": "Divisional, Vimshopaka and KP facts corroborate the selected natal reading only; they do not prove an outcome or create a date.",
+        }
+
+    lowered = question.casefold()
+    asks_for_rule = any(term in lowered for term in (
+        "yoga", "dosha", "dosh", "manglik", "kaal sarp", "kaal-sarp", "kemadruma", "bhanga",
+        "योग", "दोष", "मंगलिक", "कालसर्प", "काल सर्प", "भंग",
+    ))
+    return {
+        "version": "v1",
+        "scope": "Only observed, question-domain rule facts may support this answer." if reading_lens.get("rule_engine_review") else "No domain-specific rule evidence is available; advanced cross-checks remain corroboration only.",
+        "domain_focus": reading_lens.get("focus"),
+        "observed_rules": observed_rules,
+        "mitigation_review": mitigation_review,
+        "advanced_cross_checks": advanced_evidence,
+        "reply_policy": {
+            "max_rule_facts": min(2, len(observed_rules)),
+            "mention_rule_names": asks_for_rule,
+            "plain_language_required_unless_rule_is_asked": not asks_for_rule,
+            "do_not_infer": ["an unobserved rule", "automatic Bhanga/cancellation", "an event", "a personality verdict", "an exact date"],
+        },
+    }
+
+
 _HINDI_HOUSE_ORDINALS = (
     "", "प्रथम", "द्वितीय", "तृतीय", "चतुर्थ", "पंचम", "षष्ठ", "सप्तम",
     "अष्टम", "नवम", "दशम", "एकादश", "द्वादश",
@@ -1796,10 +1903,13 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         review_order = reading_lens.get("review_order")
         if isinstance(review_order, list):
             review_order.insert(2, "relevant divisional chart and KP cusp facts")
+    rule_to_answer_evidence = _rule_to_answer_evidence(request.question, reading_lens, advanced_cross_check)
+    reading_lens["rule_to_answer_evidence"] = rule_to_answer_evidence
     calculated_facts = _hindi_chart_context(chart_context) if response_language.startswith("Hindi") else chart_context
     if response_language.startswith("Hindi") and chart_context.get("current_gochar"):
         calculated_facts["current_gochar"] = _hindi_gochar_context(chart_context["current_gochar"])
     calculated_facts["verified_reading_lens"] = reading_lens
+    calculated_facts["rule_to_answer_evidence"] = rule_to_answer_evidence
     first_paragraph_facts = _first_paragraph_verified_facts(reading_lens, chart_context, response_language)
     direct_answer = (
         _relationship_loyalty_reply(reading_lens, response_language)
@@ -1870,6 +1980,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
             ["one natural consultation paragraph", "no extra paragraph or unrelated life area"]
         ),
         "style": "Return one natural Pandit ji-style paragraph only. Use one or two relevant supplied chart facts naturally; the server renders its calculated timing sentence as a separate highlighted paragraph.",
+        "rule_to_answer_contract": "Use only observed items in rule_to_answer_evidence. Use at most two as supporting facts, preserve their limitations, and do not name a yoga/dosha unless the visitor explicitly asks about it.",
         "consultation_guardrails": [
             "Use a warm, plain-language consultation voice without asserting unseen facts.",
             "Do not turn the chart facts into a list, calculation recap, or a second paragraph.",

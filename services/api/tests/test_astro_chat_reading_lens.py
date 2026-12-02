@@ -1,7 +1,8 @@
 from datetime import datetime
 
-from app.astro_chat import _advanced_cross_check, _verified_reading_lens
+from app.astro_chat import _advanced_cross_check, _rule_to_answer_evidence, _verified_reading_lens
 from app.config import Settings
+from app.rule_engine import evaluate_rule_engine
 from app.schemas import AstroChatRequest
 
 
@@ -71,3 +72,38 @@ def test_topic_cross_check_combines_only_relevant_d9_planets_with_vimshopaka(tmp
     assert topic_strength["relevant_planets"]
     assert all(0 <= row["score"] <= 20 for row in topic_strength["relevant_planets"])
     assert all(row["topic_varga_contribution"] is not None for row in topic_strength["relevant_planets"])
+
+
+def test_rule_to_answer_layer_keeps_only_observed_relationship_evidence():
+    context = _chart_context()
+    context["rule_engine"] = evaluate_rule_engine(
+        "Libra",
+        [{"name": item["name"], "sign": item["sign"]} for item in context["planets"]],
+    )
+    lens = _verified_reading_lens("Kya meri kundali mein Manglik dosh hai?", context)
+    layer = _rule_to_answer_evidence("Kya meri kundali mein Manglik dosh hai?", lens)
+
+    assert layer["domain_focus"] == "relationships and marriage"
+    assert layer["reply_policy"]["mention_rule_names"] is True
+    assert len(layer["observed_rules"]) <= 2
+    assert all(item["status"] in {"present", "review", "flagged", "mitigating-review"} for item in layer["observed_rules"])
+    assert {item["id"] for item in layer["observed_rules"]}.issubset({
+        item["id"] for item in [*lens["rule_engine_review"]["relevant_yogas"], *lens["rule_engine_review"]["relevant_doshas"]]
+    })
+
+
+def test_rule_to_answer_layer_treats_advanced_checks_as_non_timing_support():
+    lens = _verified_reading_lens("Meri shadi kab hogi?", _chart_context())
+    layer = _rule_to_answer_evidence(
+        "Meri shadi kab hogi?",
+        lens,
+        {
+            "divisional_chart": {"name": "D9 Navamsa", "selected_placements": [{"planet": "Venus", "sign": "Cancer", "house_from_divisional_lagna": 7}]},
+            "topic_varga_vimshopaka": {"relevant_planets": [{"planet": "Venus", "band": "moderate support", "topic_varga_relationship": "friend"}]},
+            "kp": {"event_house_set": [2, 7, 11], "candidate_significator_planets": ["Venus", "Moon"]},
+        },
+    )
+
+    assert layer["reply_policy"]["mention_rule_names"] is False
+    assert layer["advanced_cross_checks"]["divisional_chart"]["name"] == "D9 Navamsa"
+    assert "do not prove an outcome or create a date" in layer["advanced_cross_checks"]["limitation"]
