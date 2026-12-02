@@ -1,6 +1,7 @@
+from datetime import datetime
 from types import SimpleNamespace
 
-from app.astro_chat import SYSTEM_PROMPT, _answer_shape, _apply_family_timing_sequence, _clean_chat_markdown, _contains_devanagari, _english_fallback, _first_paragraph_verified_facts, _format_consultation_reply, _is_partner_loyalty_question, _natural_topic_reply, _profile_life_context, _question_intent, _reading_domain, _relationship_loyalty_reply, _response_language, _retrieval_query, _timing_addendum, _timing_windows, _with_timing_addendum
+from app.astro_chat import SYSTEM_PROMPT, _answer_shape, _apply_family_timing_sequence, _clean_chat_markdown, _contains_devanagari, _english_fallback, _first_paragraph_verified_facts, _format_consultation_reply, _is_partner_loyalty_question, _natural_topic_reply, _profile_life_context, _question_intent, _rank_timing_windows_with_transits, _reading_domain, _relationship_loyalty_reply, _response_language, _retrieval_query, _timing_addendum, _timing_windows, _transit_support_for_candidate, _with_timing_addendum
 
 
 def test_roman_hinglish_retrieval_query_has_canonical_topics():
@@ -348,6 +349,60 @@ def test_vimshopaka_cross_check_cannot_create_a_timing_window_by_itself():
 
     assert timing is not None
     assert timing["candidate_windows"] == []
+
+
+def test_actual_jupiter_and_saturn_positions_score_only_relevant_event_houses():
+    timing = {"relevant_houses": [7, 2, 11]}
+    support = _transit_support_for_candidate(
+        timing,
+        {
+            "planets": [
+                {"name": "Jupiter", "house_from_lagna": 7},
+                {"name": "Saturn", "house_from_lagna": 11},
+                {"name": "Moon", "house_from_lagna": 7},
+            ]
+        },
+    )
+
+    assert support["score"] == 5
+    assert support["planetary_positions"] == [
+        {"planet": "Jupiter", "house_from_lagna": 7, "matches_primary_house": True, "matches_relevant_house": True, "support_score": 4},
+        {"planet": "Saturn", "house_from_lagna": 11, "matches_primary_house": False, "matches_relevant_house": True, "support_score": 1},
+    ]
+
+
+def test_transit_ranker_reorders_existing_dasha_windows_without_creating_one(monkeypatch):
+    timing = {
+        "relevant_houses": [7, 2, 11],
+        "candidate_windows": [
+            {"start": "2028-05-01T00:00:00+05:30", "end": "2028-05-31T00:00:00+05:30", "support_score": 10},
+            {"start": "2028-06-01T00:00:00+05:30", "end": "2028-06-30T00:00:00+05:30", "support_score": 10},
+        ],
+    }
+    request = SimpleNamespace(
+        birth_datetime=datetime(1995, 8, 15, 10, 30),
+        timezone="Asia/Kolkata",
+        latitude=28.6139,
+        longitude=77.2090,
+    )
+
+    def fake_gochar(transit_request, _settings):
+        house = 7 if transit_request.transit_datetime.month == 6 else 1
+        return {
+            "transit_local_datetime": transit_request.transit_datetime.isoformat(),
+            "planets": [
+                {"name": "Jupiter", "house_from_lagna": house},
+                {"name": "Saturn", "house_from_lagna": 1},
+            ],
+        }
+
+    monkeypatch.setattr("app.astro_chat.gochar", fake_gochar)
+    ranked = _rank_timing_windows_with_transits(timing, request, SimpleNamespace())
+
+    assert ranked is not None
+    assert len(ranked["candidate_windows"]) == 2
+    assert ranked["candidate_windows"][0]["start"].startswith("2028-06")
+    assert ranked["candidate_windows"][0]["transit_support_score"] == 4
 
 
 def test_single_profile_cannot_receive_child_timing_before_marriage():

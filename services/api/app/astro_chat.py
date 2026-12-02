@@ -1090,7 +1090,10 @@ def _ledger_evidence(
             if isinstance(item, dict) and isinstance(item.get("start"), str) and isinstance(item.get("end"), str):
                 windows.append({
                     key: item.get(key)
-                    for key in ("start", "end", "mahadasha_lord", "antardasha_lord", "pratyantardasha_lord", "support_score")
+                    for key in (
+                        "start", "end", "mahadasha_lord", "antardasha_lord", "pratyantardasha_lord",
+                        "dasha_dchart_kp_support_score", "transit_support_score", "support_score",
+                    )
                 })
     return {
         "domain": domain,
@@ -1221,10 +1224,97 @@ def _timing_windows(
         "method_notice": (
             "Candidate windows are limited to the configured calculation horizon and are selected from "
             "calculated Vimshottari dasha/antardasha/pratyantardasha overlap, led by the primary event-house lord "
-            "and supplemented by relevant D-chart, Vimshopaka and KP factors when available. Current transit is contextual only; this "
+            "and supplemented by relevant D-chart, Vimshopaka, KP, and candidate-date Jupiter/Saturn transit ranking when available. This "
             "does not promise that an event will occur."
         ),
     }
+
+
+def _transit_support_for_candidate(
+    timing: dict[str, Any],
+    gochar_context: dict[str, Any],
+) -> dict[str, Any]:
+    """Score actual Jupiter/Saturn placements against an existing dasha window.
+
+    This is deliberately a ranking cross-check. It never creates a timing
+    candidate and it does not interpret an event as guaranteed.
+    """
+    ordered_houses = [int(house) for house in timing.get("relevant_houses", [])]
+    relevant_houses = set(ordered_houses)
+    primary_house = ordered_houses[0] if ordered_houses else None
+    weights = {
+        "Jupiter": (4, 2),
+        "Saturn": (3, 1),
+    }
+    evidence = []
+    score = 0
+    for planet in gochar_context.get("planets", []):
+        name = str(planet.get("name") or "")
+        if name not in weights or not isinstance(planet.get("house_from_lagna"), int):
+            continue
+        house = int(planet["house_from_lagna"])
+        primary_points, related_points = weights[name]
+        points = primary_points if house == primary_house else related_points if house in relevant_houses else 0
+        score += points
+        evidence.append({
+            "planet": name,
+            "house_from_lagna": house,
+            "matches_primary_house": house == primary_house,
+            "matches_relevant_house": house in relevant_houses,
+            "support_score": points,
+        })
+    return {"score": score, "planetary_positions": evidence}
+
+
+def _rank_timing_windows_with_transits(
+    timing: dict[str, Any] | None,
+    request: AstroChatRequest,
+    settings: Settings,
+) -> dict[str, Any] | None:
+    """Rank dasha windows with actual candidate-date transits, without inventing dates."""
+    if not timing:
+        return timing
+
+    candidates = [dict(item) for item in timing.get("candidate_windows", [])]
+    forecasts: dict[str, dict[str, Any]] = {}
+    for candidate in candidates:
+        try:
+            forecast_at = datetime.fromisoformat(str(candidate["start"])).replace(tzinfo=None)
+            forecast = gochar(
+                TransitRequest(
+                    birth_datetime=request.birth_datetime,
+                    timezone=request.timezone,
+                    latitude=request.latitude,
+                    longitude=request.longitude,
+                    transit_datetime=forecast_at,
+                ),
+                settings,
+            )
+        except Exception:
+            # Transit data improves ranking when available, but cannot block a
+            # dasha-based answer when ephemeris data is temporarily unavailable.
+            continue
+        transit_support = _transit_support_for_candidate(timing, forecast)
+        candidate["dasha_dchart_kp_support_score"] = int(candidate.get("support_score") or 0)
+        candidate["transit_support_score"] = int(transit_support["score"])
+        candidate["support_score"] = int(candidate.get("support_score") or 0) + int(transit_support["score"])
+        candidate["transit_evidence"] = transit_support
+        forecasts[str(candidate["start"])] = forecast
+
+    candidates.sort(key=lambda item: (-int(item.get("support_score") or 0), str(item["start"])))
+    ranked = dict(timing)
+    ranked["candidate_windows"] = candidates
+    ranked["transit_timing_evidence"] = {
+        "scope": "Candidate-date Jupiter and Saturn placements rank existing dasha windows only; they do not create an event date or guarantee an outcome.",
+        "rule": "Jupiter/Saturn receive support points only when their calculated natal-lagna house matches the primary event house or another configured event house.",
+    }
+    if candidates and str(candidates[0]["start"]) in forecasts:
+        selected = forecasts[str(candidates[0]["start"])]
+        ranked["forecast_gochar"] = {
+            "at": selected["transit_local_datetime"],
+            "planets": selected["planets"],
+        }
+    return ranked
 
 
 def _verified_reading_lens(question: str, chart_context: dict[str, Any]) -> dict[str, Any]:
@@ -1732,35 +1822,19 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
             marriage_lens.get("relevant_houses_and_lords", []),
             marriage_lens.get("natural_significators", []),
         )
-        marriage_timing = _timing_windows("meri shadi kab hogi?", chart_context, marriage_cross_check)
+        marriage_timing = _rank_timing_windows_with_transits(
+            _timing_windows("meri shadi kab hogi?", chart_context, marriage_cross_check),
+            request,
+            settings,
+        )
         timing = _apply_family_timing_sequence(
             timing,
             marriage_timing,
             life_context,
             _stored_timing_windows(prior_evidence.get("relationships")),
         )
+    timing = _rank_timing_windows_with_transits(timing, request, settings)
     if timing:
-        candidates = timing.get("candidate_windows") or []
-        if candidates:
-            try:
-                forecast_at = datetime.fromisoformat(str(candidates[0]["start"])).replace(tzinfo=None)
-                forecast = gochar(
-                    TransitRequest(
-                        birth_datetime=request.birth_datetime,
-                        timezone=request.timezone,
-                        latitude=request.latitude,
-                        longitude=request.longitude,
-                        transit_datetime=forecast_at,
-                    ),
-                    settings,
-                )
-                timing["forecast_gochar"] = {
-                    "at": forecast["transit_local_datetime"],
-                    "planets": forecast["planets"],
-                }
-            except Exception:
-                # Dasha timing remains useful even when a transit snapshot is unavailable.
-                pass
         calculated_facts["potential_timing_windows"] = timing
     lowered_question = request.question.casefold()
     business_decision_question = any(keyword in lowered_question for keyword in ("business", "vyapar", "व्यापार", "बिजनेस"))
