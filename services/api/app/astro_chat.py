@@ -1919,6 +1919,162 @@ def _with_timing_addendum(answer: str, timing_addendum: str) -> str:
     return f"{answer.rstrip()}\n\n[[TIMING::{timing_addendum.strip()}]]"
 
 
+def _model_chart_facts(
+    chart_context: dict[str, Any],
+    reading_lens: dict[str, Any],
+    rule_to_answer_evidence: dict[str, Any],
+) -> dict[str, Any]:
+    """Return the narrow, question-scoped chart facts the model can use.
+
+    The calculation layer needs complete chart and rule-engine data, but the
+    reply model does not.  Sending the complete object made a few otherwise
+    ordinary questions exceed the local model's 10k-token context limit.
+    """
+    facts: dict[str, Any] = {
+        "calculation_system": chart_context.get("calculation_system"),
+        "ascendant": chart_context.get("ascendant"),
+        "relevant_houses_and_lords": reading_lens.get("relevant_houses_and_lords", []),
+        "natural_significators": reading_lens.get("natural_significators", []),
+        "active_vimshottari_period": chart_context.get("current_vimshottari_period"),
+        "rule_to_answer_evidence": rule_to_answer_evidence,
+    }
+    # For broad chart questions there is no topic lens.  A sign-only planet
+    # list remains useful while avoiding longitudes, future dashas and the
+    # complete rule-engine report.
+    if not facts["relevant_houses_and_lords"]:
+        facts["planet_signs"] = [
+            {"name": item.get("name"), "sign": item.get("sign")}
+            for item in chart_context.get("planets", [])
+        ]
+    gochar_context = chart_context.get("current_gochar")
+    if isinstance(gochar_context, dict):
+        facts["current_gochar"] = {
+            "at": gochar_context.get("at"),
+            "sade_sati": gochar_context.get("sade_sati"),
+            "major_contacts": list(gochar_context.get("major_contacts", []))[:4],
+        }
+    return facts
+
+
+def _estimate_prompt_tokens(messages: list[dict[str, str]]) -> int:
+    """Conservatively estimate multilingual prompt size without a model tokenizer.
+
+    Devanagari text can tokenize much more densely than an English character
+    count suggests. UTF-8 bytes divided by three is deliberately conservative
+    for the local model and leaves room for chat-message framing.
+    """
+    serialized = json.dumps(messages, ensure_ascii=False, separators=(",", ":"))
+    return max(1, (len(serialized.encode("utf-8")) + 2) // 3 + (4 * len(messages)))
+
+
+def _truncate_context_text(value: str, maximum_characters: int) -> str:
+    value = value.strip()
+    if len(value) <= maximum_characters:
+        return value
+    return f"{value[:maximum_characters].rstrip()}…"
+
+
+def _bounded_history(history: list[dict[str, str]], count: int, characters_per_message: int) -> list[dict[str, str]]:
+    if count <= 0:
+        return []
+    return [
+        {
+            "role": item["role"],
+            "content": _truncate_context_text(item["content"], characters_per_message),
+        }
+        for item in history[-count:]
+    ]
+
+
+def _bounded_references(references: list[dict[str, Any]], count: int, characters_per_passage: int) -> list[dict[str, str]]:
+    if count <= 0:
+        return []
+    return [
+        {
+            "source": str(item.get("source") or "Approved astrology knowledge"),
+            "section": str(item.get("section") or ""),
+            "text": _truncate_context_text(str(item.get("text") or ""), characters_per_passage),
+        }
+        for item in references[:count]
+    ]
+
+
+def _context_budget(settings: Settings) -> tuple[int, int]:
+    context_window = settings.llm_context_window_tokens
+    output_tokens = settings.llm_max_output_tokens
+    prompt_limit = context_window - output_tokens - settings.llm_context_safety_tokens
+    return max(512, prompt_limit), output_tokens
+
+
+def _fit_messages_to_context(
+    user_context: dict[str, Any],
+    history: list[dict[str, str]],
+    references: list[dict[str, Any]],
+    settings: Settings,
+) -> list[dict[str, str]]:
+    """Trim only lower-priority context when a request approaches model limits.
+
+    Latest question and calculated facts are never discarded. Old conversation
+    turns are reduced first, then optional RAG passages. This applies to every
+    request consistently, rather than treating particular QA reference IDs as
+    a special case.
+    """
+    prompt_limit, _ = _context_budget(settings)
+    levels = (
+        (8, 1_400, 4, 1_800, "full"),
+        (4, 800, 2, 900, "reduced_history_and_rag"),
+        (2, 500, 1, 500, "minimal_history_and_rag"),
+        (0, 0, 0, 0, "calculation_only"),
+    )
+    last_messages: list[dict[str, str]] = []
+    for history_count, history_characters, reference_count, reference_characters, level in levels:
+        compact_context = {
+            **user_context,
+            "retrieved_reference_passages": _bounded_references(
+                references, reference_count, reference_characters,
+            ),
+        }
+        messages = [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            *_bounded_history(history, history_count, history_characters),
+            {
+                "role": "user",
+                "content": "Use this private profile context to answer the latest question.\n"
+                + json.dumps(compact_context, ensure_ascii=False, separators=(",", ":")),
+            },
+        ]
+        last_messages = messages
+        estimated_tokens = _estimate_prompt_tokens(messages)
+        if estimated_tokens <= prompt_limit:
+            if level != "full":
+                logger.info(
+                    "Trimmed optional LLM context to %s (estimated_input_tokens=%s, budget=%s)",
+                    level,
+                    estimated_tokens,
+                    prompt_limit,
+                )
+            return messages
+
+    # The final level deliberately contains only the latest request and its
+    # verified calculated facts. It should fit for normal profile inputs; keep
+    # the warning if a malformed unusually large request still does not.
+    logger.warning(
+        "LLM prompt remains above budget after optional context trimming (estimated_input_tokens=%s, budget=%s)",
+        _estimate_prompt_tokens(last_messages),
+        prompt_limit,
+    )
+    return last_messages
+
+
+def _completion_max_tokens(messages: list[dict[str, str]], settings: Settings) -> int:
+    """Use the configured response length while retaining a hard context margin."""
+    estimated_input = _estimate_prompt_tokens(messages)
+    available = settings.llm_context_window_tokens - estimated_input - settings.llm_context_safety_tokens
+    # A short consultation needs enough room for a complete paragraph. The
+    # message fitter keeps this floor available for ordinary requests.
+    return max(128, min(settings.llm_max_output_tokens, available))
+
+
 async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> tuple[list[dict[str, str]], list[str], str, str, str, str]:
     """Prepare trusted calculation context before opening an LLM response stream."""
     if not settings.llm_base_url or not settings.llm_model:
@@ -1972,11 +2128,6 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
             review_order.insert(2, "relevant divisional chart and KP cusp facts")
     rule_to_answer_evidence = _rule_to_answer_evidence(request.question, reading_lens, advanced_cross_check)
     reading_lens["rule_to_answer_evidence"] = rule_to_answer_evidence
-    calculated_facts = _hindi_chart_context(chart_context) if response_language.startswith("Hindi") else chart_context
-    if response_language.startswith("Hindi") and chart_context.get("current_gochar"):
-        calculated_facts["current_gochar"] = _hindi_gochar_context(chart_context["current_gochar"])
-    calculated_facts["verified_reading_lens"] = reading_lens
-    calculated_facts["rule_to_answer_evidence"] = rule_to_answer_evidence
     first_paragraph_facts = _first_paragraph_verified_facts(reading_lens, chart_context, response_language)
     direct_answer = (
         _relationship_loyalty_reply(reading_lens, response_language)
@@ -1990,16 +2141,8 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     # consultation paragraph instead of being rendered as a separate
     # calculation block above the answer.
     calculation_summary = ""
-    calculated_facts["profile_life_context"] = life_context
     fingerprint = chart_fingerprint(request)
     prior_evidence = evidence_by_domain(load_evidence(request.profile_reference, fingerprint))
-    # Raw entries remain deterministic server-side state. The model receives
-    # only the policy and the domains already grounded in this exact chart.
-    calculated_facts["profile_consistency"] = {
-        "enabled": bool(request.profile_reference),
-        "stored_domains_for_same_chart": sorted(prior_evidence),
-        "policy": "Explicit profile status and recent user statements override chart inference; stored evidence is same-chart calculation context only.",
-    }
     timing = _timing_windows(request.question, chart_context, advanced_cross_check)
     if timing and str(timing.get("domain")) == "children and family growth" and life_context["children_require_marriage_first"]:
         # Use the exact default marriage horizon for the anchor. The child
@@ -2027,8 +2170,6 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
             _stored_timing_windows(prior_evidence.get("relationships")),
         )
     timing = _rank_timing_windows_with_transits(timing, request, settings)
-    if timing:
-        calculated_facts["potential_timing_windows"] = timing
     lowered_question = request.question.casefold()
     business_decision_question = any(keyword in lowered_question for keyword in ("business", "vyapar", "व्यापार", "बिजनेस"))
     save_evidence(
@@ -2063,6 +2204,9 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
             "Start with a cautious direct recommendation about exploring business, employment, or a gradual side-business route. "
             "Do not open with a calculation recap and do not name an industry without explicit supporting facts."
         )
+    # Do not send the full rule-engine and future-dasha calculation payload to
+    # the reply model. The deterministic server keeps it for timing/ranking;
+    # the model receives only facts that can legitimately support this answer.
     user_context = {
         "profile": {
             "name": request.profile_name,
@@ -2072,15 +2216,13 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         },
         "question": request.question,
         "response_language": response_language,
-        "calculated_chart_facts": calculated_facts,
-        "retrieved_reference_passages": references,
+        "calculated_chart_facts": _model_chart_facts(
+            chart_context, reading_lens, rule_to_answer_evidence,
+        ),
+        "profile_life_context": life_context,
         "answer_blueprint": answer_blueprint,
     }
-    messages = [
-        {"role": "system", "content": SYSTEM_PROMPT},
-        *history,
-        {"role": "user", "content": f"Use this private profile context to answer the latest question.\n{json.dumps(user_context, ensure_ascii=False)}"},
-    ]
+    messages = _fit_messages_to_context(user_context, history, references, settings)
     sources = list(dict.fromkeys(
         f"{item['source']} · {item['section']}" if item["section"] else item["source"]
         for item in references
@@ -2130,7 +2272,12 @@ def _log_llm_failure(error: Exception, attempt: int, attempts: int) -> None:
 
 async def _complete_astro_answer(messages: list[dict[str, str]], settings: Settings) -> str:
     """Request a completion, retrying transient local-model failures."""
-    payload = {"model": settings.llm_model, "messages": messages, "temperature": 0.20, "max_tokens": 360}
+    payload = {
+        "model": settings.llm_model,
+        "messages": messages,
+        "temperature": 0.20,
+        "max_tokens": _completion_max_tokens(messages, settings),
+    }
     attempts = settings.llm_completion_retries + 1
     last_error: Exception | None = None
     for attempt in range(1, attempts + 1):
@@ -2226,7 +2373,13 @@ async def stream_astro_answer(
         yield _sse({"delta": _with_timing_addendum(direct_answer, timing_addendum)})
         yield _sse({"done": True, "sources": sources, "rag_used": bool(sources)})
         return
-    payload = {"model": settings.llm_model, "messages": messages, "temperature": 0.20, "max_tokens": 360, "stream": True}
+    payload = {
+        "model": settings.llm_model,
+        "messages": messages,
+        "temperature": 0.20,
+        "max_tokens": _completion_max_tokens(messages, settings),
+        "stream": True,
+    }
     normalizer = _HindiReplyStreamNormalizer() if normalize_hindi else None
     raw_answer_parts: list[str] = []
     attempts = settings.llm_completion_retries + 1

@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 from fastapi import HTTPException
 
-from app.astro_chat import SYSTEM_PROMPT, _answer_shape, _apply_family_timing_sequence, _clean_chat_markdown, _contains_devanagari, _english_fallback, _first_paragraph_verified_facts, _format_consultation_reply, _is_partner_loyalty_question, _llm_failure_fallback, _natural_topic_reply, _profile_life_context, _question_intent, _rank_timing_windows_with_transits, _reading_domain, _relationship_loyalty_reply, _response_language, _retrieval_query, _timing_addendum, _timing_windows, _transit_support_for_candidate, _with_timing_addendum, answer_astro_question
+from app.astro_chat import SYSTEM_PROMPT, _answer_shape, _apply_family_timing_sequence, _clean_chat_markdown, _completion_max_tokens, _contains_devanagari, _context_budget, _english_fallback, _estimate_prompt_tokens, _first_paragraph_verified_facts, _fit_messages_to_context, _format_consultation_reply, _is_partner_loyalty_question, _llm_failure_fallback, _natural_topic_reply, _profile_life_context, _question_intent, _rank_timing_windows_with_transits, _reading_domain, _relationship_loyalty_reply, _response_language, _retrieval_query, _timing_addendum, _timing_windows, _transit_support_for_candidate, _with_timing_addendum, answer_astro_question
 from app.config import Settings
 from app.schemas import AstroChatRequest
 
@@ -37,6 +37,37 @@ def test_english_question_with_dasha_term_remains_english():
 
 def test_roman_hinglish_question_remains_hindi_response():
     assert _response_language("meri current dasha ka kya matlab hai?").startswith("Hindi")
+
+
+def test_model_context_budget_trims_optional_history_and_rag_before_requesting_completion():
+    settings = Settings(
+        llm_context_window_tokens=10_000,
+        llm_max_output_tokens=360,
+        llm_context_safety_tokens=400,
+    )
+    user_context = {
+        "question": "Kya meri kundali mein higher studies ke yog hain?",
+        "calculated_chart_facts": {
+            "relevant_houses_and_lords": [{"house_from_lagna": 5, "lord": "Mercury"}],
+            "active_vimshottari_period": {"lord": "Jupiter", "antardasha_lord": "Venus"},
+        },
+        "answer_blueprint": {"style": "Use only verified facts."},
+    }
+    history = [
+        {"role": "user" if index % 2 == 0 else "assistant", "content": "पुराना संदर्भ " * 1_500}
+        for index in range(8)
+    ]
+    references = [
+        {"source": f"Reference {index}", "section": "Education", "text": "approved passage " * 2_000}
+        for index in range(4)
+    ]
+
+    messages = _fit_messages_to_context(user_context, history, references, settings)
+    prompt_limit, output_tokens = _context_budget(settings)
+
+    assert _estimate_prompt_tokens(messages) <= prompt_limit
+    assert messages[-1]["content"].find(user_context["question"]) >= 0
+    assert _completion_max_tokens(messages, settings) == output_tokens
 
 
 def test_hindi_upcoming_period_question_is_treated_as_timing():
