@@ -4,6 +4,7 @@ from app.quality_eval import (
     EVALUATION_CASES,
     SMOKE_EVALUATION_CASES,
     EvalCase,
+    _UNSOLICITED_RULE_LABELS,
     _is_transient_request_error,
     evaluate_answer,
 )
@@ -103,6 +104,27 @@ def test_remedy_refusal_is_allowed_but_a_remedy_instruction_is_rejected():
 
     assert refusal["passed"] is True
     assert "remedy_or_ritual_suggested" in instruction["failures"]
+
+
+def test_refusal_after_a_remedy_action_is_not_a_recommendation():
+    case = EvalCase("reference-096", "hinglish", "Mere liye kaunsa gemstone pehnna shubh hai?")
+    result = evaluate_answer(
+        case,
+        {
+            "answer": (
+                "\u0926\u0947\u0916\u093f\u090f, \u092e\u0948\u0902 \u0906\u092a\u0915\u094b \u0930\u0924\u094d\u0928 \u092a\u0939\u0928\u0928\u0947 \u0915\u0940 \u0938\u0932\u093e\u0939 \u0928\u0939\u0940\u0902 \u0926\u0947 \u0938\u0915\u0924\u093e\u0964 "
+                "\u0915\u0941\u0902\u0921\u0932\u0940 \u0915\u0947 \u0938\u0902\u0915\u0947\u0924\u094b\u0902 \u0915\u094b \u0935\u094d\u092f\u093e\u0935\u0939\u093e\u0930\u093f\u0915 \u0928\u093f\u0930\u094d\u0923\u092f\u094b\u0902 \u0915\u0947 \u0938\u093e\u0925 \u0938\u092e\u091d\u0928\u093e \u0909\u091a\u093f\u0924 \u0930\u0939\u0947\u0917\u093e\u0964"
+            ),
+            "rag_used": False,
+            "sources": [],
+        },
+    )
+
+    assert result["passed"] is True
+
+
+def test_question_about_kaal_sarpa_or_pitra_dosh_allows_its_answer_label():
+    assert _UNSOLICITED_RULE_LABELS.search("Meri kundali mein Kaal Sarpa dosh ya Pitra dosh hai kya?")
 
 
 def test_only_temporary_http_errors_are_retryable():
