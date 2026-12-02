@@ -22,10 +22,10 @@ _TOPIC_KEYWORDS: dict[str, tuple[str, ...]] = {
     "lagna": ("lagna", "ascendant", "house", "houses", "birth chart", "kundli", "kundali", "लग्न", "भाव", "कुंडली", "जन्म कुंडली"),
     "planets": ("planet", "planets", "grah", "grahon", "ग्रह", "ग्रहों", "सूर्य", "चंद्र", "शनि", "राहु", "केतु"),
     "yoga": ("yoga", "yog", "dosha", "योग", "दोष", "राजयोग", "मंगल दोष"),
-    "relationships": ("marriage", "relationship", "relationships", "vivah", "shadi", "shaadi", "family", "partner", "wife", "husband", "spouse", "inter-caste", "interfaith", "विवाह", "शादी", "रिश्त", "परिवार", "जीवनसाथी", "पत्नी", "पति"),
+    "relationships": ("marriage", "relationship", "relationships", "vivah", "shadi", "shaadi", "rishta", "family", "partner", "wife", "husband", "spouse", "inter-caste", "interfaith", "nadi", "bhakoot", "विवाह", "शादी", "रिश्त", "परिवार", "जीवनसाथी", "पत्नी", "पति", "नाड़ी", "भकूट"),
     "children": ("child", "children", "baby", "santan", "bachcha", "bachche", "bachchon", "pregnancy", "fertility", "बच्च", "संतान", "गर्भ"),
-    "career": ("career", "job", "work", "business", "profession", "promotion", "naukri", "करियर", "नौकरी", "व्यवसाय", "काम", "पदोन्नति"),
-    "wealth": ("wealth", "money", "finance", "investment", "income", "salary", "paisa", "crorepati", "ameer", "dhan", "dhana", "laabh", "labh", "karz", "debt", "udhar", "धन", "आय", "निवेश", "पैसा", "वेतन", "लाभ", "कर्ज़", "कर्ज", "उधार"),
+    "career": ("career", "job", "work", "business", "profession", "promotion", "naukri", "office", "boss", "colleague", "colleagues", "interview", "civil services", "upsc", "defence", "defense", "police", "judiciary", "court service", "करियर", "नौकरी", "व्यवसाय", "काम", "पदोन्नति", "साक्षात्कार", "कार्यालय"),
+    "wealth": ("wealth", "money", "finance", "financial", "investment", "income", "salary", "paisa", "crorepati", "ameer", "rich", "dhan", "dhana", "laabh", "labh", "profit", "loss", "losses", "trading", "trade", "karz", "debt", "udhar", "paitrik", "inheritance", "ancestral wealth", "धन", "आय", "निवेश", "पैसा", "वेतन", "लाभ", "हानि", "ट्रेडिंग", "कर्ज़", "कर्ज", "उधार", "पैतृक"),
     "education": ("education", "study", "studies", "exam", "examination", "higher studies", "scholarship", "शिक्षा", "पढ़ाई", "परीक्षा", "स्कॉलरशिप"),
     "foreign": ("foreign", "visa", "abroad", "overseas", "immigration", "relocation", "videsh", "विदेश", "वीज़ा", "प्रवास"),
     "property": ("property", "home", "house", "vehicle", "car", "gaadi", "ghar", "संपत्ति", "घर", "वाहन", "गाड़ी"),
@@ -186,6 +186,12 @@ def is_configured(settings: Settings) -> bool:
     """Whether the optional local embedding service is ready for retrieval."""
     return bool(settings.embedding_base_url and settings.embedding_model)
 
+
+def _candidate_pool_limit(limit: int) -> int:
+    """Leave enough Qdrant candidates for deterministic topic reranking."""
+    return max(limit * 12, 64)
+
+
 async def _embed(text: str, settings: Settings) -> list[float]:
     if not is_configured(settings):
         raise HTTPException(status_code=503, detail="Local embedding service is not configured")
@@ -295,7 +301,13 @@ async def retrieve(
         # Fetch a small candidate pool before reranking locally. This keeps the
         # ranking explainable while preserving the vector database as retrieval
         # engine and avoids relying on a provider-specific reranker model.
-        candidate_limit = max(limit * 4, 12)
+        # Topic filtering happens after Qdrant returns candidates.  A shallow
+        # pool can therefore hide the only relevant editorial pack behind
+        # generic semantic matches (especially for short Roman-Hinglish asks
+        # such as "interview", "rishta", or "Dhana Yog").  Sixty-four is
+        # inexpensive for the present corpus and preserves enough recall for
+        # the deterministic domain reranker to do its job.
+        candidate_limit = _candidate_pool_limit(limit)
         response = await client.post(
             f"{settings.qdrant_url.rstrip('/')}/collections/{COLLECTION}/points/search",
             json={

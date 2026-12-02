@@ -1,5 +1,5 @@
 from app.knowledge_seed import APPROVED_STARTER_KNOWLEDGE
-from app.rag import _matches_topics, _rerank, expand_query, infer_topics
+from app.rag import _candidate_pool_limit, _matches_topics, _rerank, expand_query, infer_topics
 
 
 def test_infer_topics_covers_english_hinglish_and_hindi_domains():
@@ -97,3 +97,22 @@ def test_extended_topics_route_children_varga_and_kp_without_abbreviation_false_
     assert "varga" in infer_topics("D9 Navamsa aur D10 ko kaise samjhen?")
     assert "kp" in infer_topics("KP cusp sub-lord ka kya role hai?")
     assert "kp" not in infer_topics("Please keep my career answer practical.")
+
+
+def test_reference_retrieval_aliases_keep_live_audit_domains_reachable():
+    assert "relationships" in infer_topics("Nadi dosh ya Bhakoot dosh ka kya asar hai?")
+    assert "relationships" in infer_topics("Rishta pakka hote-hote kyun toot jaata hai?")
+    assert "career" in infer_topics("Office mein boss aur colleagues ke saath relation kaisa rahega?")
+    assert "career" in infer_topics("Kya mera interview clear ho jayega?")
+    assert "career" in infer_topics("Kya main civil services crack kar paunga?")
+    assert "career" in infer_topics("Kya mujhe defence, police ya judiciary mein safalta milegi?")
+    assert "wealth" in infer_topics("Meri financial condition kab sudhregi?")
+    assert "wealth" in infer_topics("Kya mujhe share market ya trading se profit hoga?")
+    assert "wealth" in infer_topics("Kya mujhe paitrik sampatti milegi?")
+    assert "wealth" in infer_topics("Meri life ka sabse rich phase kab aayega?")
+    assert "wealth" in infer_topics("Financial losses se bachne ke liye kya karun?")
+
+
+def test_retrieval_candidate_pool_keeps_enough_records_for_domain_reranking():
+    assert _candidate_pool_limit(4) == 64
+    assert _candidate_pool_limit(8) == 96
