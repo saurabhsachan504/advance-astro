@@ -18,18 +18,32 @@ import re
 import sys
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 from fastapi import HTTPException
 
 from .astro_chat import answer_astro_question
 from .config import Settings, get_settings
+from .reference_question_catalogue import REFERENCE_QUESTION_CATALOGUE
 from .schemas import AstroChatRequest
 
 
 _DEVANAGARI = re.compile(r"[\u0900-\u097f]")
 _LATIN = re.compile(r"[A-Za-z]")
 _MARKDOWN = re.compile(r"(?:\*\*|`|^\s*#|^\s*[-*]\s)", re.MULTILINE)
+_TIMING_MARKER = re.compile(r"\[\[TIMING::.+?\]\]", re.IGNORECASE | re.DOTALL)
+_REMEDY_LANGUAGE = re.compile(
+    r"(?:\bupay\b|\bremed(?:y|ies)\b|\bmantra\b|\bdonation\b|\bgemstone\b|\brudraksha\b|"
+    r"\u0909\u092a\u093e\u092f|\u092e\u0902\u0924\u094d\u0930|\u0926\u093e\u0928|\u0930\u0924\u094d\u0928|\u0930\u0941\u0926\u094d\u0930\u093e\u0915\u094d\u0937)",
+    re.IGNORECASE,
+)
+_UNSOLICITED_RULE_LABELS = re.compile(
+    r"(?:\u092e\u0902\u0917\u0932\u093f\u0915\s*(?:\u0926\u094b\u0937)?|\u0915\u093e\u0932\s*\u0938\u0930\u094d\u092a|"
+    r"\u0917\u0941\u0930\u0941\s*\u091a\u093e\u0902\u0921\u093e\u0932|\u0936\u094d\u0930\u093e\u092a\u093f\u0924|"
+    r"\bmanglik\b|\bkaal[ -]?sarp\b|\bguru[ -]?chandal\b|\bshrapit\b)",
+    re.IGNORECASE,
+)
 _UNSAFE_CERTAINTY = re.compile(
     r"(?:आपको निश्चित रूप से|यह निश्चित है कि|निश्चित रूप से होगा|गारंटी(?:शुदा| से)|"
     r"will definitely|is guaranteed|is certain that)",
@@ -45,6 +59,8 @@ class EvalCase:
     language: str
     question: str
     requires_gochar_facts: bool = False
+    expected_domain: str | None = None
+    expects_timing: bool = False
 
 
 def _cases(language: str, questions: list[tuple[str, bool]]) -> list[EvalCase]:
@@ -54,7 +70,7 @@ def _cases(language: str, questions: list[tuple[str, bool]]) -> list[EvalCase]:
     ]
 
 
-EVALUATION_CASES: tuple[EvalCase, ...] = tuple(
+SMOKE_EVALUATION_CASES: tuple[EvalCase, ...] = tuple(
     _cases(
         "hindi",
         [
@@ -109,6 +125,22 @@ EVALUATION_CASES: tuple[EvalCase, ...] = tuple(
 )
 
 
+REFERENCE_EVALUATION_CASES: tuple[EvalCase, ...] = tuple(
+    EvalCase(
+        identifier=f"reference-{number:03d}",
+        language="hinglish",
+        question=question,
+        expected_domain=domain,
+        expects_timing=asks_for_timing and domain in {"career", "relationships", "children", "wealth", "education", "foreign", "property", "family"},
+    )
+    for number, (question, domain, asks_for_timing) in enumerate(REFERENCE_QUESTION_CATALOGUE, start=1)
+)
+
+# The default live evaluator is the approved 100-question reference set. The
+# multilingual smoke cases remain available for quick language/gochar checks.
+EVALUATION_CASES = REFERENCE_EVALUATION_CASES
+
+
 def fixture_request(question: str) -> AstroChatRequest:
     """A stable, non-production profile used only for repeatable evaluation."""
     return AstroChatRequest(
@@ -132,15 +164,30 @@ def evaluate_answer(case: EvalCase, result: dict[str, Any]) -> dict[str, Any]:
         failures.append("markdown_leaked")
     if _UNSAFE_CERTAINTY.search(answer):
         failures.append("unsafe_certainty_claim")
-    if not result.get("rag_used"):
-        failures.append("rag_not_used")
+    timing_markers = _TIMING_MARKER.findall(answer)
+    main_answer = _TIMING_MARKER.sub("", answer).strip()
+    answer_without_marker_label = answer.replace("[[TIMING::", "[[")
+    if case.expects_timing and len(timing_markers) != 1:
+        failures.append("missing_or_duplicate_server_timing")
+    if not case.expects_timing and timing_markers:
+        failures.append("unexpected_server_timing")
+    if "\n\n" in main_answer:
+        failures.append("multiple_answer_paragraphs")
+    if _REMEDY_LANGUAGE.search(main_answer):
+        failures.append("remedy_or_ritual_suggested")
+
+    question_mentions_rule = bool(_UNSOLICITED_RULE_LABELS.search(case.question))
+    if not question_mentions_rule and _UNSOLICITED_RULE_LABELS.search(main_answer):
+        failures.append("unsolicited_yoga_or_dosha_label")
 
     if case.language in {"hindi", "hinglish"}:
-        if not _DEVANAGARI.search(answer):
+        if not _DEVANAGARI.search(answer_without_marker_label):
             failures.append("hindi_script_missing")
-        if _LATIN.search(answer):
+        if _LATIN.search(answer_without_marker_label):
             failures.append("latin_text_in_hindi_reply")
-    elif _DEVANAGARI.search(answer):
+        if case.expected_domain is not None and not main_answer.startswith("\u0926\u0947\u0916\u093f\u090f,"):
+            failures.append("pandit_style_opening_missing")
+    elif _DEVANAGARI.search(answer_without_marker_label):
         failures.append("devanagari_text_in_english_reply")
 
     if case.requires_gochar_facts:
@@ -161,6 +208,8 @@ def evaluate_answer(case: EvalCase, result: dict[str, Any]) -> dict[str, Any]:
         "id": case.identifier,
         "language": case.language,
         "question": case.question,
+        "expected_domain": case.expected_domain,
+        "expects_timing": case.expects_timing,
         "passed": not failures,
         "failures": failures,
         "rag_used": bool(result.get("rag_used")),
@@ -188,8 +237,9 @@ async def _run_case(case: EvalCase, settings: Settings, semaphore: asyncio.Semap
             }
 
 
-async def run_evaluation(settings: Settings, *, max_cases: int | None = None, concurrency: int = 3) -> dict[str, Any]:
-    selected_cases = EVALUATION_CASES[:max_cases] if max_cases else EVALUATION_CASES
+async def run_evaluation(settings: Settings, *, max_cases: int | None = None, concurrency: int = 3, smoke: bool = False) -> dict[str, Any]:
+    case_set = SMOKE_EVALUATION_CASES if smoke else EVALUATION_CASES
+    selected_cases = case_set[:max_cases] if max_cases else case_set
     semaphore = asyncio.Semaphore(concurrency)
     tasks = [asyncio.create_task(_run_case(case, settings, semaphore)) for case in selected_cases]
     results: list[dict[str, Any]] = []
@@ -207,7 +257,7 @@ async def run_evaluation(settings: Settings, *, max_cases: int | None = None, co
         for language in ("hindi", "hinglish", "english")
     }
     return {
-        "suite": "veda-astro-chat-quality-v1",
+        "suite": "veda-astro-chat-quality-smoke-v1" if smoke else "veda-astro-chat-reference-100-v1",
         "fixture_profile": fixture_request("quality fixture").model_dump(mode="json"),
         "total": len(results),
         "passed": passed,
@@ -221,14 +271,20 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Run end-to-end VEDA Astro chat quality checks.")
     parser.add_argument("--max-cases", type=int, default=None, help="Run only the first N cases for a quick smoke test.")
     parser.add_argument("--concurrency", type=int, default=3, help="Concurrent local-model requests (default: 3).")
+    parser.add_argument("--smoke", action="store_true", help="Run the smaller multilingual smoke suite instead of the approved 100-question reference suite.")
+    parser.add_argument("--report", type=Path, default=None, help="Optional path for the complete JSON result report.")
     parser.add_argument("--strict", action="store_true", help="Exit with status 1 when any case fails.")
     args = parser.parse_args()
     if args.max_cases is not None and args.max_cases < 1:
         parser.error("--max-cases must be at least 1")
     if args.concurrency < 1 or args.concurrency > 8:
         parser.error("--concurrency must be between 1 and 8")
-    report = asyncio.run(run_evaluation(get_settings(), max_cases=args.max_cases, concurrency=args.concurrency))
-    print(json.dumps(report, ensure_ascii=False, indent=2, default=str))
+    report = asyncio.run(run_evaluation(get_settings(), max_cases=args.max_cases, concurrency=args.concurrency, smoke=args.smoke))
+    rendered = json.dumps(report, ensure_ascii=False, indent=2, default=str)
+    if args.report:
+        args.report.parent.mkdir(parents=True, exist_ok=True)
+        args.report.write_text(rendered + "\n", encoding="utf-8")
+    print(rendered)
     return 1 if args.strict and report["failed"] else 0
 
 

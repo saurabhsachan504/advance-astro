@@ -9,6 +9,7 @@ import pytest
 
 from app.astro_chat import _answer_shape, _question_intent, _reading_domain, _response_language
 from app.rag import infer_topics
+from app.reference_question_catalogue import REFERENCE_QUESTION_CATALOGUE as APP_REFERENCE_QUESTION_CATALOGUE
 
 
 # question, intended chart-reading domain, asks explicitly for timing
@@ -118,6 +119,7 @@ REFERENCE_QUESTION_CATALOGUE = (
 
 def test_reference_catalogue_contains_every_approved_question():
     assert len(REFERENCE_QUESTION_CATALOGUE) == 100
+    assert APP_REFERENCE_QUESTION_CATALOGUE == REFERENCE_QUESTION_CATALOGUE
 
 
 @pytest.mark.parametrize("question, expected_domain, asks_for_timing", REFERENCE_QUESTION_CATALOGUE)
