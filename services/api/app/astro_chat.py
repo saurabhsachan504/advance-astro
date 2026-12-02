@@ -1012,6 +1012,7 @@ def _apply_family_timing_sequence(
     adjusted["requires_marriage_first"] = True
     marriage_windows = (marriage_timing or {}).get("candidate_windows") or stored_marriage_windows or []
     if not marriage_windows:
+        adjusted["all_candidate_windows"] = []
         adjusted["candidate_windows"] = []
         adjusted["broad_window"] = None
         adjusted["dependency_notice"] = "प्रोफाइल के अनुसार विवाह पहले अपेक्षित है; संतान से जुड़े समय को विवाह के बाद ही पढ़ना उचित होगा।"
@@ -1020,16 +1021,21 @@ def _apply_family_timing_sequence(
     marriage_end = datetime.fromisoformat(str(marriage_windows[0]["end"]))
     earliest_child_start = marriage_end + timedelta(days=365)
     latest_child_start = marriage_end + timedelta(days=548)
-    children_windows = list(adjusted.get("candidate_windows") or [])
+    # ``candidate_windows`` is intentionally capped for the model/UI. Family
+    # sequencing must search every calculated dasha candidate first, otherwise
+    # a valid 12-18 month child window can be hidden beyond the display cap.
+    children_windows = list(adjusted.get("all_candidate_windows") or adjusted.get("candidate_windows") or [])
     viable = [
         window
         for window in children_windows
         if earliest_child_start <= datetime.fromisoformat(str(window["start"])) <= latest_child_start
     ]
     if viable:
-        adjusted["candidate_windows"] = viable
+        adjusted["all_candidate_windows"] = viable
+        adjusted["candidate_windows"] = viable[:9]
         return adjusted
 
+    adjusted["all_candidate_windows"] = []
     adjusted["candidate_windows"] = []
     adjusted["broad_window"] = None
     adjusted["dependency_notice"] = "प्रोफाइल के अनुसार विवाह पहले अपेक्षित है; उपलब्ध गणना में विवाह के बाद संतान के लिए अलग समय-खंड अभी स्पष्ट नहीं है।"
@@ -1217,9 +1223,10 @@ def _timing_windows(
         "divisional_supporters": sorted(divisional_supporters),
         "relevant_house_lords": sorted(relevant_lords),
         "natural_significators": sorted(significators),
-        # Keep the ranked alternatives internally. Family-context safeguards
-        # may need the first child window that follows a marriage window.
+        # Keep every ranked alternative internally. Family-context safeguards
+        # may need a valid child window beyond the UI/model display cap.
         "candidate_windows": candidates[:9],
+        "all_candidate_windows": candidates,
         "broad_window": broad_window,
         "method_notice": (
             "Candidate windows are limited to the configured calculation horizon and are selected from "
