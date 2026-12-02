@@ -16,6 +16,13 @@ consistent way to explain chart context. The current packs cover:
 - Gochar (transits), Nakshatra, Bhava (houses), Graha (planets), and Yoga.
 - Marriage and relationships, career and business, wealth, and remedies.
 - Timing, calculation provenance, and safe-use boundaries.
+- Curated practitioner explanations for marriage, career, children, Dasha/Gochar,
+  topic-wise divisional charts, Vimshopaka Bala, and KP terminology/limits.
+
+The curated practitioner packs are original bilingual VEDA Astro editorial
+summaries. They explain verified rule-engine facts in visitor-friendly language;
+they never calculate placements, create dates, or replace server-side timing.
+They do not reproduce a classical or modern book.
 
 Every pack uses a stable Qdrant identifier. Running the seed endpoint again
 updates existing records in place and adds only new editorial records; it does
@@ -33,6 +40,19 @@ Before approving a new source, record: ownership or licence, edition and
 translator, topic, language, review date, editor, and whether it contains a
 claim that needs an explicit safety caveat. Keep the original source outside
 Qdrant unless its licence allows storage and retrieval.
+
+## Rule engine and RAG boundary
+
+Keep the two layers distinct:
+
+- The rule engine calculates planetary positions, houses, Dashas, transits,
+  divisional charts, KP evidence, Yoga/Dosha screens, and any displayed timing
+  window.
+- RAG supplies reviewed explanatory context, traditional limitations, and
+  plain-language phrasing for those verified facts.
+
+Do not store generated event dates, raw chart calculations, or a rule that can
+be deterministically evaluated in RAG as if it were editorial knowledge.
 
 ## Recommended review lanes
 

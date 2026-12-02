@@ -1,3 +1,4 @@
+from app.knowledge_seed import APPROVED_STARTER_KNOWLEDGE
 from app.rag import _matches_topics, _rerank, expand_query, infer_topics
 
 
@@ -73,3 +74,23 @@ def test_multilingual_reranking_prefers_matching_hindi_topic():
     ranked = _rerank("मेरे करियर और दशा के बारे में क्या संकेत हैं?", records, ("career", "dasha"))
 
     assert ranked[0]["section"] == "करियर: कुंडली की पद्धति"
+
+
+def test_curated_practitioner_packs_cover_the_rule_engine_reading_domains():
+    curated = [
+        record for record in APPROVED_STARTER_KNOWLEDGE
+        if record["source"] == "VEDA Astro curated practitioner knowledge packs"
+    ]
+
+    assert len(curated) == 17
+    corpus = "\n".join(str(record["topic"]) for record in curated)
+    for expected_topic in ("marriage", "career", "children", "dasha", "varga", "kp"):
+        assert expected_topic in corpus
+    assert all(record["language"] == "bilingual" for record in curated)
+
+
+def test_extended_topics_route_children_varga_and_kp_without_abbreviation_false_positives():
+    assert "children" in infer_topics("Meri santan sukh ke yog kab hain?")
+    assert "varga" in infer_topics("D9 Navamsa aur D10 ko kaise samjhen?")
+    assert "kp" in infer_topics("KP cusp sub-lord ka kya role hai?")
+    assert "kp" not in infer_topics("Please keep my career answer practical.")

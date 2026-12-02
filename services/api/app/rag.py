@@ -22,9 +22,15 @@ _TOPIC_KEYWORDS: dict[str, tuple[str, ...]] = {
     "lagna": ("lagna", "ascendant", "house", "houses", "birth chart", "kundli", "kundali", "लग्न", "भाव", "कुंडली", "जन्म कुंडली"),
     "planets": ("planet", "planets", "grah", "grahon", "ग्रह", "ग्रहों", "सूर्य", "चंद्र", "शनि", "राहु", "केतु"),
     "yoga": ("yoga", "yog", "dosha", "योग", "दोष", "राजयोग", "मंगल दोष"),
-    "relationships": ("marriage", "relationship", "relationships", "vivah", "shadi", "shaadi", "family", "partner", "wife", "husband", "spouse", "child", "children", "baby", "santan", "bachcha", "bachche", "pregnancy", "विवाह", "शादी", "रिश्त", "परिवार", "जीवनसाथी", "पत्नी", "पति", "बच्च", "संतान", "गर्भ"),
+    "relationships": ("marriage", "relationship", "relationships", "vivah", "shadi", "shaadi", "family", "partner", "wife", "husband", "spouse", "inter-caste", "interfaith", "विवाह", "शादी", "रिश्त", "परिवार", "जीवनसाथी", "पत्नी", "पति"),
+    "children": ("child", "children", "baby", "santan", "bachcha", "bachche", "pregnancy", "fertility", "बच्च", "संतान", "गर्भ"),
     "career": ("career", "job", "work", "business", "profession", "promotion", "naukri", "करियर", "नौकरी", "व्यवसाय", "काम", "पदोन्नति"),
     "wealth": ("wealth", "money", "finance", "investment", "income", "salary", "paisa", "धन", "आय", "निवेश", "पैसा", "वेतन"),
+    "education": ("education", "study", "studies", "exam", "examination", "higher studies", "scholarship", "शिक्षा", "पढ़ाई", "परीक्षा", "स्कॉलरशिप"),
+    "foreign": ("foreign", "visa", "abroad", "overseas", "immigration", "relocation", "videsh", "विदेश", "वीज़ा", "प्रवास"),
+    "property": ("property", "home", "house", "vehicle", "car", "gaadi", "ghar", "संपत्ति", "घर", "वाहन", "गाड़ी"),
+    "varga": ("navamsa", "dashamsa", "saptamsa", "hora", "chaturthamsha", "siddhamsha", "divisional chart", "d-chart", "d9", "d10", "d7", "d2", "d4", "d24", "वर्ग", "नवांश", "दशांश", "सप्तमांश"),
+    "kp": ("kp", "krishnamurti", "sub-lord", "sub lord", "cusp", "significator", "केपी", "कृष्णमूर्ति", "सब-लॉर्ड", "कस्प"),
     "remedies": ("remedy", "remedies", "upay", "practice", "practices", "mantra", "उपाय", "मंत्र", "साधना"),
 }
 
@@ -36,15 +42,24 @@ _TOPIC_PAYLOAD_TERMS: dict[str, tuple[str, ...]] = {
     "planets": ("planet",),
     "yoga": ("yoga", "dosha"),
     "relationships": ("relationship", "marriage", "family"),
+    "children": ("children", "child", "santan", "pregnancy"),
     "career": ("career", "work", "business"),
     "wealth": ("wealth", "money", "finance", "income", "resource"),
+    "education": ("education", "study", "exam", "scholarship"),
+    "foreign": ("foreign", "visa", "abroad", "relocation"),
+    "property": ("property", "home", "vehicle", "car"),
+    "varga": ("varga", "divisional", "navamsa", "dashamsa", "saptamsa"),
+    "kp": ("kp", "krishnamurti", "sub-lord", "cusp", "significator"),
     "remedies": ("remed", "spiritual practice"),
 }
 
 # Dasha and Gochar are timing layers which can accompany any life domain. The
 # remaining groups are primary subjects. A relationship-timing passage must not
 # become a cited career source merely because both mention a dasha.
-_PRIMARY_SUBJECT_TOPICS = frozenset({"lagna", "planets", "yoga", "relationships", "career", "wealth", "remedies", "nakshatra"})
+_PRIMARY_SUBJECT_TOPICS = frozenset({
+    "lagna", "planets", "yoga", "relationships", "children", "career", "wealth",
+    "education", "foreign", "property", "varga", "kp", "remedies", "nakshatra",
+})
 
 _TOPIC_EXPANSIONS: dict[str, str] = {
     "gochar": "gochar transit current planetary movement वर्तमान गोचर",
@@ -54,8 +69,14 @@ _TOPIC_EXPANSIONS: dict[str, str] = {
     "planets": "planets graha planetary dignity ग्रह ग्रहों की स्थिति",
     "yoga": "yoga dosha combination योग दोष ग्रह योग",
     "relationships": "marriage relationship family विवाह रिश्ते परिवार",
+    "children": "children santan family growth fifth house jupiter d7 संतान पंचम भाव गुरु सप्तमांश",
     "career": "career work job business करियर नौकरी व्यवसाय",
     "wealth": "wealth money finance income धन आय वित्त",
+    "education": "education higher studies examination scholarship d24 शिक्षा परीक्षा उच्च शिक्षा",
+    "foreign": "foreign visa abroad relocation travel विदेश वीज़ा प्रवास",
+    "property": "property home vehicle d4 घर संपत्ति वाहन",
+    "varga": "divisional chart varga navamsa dashamsa saptamsa d9 d10 d7 वर्ग नवांश दशांश",
+    "kp": "kp krishnamurti cusp sub lord significator केपी कृष्णमूर्ति सब लॉर्ड",
     "remedies": "remedies optional spiritual practice उपाय वैकल्पिक अभ्यास",
 }
 
@@ -66,10 +87,20 @@ _LEXICAL_STOP_WORDS = frozenset({
 })
 
 
+def _topic_keyword_matches(query: str, keyword: str) -> bool:
+    """Match short Latin abbreviations as words, never as prose substrings."""
+    if re.fullmatch(r"[a-z0-9]+", keyword):
+        return re.search(rf"(?<![a-z0-9]){re.escape(keyword)}(?![a-z0-9])", query) is not None
+    return keyword in query
+
+
 def infer_topics(query: str) -> tuple[str, ...]:
     """Classify a visitor question into safe editorial retrieval domains."""
     lowered = query.casefold()
-    return tuple(topic for topic, keywords in _TOPIC_KEYWORDS.items() if any(keyword in lowered for keyword in keywords))
+    return tuple(
+        topic for topic, keywords in _TOPIC_KEYWORDS.items()
+        if any(_topic_keyword_matches(lowered, keyword) for keyword in keywords)
+    )
 
 
 def expand_query(query: str, topics: tuple[str, ...] | None = None) -> str:

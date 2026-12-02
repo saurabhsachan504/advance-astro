@@ -7,8 +7,10 @@ material is reviewed and added through the protected knowledge endpoint.
 
 from typing import Any
 
+from .curated_knowledge import CURATED_PRACTITIONER_KNOWLEDGE
 
-STARTER_KNOWLEDGE_VERSION = "veda-editorial-topic-packs-2026-11"
+
+STARTER_KNOWLEDGE_VERSION = "veda-editorial-topic-packs-2026-12"
 """Human-readable release label returned by the protected seed endpoint."""
 
 # This value intentionally remains stable across editorial releases.  Existing
@@ -287,3 +289,4 @@ TOPICAL_KNOWLEDGE_PACKS: list[dict[str, Any]] = [
 ]
 
 APPROVED_STARTER_KNOWLEDGE.extend(TOPICAL_KNOWLEDGE_PACKS)
+APPROVED_STARTER_KNOWLEDGE.extend(CURATED_PRACTITIONER_KNOWLEDGE)
