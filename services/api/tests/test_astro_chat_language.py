@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 from fastapi import HTTPException
 
-from app.astro_chat import SYSTEM_PROMPT, _answer_shape, _apply_family_timing_sequence, _clean_chat_markdown, _completion_max_tokens, _contains_devanagari, _context_budget, _english_fallback, _estimate_prompt_tokens, _first_paragraph_verified_facts, _fit_messages_to_context, _format_consultation_reply, _is_partner_loyalty_question, _llm_failure_fallback, _model_chart_facts, _natural_topic_reply, _profile_life_context, _question_intent, _rank_timing_windows_with_transits, _reading_domain, _relationship_loyalty_reply, _requested_analysis_layers, _response_language, _retrieval_query, _timing_addendum, _timing_windows, _transit_support_for_candidate, _with_timing_addendum, answer_astro_question
+from app.astro_chat import SYSTEM_PROMPT, _answer_shape, _apply_family_timing_sequence, _clean_chat_markdown, _completion_max_tokens, _contains_devanagari, _context_budget, _english_fallback, _estimate_prompt_tokens, _first_paragraph_verified_facts, _fit_messages_to_context, _format_consultation_reply, _is_partner_loyalty_question, _llm_failure_fallback, _model_chart_facts, _natural_topic_reply, _profile_life_context, _question_intent, _rank_timing_windows_with_transits, _reading_domain, _relationship_loyalty_reply, _requested_analysis_layers, _response_language, _retrieval_query, _specialist_hindi_reply, _timing_addendum, _timing_windows, _transit_support_for_candidate, _with_timing_addendum, answer_astro_question
 from app.config import Settings
 from app.schemas import AstroChatRequest
 
@@ -121,6 +121,53 @@ def test_requested_gochar_context_keeps_actual_jupiter_and_saturn_positions():
         {"name": "Jupiter", "sign": "Gemini", "house_from_lagna": 3, "retrograde": False},
         {"name": "Saturn", "sign": "Pisces", "house_from_lagna": 12, "retrograde": True},
     ]
+
+
+def test_specialist_replies_include_actual_divisional_and_requested_gochar_facts():
+    relationship_lens = {
+        "focus": "relationships and marriage",
+        "active_timing": {"lord": "Rahu", "antardasha_lord": "Sun"},
+        "relevant_houses_and_lords": [
+            {"house_from_lagna": 7, "lord": "Venus", "lord_sign": "Libra", "lord_house_from_lagna": 7},
+        ],
+    }
+    marriage_reply = _specialist_hindi_reply(
+        "Meri shadi kab hogi aur D9 isme kya sanket deta hai?",
+        relationship_lens,
+        {},
+        {"divisional_chart": {"name": "D9 Navamsa", "selected_placements": [{"planet": "Venus", "sign": "Cancer", "house_from_divisional_lagna": 7}]}},
+        "Hindi",
+    )
+    assert marriage_reply is not None
+    assert "नवांश कुंडली में शुक्र कर्क राशि के सप्तम भाव में हैं" in marriage_reply
+
+    children_lens = {
+        "focus": "children and family growth",
+        "active_timing": {"lord": "Rahu", "antardasha_lord": "Sun"},
+        "relevant_houses_and_lords": [
+            {"house_from_lagna": 5, "lord": "Sun", "lord_sign": "Libra", "lord_house_from_lagna": 7},
+        ],
+    }
+    children_reply = _specialist_hindi_reply(
+        "Meri santan sukh ke yog kab hain? D7 aur Guru ke gochar ko bhi dekho.",
+        children_lens,
+        {"current_gochar": {"planets": [{"name": "Jupiter", "sign": "Gemini", "house_from_lagna": 3}]}},
+        {"divisional_chart": {"name": "D7 Saptamsa", "selected_placements": [{"planet": "Sun", "sign": "Leo", "house_from_divisional_lagna": 2}]}},
+        "Hindi",
+    )
+    assert children_reply is not None
+    assert "सप्तमांश कुंडली में सूर्य सिंह राशि के द्वितीय भाव में हैं" in children_reply
+    assert "वर्तमान गुरु का गोचर मिथुन राशि में लग्न से तृतीय भाव में है" in children_reply
+
+
+def test_kp_method_question_is_an_explanation_not_a_personal_date_request():
+    question = "KP astrology mein 7th cusp aur sub-lord marriage timing mein kaise kaam karte hain?"
+
+    assert _question_intent(question) == "explanation"
+    reply = _specialist_hindi_reply(question, {}, {}, None, "Hindi")
+    assert reply is not None
+    assert "सप्तम कस्प" in reply
+    assert "निश्चित तारीख नहीं देती" in reply
 
 
 def test_career_and_children_openings_use_verified_house_facts():

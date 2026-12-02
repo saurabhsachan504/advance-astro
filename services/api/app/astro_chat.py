@@ -256,7 +256,7 @@ _READING_DOMAINS: dict[str, dict[str, Any]] = {
 
 _TIMING_DOMAINS = frozenset({"career", "relationships", "children", "wealth", "education", "foreign", "property", "family"})
 _TIMING_KEYWORDS = (
-    "when", "timing", "what month", "which month", "what year", "which year", "time window",
+    "when", "what month", "which month", "what year", "which year", "time window",
     "kab", "kab tak", "kab hoga", "kab lagegi", "kitne samay", "kis mahine", "kaunsa mahina", "kis saal", "kis umar", "what age", "which age",
     "कब", "कब तक", "किस महीने", "किस माह", "किस साल", "किस वर्ष", "समय-सीमा", "समय सीमा",
     "संभावित अवधि",
@@ -751,6 +751,14 @@ def _question_intent(question: str) -> str:
     lowered = question.casefold()
     if any(keyword in lowered for keyword in _TIMING_KEYWORDS):
         return "timing"
+    # "Marriage timing mein 7th cusp kaise kaam karta hai?" asks about a
+    # method, not the visitor's marriage date.  Keep the word "timing" from
+    # creating a highlighted date unless it is plainly being requested.
+    if re.search(
+        r"\btiming\s*(?:kya|kab|bata(?:o|iye)?|tell|please|chahiye|hai)\b",
+        lowered,
+    ):
+        return "timing"
     # A phrase such as "next 24 months" is timing only when it asks for a
     # bounded future period; words like "next step" must not trigger dates.
     if re.search(r"\b(?:next|upcoming)\s+\d+\s+(?:month|months|year|years)\b", lowered):
@@ -921,6 +929,88 @@ def _hindi_position_text(position: tuple[str, str, int] | None) -> str:
         return "कुंडली की प्रासंगिक स्थिति"
     lord, sign, house = position
     return f"{_hindi_term(lord)} {_hindi_term(sign)} राशि के {_HINDI_HOUSE_ORDINALS[house]} भाव में स्थित हैं"
+
+
+def _specialist_hindi_reply(
+    question: str,
+    reading_lens: dict[str, Any],
+    chart_context: dict[str, Any],
+    advanced_cross_check: dict[str, Any] | None,
+    response_language: str,
+) -> str | None:
+    """Render exact specialist facts before falling back to free-form prose.
+
+    Divisional-chart and transit questions are precise requests for calculated
+    evidence.  A deterministic short consultation prevents the local model
+    from mentioning only a chart's name while omitting its actual placement.
+    """
+    if not response_language.startswith("Hindi"):
+        return None
+    layers = _requested_analysis_layers(question)
+    if not layers:
+        return None
+
+    if "KP" in layers and _question_intent(question) == "explanation":
+        return (
+            "देखिए, केपी पद्धति में विवाह के लिए सप्तम कस्प, उसके नक्षत्र-स्वामी और उप-स्वामी की श्रृंखला देखी जाती है। "
+            "उप-स्वामी किन भावों के परिणामों से जुड़ता है, विशेषकर द्वितीय, सप्तम और एकादश भाव से, इससे विवाह-विषय के समर्थन को परखा जाता है। "
+            "फिर उन्हीं संकेतकों को चल रही दशा और अंतरदशा के साथ मिलाकर समय की संभावना देखी जाती है। यह विधि समय-खंड को समझने में सहायता करती है, लेकिन अकेले किसी घटना की निश्चित तारीख नहीं देती।"
+        )
+
+    advanced = advanced_cross_check or {}
+    division = advanced.get("divisional_chart", {}) if isinstance(advanced, dict) else {}
+    placements = division.get("selected_placements", []) if isinstance(division, dict) else []
+    if not isinstance(placements, list) or not placements:
+        return None
+
+    requested_division = next((layer for layer in layers if layer != "KP" and layer != "Gochar"), None)
+    if not requested_division or str(division.get("name")) != requested_division:
+        return None
+
+    primary = placements[0]
+    planet = primary.get("planet")
+    sign = primary.get("sign")
+    house = primary.get("house_from_divisional_lagna")
+    if not planet or not sign or not isinstance(house, int):
+        return None
+
+    focus = str(reading_lens.get("focus") or "")
+    dasha = _hindi_active_dasha(reading_lens)
+    if focus == "relationships and marriage":
+        natal = _hindi_position_text(_hindi_house_position(reading_lens, 7))
+        reply = (
+            f"देखिए, विवाह के सप्तम भाव के स्वामी {natal}, जो रिश्ते को गंभीरता से आगे बढ़ाने का संकेत देते हैं। "
+            f"नवांश कुंडली में {_hindi_term(str(planet))} {_hindi_term(str(sign))} राशि के {_HINDI_HOUSE_ORDINALS[house]} भाव में हैं; इसे मूल विवाह-संकेत की पुष्टि के लिए देखा जाता है, अपने आप में विवाह की तारीख तय करने के लिए नहीं। "
+            f"वर्तमान में {dasha} चल रही है, इसलिए रिश्ते और विवाह से जुड़े विषय सक्रिय बने हुए हैं।"
+        )
+    elif focus == "career and work":
+        natal = _hindi_position_text(_hindi_house_position(reading_lens, 10))
+        reply = (
+            f"देखिए, कर्म भाव के स्वामी {natal}, जो काम में जिम्मेदारी और आगे बढ़ने की क्षमता का संकेत देते हैं। "
+            f"दशांश कुंडली में {_hindi_term(str(planet))} {_hindi_term(str(sign))} राशि के {_HINDI_HOUSE_ORDINALS[house]} भाव में हैं; इसे पेशेवर भूमिका और कार्यशैली के सहायक संकेत के रूप में देखा जाता है। "
+            f"वर्तमान में {dasha} चल रही है, इसलिए पदोन्नति से जुड़े प्रयासों में निरंतरता महत्वपूर्ण रहेगी।"
+        )
+    elif focus == "children and family growth":
+        natal = _hindi_position_text(_hindi_house_position(reading_lens, 5))
+        reply = (
+            f"देखिए, संतान के पंचम भाव के स्वामी {natal}। "
+            f"सप्तमांश कुंडली में {_hindi_term(str(planet))} {_hindi_term(str(sign))} राशि के {_HINDI_HOUSE_ORDINALS[house]} भाव में हैं; इसे परिवार-विस्तार के मूल संकेत के सहायक परीक्षण के रूप में देखा जाता है। "
+            f"वर्तमान में {dasha} चल रही है।"
+        )
+    else:
+        return None
+
+    if "Gochar" in layers:
+        jupiter = next(
+            (item for item in (chart_context.get("current_gochar") or {}).get("planets", []) if item.get("name") == "Jupiter"),
+            None,
+        )
+        if isinstance(jupiter, dict) and jupiter.get("sign") and isinstance(jupiter.get("house_from_lagna"), int):
+            reply += (
+                f" वर्तमान गुरु का गोचर {_hindi_term(str(jupiter['sign']))} राशि में लग्न से "
+                f"{_HINDI_HOUSE_ORDINALS[int(jupiter['house_from_lagna'])]} भाव में है; इसे दशा के साथ सहायक संदर्भ के रूप में देखा जाता है, अकेले समय का निर्णय नहीं माना जाता।"
+            )
+    return reply
 
 
 def _is_intercaste_question(question: str) -> bool:
@@ -2198,9 +2288,14 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     reading_lens["rule_to_answer_evidence"] = rule_to_answer_evidence
     first_paragraph_facts = _first_paragraph_verified_facts(reading_lens, chart_context, response_language)
     direct_answer = (
-        _relationship_loyalty_reply(reading_lens, response_language)
-        if _is_partner_loyalty_question(request.question)
-        else None
+        _specialist_hindi_reply(
+            request.question, reading_lens, chart_context, advanced_cross_check, response_language,
+        )
+        or (
+            _relationship_loyalty_reply(reading_lens, response_language)
+            if _is_partner_loyalty_question(request.question)
+            else None
+        )
     )
     if direct_answer is None:
         direct_answer = _natural_topic_reply(request.question, reading_lens, response_language)
@@ -2298,7 +2393,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     ))
     # This narrow answer path is computed from verified chart context rather
     # than generated prose, so it does not need retrieved editorial sources.
-    if direct_answer:
+    if direct_answer and not _requested_analysis_layers(request.question):
         sources = []
     return (
         messages,
