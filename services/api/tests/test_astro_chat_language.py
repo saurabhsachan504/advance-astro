@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 from fastapi import HTTPException
 
-from app.astro_chat import SYSTEM_PROMPT, _answer_shape, _apply_family_timing_sequence, _clean_chat_markdown, _completion_max_tokens, _contains_devanagari, _context_budget, _english_fallback, _estimate_prompt_tokens, _first_paragraph_verified_facts, _fit_messages_to_context, _format_consultation_reply, _is_partner_loyalty_question, _llm_failure_fallback, _model_chart_facts, _natural_topic_reply, _profile_life_context, _question_intent, _rank_timing_windows_with_transits, _reading_domain, _relationship_loyalty_reply, _requested_analysis_layers, _response_language, _retrieval_query, _specialist_hindi_reply, _timing_addendum, _timing_windows, _transit_support_for_candidate, _with_timing_addendum, answer_astro_question
+from app.astro_chat import SYSTEM_PROMPT, _answer_shape, _apply_family_timing_sequence, _clean_chat_markdown, _completion_max_tokens, _contains_devanagari, _context_budget, _english_fallback, _estimate_prompt_tokens, _filter_references_for_question, _first_paragraph_verified_facts, _fit_messages_to_context, _format_consultation_reply, _is_partner_loyalty_question, _llm_failure_fallback, _model_chart_facts, _natural_topic_reply, _profile_life_context, _question_intent, _rank_timing_windows_with_transits, _reading_domain, _relationship_loyalty_reply, _requested_analysis_layers, _response_language, _retrieval_query, _specialist_hindi_reply, _timing_addendum, _timing_windows, _transit_support_for_candidate, _with_timing_addendum, answer_astro_question
 from app.config import Settings
 from app.schemas import AstroChatRequest
 
@@ -168,6 +168,31 @@ def test_kp_method_question_is_an_explanation_not_a_personal_date_request():
     assert reply is not None
     assert "सप्तम कस्प" in reply
     assert "निश्चित तारीख नहीं देती" in reply
+
+
+def test_source_chips_keep_only_primary_question_domain_and_requested_lenses():
+    references = [
+        {"section": "Marriage: reading the whole relationship picture", "topic": "marriage relationships seventh house venus d9"},
+        {"section": "Divisional charts: purpose and corroboration", "topic": "varga divisional d9 d10 d7"},
+        {"section": "Dasha and Gochar: combining timing layers", "topic": "dasha gochar transit timing"},
+        {"section": "Children: family-growth reading with care", "topic": "children santan family fifth house jupiter d7"},
+        {"section": "Yoga: formation and context", "topic": "yoga combinations"},
+        {"section": "KP: cusp sub-lords and significators", "topic": "kp cusp sub-lord significator marriage"},
+    ]
+
+    marriage = _filter_references_for_question("Meri shadi kab hogi aur D9 isme kya sanket deta hai?", references)
+    assert [item["section"] for item in marriage] == [
+        "Marriage: reading the whole relationship picture",
+        "Divisional charts: purpose and corroboration",
+        "Dasha and Gochar: combining timing layers",
+    ]
+
+    kp = _filter_references_for_question("KP astrology mein 7th cusp aur sub-lord marriage timing mein kaise kaam karte hain?", references)
+    assert [item["section"] for item in kp] == [
+        "Marriage: reading the whole relationship picture",
+        "KP: cusp sub-lords and significators",
+    ]
+    assert all("Children:" not in item["section"] and "Yoga:" not in item["section"] for item in [*marriage, *kp])
 
 
 def test_career_and_children_openings_use_verified_house_facts():

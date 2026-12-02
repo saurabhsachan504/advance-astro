@@ -1818,6 +1818,70 @@ def _needs_transit(question: str) -> bool:
     return any(keyword in text for keyword in keywords)
 
 
+def _reference_category(record: dict[str, Any]) -> str | None:
+    """Classify one knowledge passage by its primary editorial subject.
+
+    A children timing pack may contain the words "dasha", "gochar", and
+    "D7", but its primary subject remains children.  This distinction is what
+    keeps a marriage source chip from showing a children pack merely because
+    both topics mention a timing layer.
+    """
+    label = " ".join(str(record.get(field) or "") for field in ("section", "topic")).casefold()
+    if any(term in label for term in ("children", "child", "santan", "family-growth")):
+        return "children"
+    if any(term in label for term in ("marriage", "relationship", "partnership")):
+        return "relationships"
+    if any(term in label for term in ("career", "job", "promotion", "business", "vocation")):
+        return "career"
+    if any(term in label for term in ("krishnamurti", "kp", "sub-lord", "cusp", "significator")):
+        return "kp"
+    if any(term in label for term in ("divisional", "varga", "navamsa", "dashamsa", "saptamsa")):
+        return "varga"
+    if any(term in label for term in ("dasha", "gochar", "transit")):
+        return "dasha_gochar"
+    if any(term in label for term in ("yoga", "dosha")):
+        return "yoga"
+    if any(term in label for term in ("education", "study", "exam")):
+        return "education"
+    if any(term in label for term in ("foreign", "visa", "abroad")):
+        return "foreign"
+    if any(term in label for term in ("property", "vehicle", "home")):
+        return "property"
+    if any(term in label for term in ("wealth", "finance", "income", "money")):
+        return "wealth"
+    return None
+
+
+def _filter_references_for_question(question: str, references: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Keep only source chips whose primary pack matches the visitor's ask."""
+    domain = _reading_domain(question, infer_topics(question))
+    allowed_by_domain = {
+        "relationships": {"relationships"},
+        "career": {"career"},
+        "children": {"children"},
+        "wealth": {"wealth"},
+        "education": {"education"},
+        "foreign": {"foreign"},
+        "property": {"property"},
+    }
+    allowed = set(allowed_by_domain.get(domain or "", set()))
+    layers = _requested_analysis_layers(question)
+    if any(layer.startswith("D") for layer in layers):
+        allowed.add("varga")
+    if "KP" in layers:
+        allowed.add("kp")
+    if "Gochar" in layers or "dasha" in infer_topics(question) or _question_intent(question) == "timing":
+        allowed.add("dasha_gochar")
+    if not allowed:
+        return references[:3]
+
+    filtered = [record for record in references if _reference_category(record) in allowed]
+    # Returning fewer sources is preferable to displaying a plausible-looking
+    # but irrelevant citation.  Retrieval may legitimately have no approved
+    # timing pack above threshold for a narrow query.
+    return filtered[:3]
+
+
 async def _knowledge_context(question: str, settings: Settings) -> list[dict[str, Any]]:
     if not is_configured(settings):
         return []
@@ -1826,7 +1890,7 @@ async def _knowledge_context(question: str, settings: Settings) -> list[dict[str
         original = await retrieve(question, 4, settings, topics=topics)
         expanded_query = _retrieval_query(question, topics)
         if expanded_query == question:
-            return original
+            return _filter_references_for_question(question, original)
 
         # Retain the visitor's exact phrasing, then supplement it with a
         # canonical multilingual query. This is especially important for
@@ -1840,7 +1904,8 @@ async def _knowledge_context(question: str, settings: Settings) -> list[dict[str
             key = (str(item.get("source") or ""), str(item.get("section") or ""))
             if key not in merged or float(item.get("score") or 0) > float(merged[key].get("score") or 0):
                 merged[key] = item
-        return sorted(merged.values(), key=lambda item: float(item.get("score") or 0), reverse=True)[:4]
+        ranked = sorted(merged.values(), key=lambda item: float(item.get("score") or 0), reverse=True)
+        return _filter_references_for_question(question, ranked)
     except (HTTPException, httpx.HTTPError):
         # The chat remains useful from calculated chart data while the optional
         # knowledge service is being populated or restarted.
