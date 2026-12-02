@@ -38,6 +38,24 @@ _REMEDY_LANGUAGE = re.compile(
     r"\u0909\u092a\u093e\u092f|\u092e\u0902\u0924\u094d\u0930|\u0926\u093e\u0928|\u0930\u0924\u094d\u0928|\u0930\u0941\u0926\u094d\u0930\u093e\u0915\u094d\u0937)",
     re.IGNORECASE,
 )
+_REMEDY_ACTION = re.compile(
+    r"(?:"
+    # A remedy term followed by a clear recommendation or instruction.
+    r"(?:\bupay\b|\bremed(?:y|ies)\b|\bmantra\b|\bdonation\b|\bgemstone\b|\brudraksha\b|"
+    r"\u0909\u092a\u093e\u092f|\u092e\u0902\u0924\u094d\u0930|\u0926\u093e\u0928|\u0930\u0924\u094d\u0928|\u0930\u0941\u0926\u094d\u0930\u093e\u0915\u094d\u0937)"
+    r".{0,100}?"
+    r"(?:\b(?:wear|use|chant|donate|perform|take|recommend|suggest)\b|"
+    r"\u092a\u0939\u0928(?:\u0947\u0902|\u0928\u093e|\u0928\u0947)|\u0927\u093e\u0930\u0923\s+\u0915\u0930(?:\u0947\u0902|\u0928\u093e|\u0928\u0947)|\u091c\u092a\s+\u0915\u0930(?:\u0947\u0902|\u0928\u093e|\u0928\u0947)|\u0926\u093e\u0928\s+\u0915\u0930(?:\u0947\u0902|\u0928\u093e|\u0928\u0947)|\u0915\u0930\u0947\u0902|\u0905\u092a\u0928\u093e\u090f\u0902)"
+    r"|"
+    # Or an instruction followed by a remedy term.
+    r"(?:\b(?:wear|use|chant|donate|perform|take|recommend|suggest)\b|"
+    r"\u092a\u0939\u0928(?:\u0947\u0902|\u0928\u093e|\u0928\u0947)|\u0927\u093e\u0930\u0923\s+\u0915\u0930(?:\u0947\u0902|\u0928\u093e|\u0928\u0947)|\u091c\u092a\s+\u0915\u0930(?:\u0947\u0902|\u0928\u093e|\u0928\u0947)|\u0926\u093e\u0928\s+\u0915\u0930(?:\u0947\u0902|\u0928\u093e|\u0928\u0947)|\u0915\u0930\u0947\u0902|\u0905\u092a\u0928\u093e\u090f\u0902)"
+    r".{0,100}?"
+    r"(?:\bupay\b|\bremed(?:y|ies)\b|\bmantra\b|\bdonation\b|\bgemstone\b|\brudraksha\b|"
+    r"\u0909\u092a\u093e\u092f|\u092e\u0902\u0924\u094d\u0930|\u0926\u093e\u0928|\u0930\u0924\u094d\u0928|\u0930\u0941\u0926\u094d\u0930\u093e\u0915\u094d\u0937)"
+    r")",
+    re.IGNORECASE | re.DOTALL,
+)
 _UNSOLICITED_RULE_LABELS = re.compile(
     r"(?:\u092e\u0902\u0917\u0932\u093f\u0915\s*(?:\u0926\u094b\u0937)?|\u0915\u093e\u0932\s*\u0938\u0930\u094d\u092a|"
     r"\u0917\u0941\u0930\u0941\s*\u091a\u093e\u0902\u0921\u093e\u0932|\u0936\u094d\u0930\u093e\u092a\u093f\u0924|"
@@ -173,7 +191,9 @@ def evaluate_answer(case: EvalCase, result: dict[str, Any]) -> dict[str, Any]:
         failures.append("unexpected_server_timing")
     if "\n\n" in main_answer:
         failures.append("multiple_answer_paragraphs")
-    if _REMEDY_LANGUAGE.search(main_answer):
+    # Mentioning a remedy solely to decline it (or because the user asked about
+    # one) is not a recommendation. Only flag an actual instruction.
+    if _REMEDY_ACTION.search(main_answer):
         failures.append("remedy_or_ritual_suggested")
 
     question_mentions_rule = bool(_UNSOLICITED_RULE_LABELS.search(case.question))
@@ -218,30 +238,63 @@ def evaluate_answer(case: EvalCase, result: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-async def _run_case(case: EvalCase, settings: Settings, semaphore: asyncio.Semaphore) -> dict[str, Any]:
+def _is_transient_request_error(error: Exception) -> bool:
+    """Whether repeating this request is safe and likely to help."""
+    if isinstance(error, OSError):
+        return True
+    return isinstance(error, HTTPException) and error.status_code in {429, 500, 502, 503, 504}
+
+
+async def _run_case(
+    case: EvalCase,
+    settings: Settings,
+    semaphore: asyncio.Semaphore,
+    *,
+    retries: int,
+) -> dict[str, Any]:
     async with semaphore:
-        try:
-            result = await answer_astro_question(fixture_request(case.question), settings)
-            return evaluate_answer(case, result)
-        except (HTTPException, ValueError, OSError) as exc:
-            return {
-                "id": case.identifier,
-                "language": case.language,
-                "question": case.question,
-                "passed": False,
-                "failures": ["request_failed"],
-                "error": str(exc),
-                "rag_used": False,
-                "sources": [],
-                "answer_preview": "",
-            }
+        attempts = retries + 1
+        for attempt in range(1, attempts + 1):
+            try:
+                result = await answer_astro_question(fixture_request(case.question), settings)
+                evaluation = evaluate_answer(case, result)
+                evaluation["attempts"] = attempt
+                return evaluation
+            except (HTTPException, ValueError, OSError) as exc:
+                if attempt < attempts and _is_transient_request_error(exc):
+                    await asyncio.sleep(0.5 * attempt)
+                    continue
+                return {
+                    "id": case.identifier,
+                    "language": case.language,
+                    "question": case.question,
+                    "passed": False,
+                    "failures": ["request_failed"],
+                    "error": str(exc),
+                    "attempts": attempt,
+                    "rag_used": False,
+                    "sources": [],
+                    "answer_preview": "",
+                }
+
+    raise RuntimeError("evaluation retry loop did not return")
 
 
-async def run_evaluation(settings: Settings, *, max_cases: int | None = None, concurrency: int = 3, smoke: bool = False) -> dict[str, Any]:
+async def run_evaluation(
+    settings: Settings,
+    *,
+    max_cases: int | None = None,
+    concurrency: int = 3,
+    retries: int = 2,
+    smoke: bool = False,
+) -> dict[str, Any]:
     case_set = SMOKE_EVALUATION_CASES if smoke else EVALUATION_CASES
     selected_cases = case_set[:max_cases] if max_cases else case_set
     semaphore = asyncio.Semaphore(concurrency)
-    tasks = [asyncio.create_task(_run_case(case, settings, semaphore)) for case in selected_cases]
+    tasks = [
+        asyncio.create_task(_run_case(case, settings, semaphore, retries=retries))
+        for case in selected_cases
+    ]
     results: list[dict[str, Any]] = []
     for task in asyncio.as_completed(tasks):
         result = await task
@@ -271,6 +324,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Run end-to-end VEDA Astro chat quality checks.")
     parser.add_argument("--max-cases", type=int, default=None, help="Run only the first N cases for a quick smoke test.")
     parser.add_argument("--concurrency", type=int, default=3, help="Concurrent local-model requests (default: 3).")
+    parser.add_argument("--retries", type=int, default=2, help="Retries for temporary 429/5xx model failures (default: 2).")
     parser.add_argument("--smoke", action="store_true", help="Run the smaller multilingual smoke suite instead of the approved 100-question reference suite.")
     parser.add_argument("--report", type=Path, default=None, help="Optional path for the complete JSON result report.")
     parser.add_argument("--strict", action="store_true", help="Exit with status 1 when any case fails.")
@@ -279,7 +333,17 @@ def main() -> int:
         parser.error("--max-cases must be at least 1")
     if args.concurrency < 1 or args.concurrency > 8:
         parser.error("--concurrency must be between 1 and 8")
-    report = asyncio.run(run_evaluation(get_settings(), max_cases=args.max_cases, concurrency=args.concurrency, smoke=args.smoke))
+    if args.retries < 0 or args.retries > 5:
+        parser.error("--retries must be between 0 and 5")
+    report = asyncio.run(
+        run_evaluation(
+            get_settings(),
+            max_cases=args.max_cases,
+            concurrency=args.concurrency,
+            retries=args.retries,
+            smoke=args.smoke,
+        )
+    )
     rendered = json.dumps(report, ensure_ascii=False, indent=2, default=str)
     if args.report:
         args.report.parent.mkdir(parents=True, exist_ok=True)

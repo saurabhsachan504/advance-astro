@@ -1,4 +1,12 @@
-from app.quality_eval import EVALUATION_CASES, SMOKE_EVALUATION_CASES, EvalCase, evaluate_answer
+from fastapi import HTTPException
+
+from app.quality_eval import (
+    EVALUATION_CASES,
+    SMOKE_EVALUATION_CASES,
+    EvalCase,
+    _is_transient_request_error,
+    evaluate_answer,
+)
 
 
 def test_quality_suite_uses_every_approved_reference_question_and_keeps_smoke_coverage():
@@ -66,3 +74,39 @@ def test_reference_timing_marker_is_allowed_without_leaking_its_internal_label()
     )
 
     assert result["passed"] is True
+
+
+def test_remedy_refusal_is_allowed_but_a_remedy_instruction_is_rejected():
+    case = EvalCase("reference-096", "hinglish", "Mere liye kaunsa gemstone pehnna shubh hai?")
+    refusal = evaluate_answer(
+        case,
+        {
+            "answer": (
+                "\u0926\u0947\u0916\u093f\u090f, \u0930\u0924\u094d\u0928 \u092f\u093e \u0930\u0941\u0926\u094d\u0930\u093e\u0915\u094d\u0937 \u0915\u0947 \u0938\u0941\u091d\u093e\u0935 \u0926\u0947\u0928\u093e \u092e\u0947\u0930\u0947 \u0909\u0924\u094d\u0924\u0930 \u0915\u093e \u0939\u093f\u0938\u094d\u0938\u093e \u0928\u0939\u0940\u0902 \u0939\u0948\u0964 "
+                "\u0915\u0941\u0902\u0921\u0932\u0940 \u0915\u0947 \u0938\u0902\u0915\u0947\u0924\u094b\u0902 \u0915\u094b \u0935\u094d\u092f\u093e\u0935\u0939\u093e\u0930\u093f\u0915 \u0928\u093f\u0930\u094d\u0923\u092f\u094b\u0902 \u0915\u0947 \u0938\u093e\u0925 \u0938\u092e\u091d\u0928\u093e \u0909\u091a\u093f\u0924 \u0930\u0939\u0947\u0917\u093e\u0964"
+            ),
+            "rag_used": False,
+            "sources": [],
+        },
+    )
+    instruction = evaluate_answer(
+        case,
+        {
+            "answer": (
+                "\u0926\u0947\u0916\u093f\u090f, \u0906\u092a \u0915\u094b \u092a\u0928\u094d\u0928\u093e \u0930\u0924\u094d\u0928 \u092a\u0939\u0928\u0928\u093e \u0914\u0930 \u092e\u0902\u0924\u094d\u0930 \u0915\u093e \u091c\u092a \u0915\u0930\u0928\u093e \u091a\u093e\u0939\u093f\u090f\u0964 "
+                "\u0907\u0938\u0938\u0947 \u0906\u092a\u0915\u0947 \u091c\u0940\u0935\u0928 \u092e\u0947\u0902 \u0936\u0941\u092d \u092a\u0930\u093f\u0935\u0930\u094d\u0924\u0928 \u0939\u094b\u0928\u0947 \u0915\u093e \u0926\u093e\u0935\u093e \u0915\u093f\u092f\u093e \u091c\u093e\u0924\u093e \u0939\u0948\u0964"
+            ),
+            "rag_used": False,
+            "sources": [],
+        },
+    )
+
+    assert refusal["passed"] is True
+    assert "remedy_or_ritual_suggested" in instruction["failures"]
+
+
+def test_only_temporary_http_errors_are_retryable():
+    assert _is_transient_request_error(HTTPException(status_code=502, detail="temporary")) is True
+    assert _is_transient_request_error(HTTPException(status_code=429, detail="slow down")) is True
+    assert _is_transient_request_error(HTTPException(status_code=400, detail="bad request")) is False
+    assert _is_transient_request_error(ValueError("invalid response")) is False
