@@ -42,9 +42,9 @@ def test_retrieval_audit_rejects_an_unrelated_visible_source_chip():
 
 def test_uncovered_domain_stays_source_free_instead_of_showing_a_plausible_but_wrong_pack():
     case = RetrievalEvalCase(
-        identifier="example-health",
-        question="Meri health itni kharab kyun rehti hai?",
-        expected_domain="health",
+        identifier="example-no-pack",
+        question="Mera Ishta Devta kaun hain?",
+        expected_domain=None,
         asks_for_timing=False,
     )
     unrelated = [

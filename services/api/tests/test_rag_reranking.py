@@ -49,7 +49,7 @@ def test_query_expansion_preserves_the_original_question():
     expanded = expand_query(question)
 
     assert question in expanded
-    assert "marriage relationship family" in expanded
+    assert "marriage relationship partnership" in expanded
     assert "vimshottari dasha mahadasha antardasha" in expanded
 
 
@@ -82,9 +82,12 @@ def test_curated_practitioner_packs_cover_the_rule_engine_reading_domains():
         if record["source"] == "VEDA Astro curated practitioner knowledge packs"
     ]
 
-    assert len(curated) == 17
+    assert len(curated) == 29
     corpus = "\n".join(str(record["topic"]) for record in curated)
-    for expected_topic in ("marriage", "career", "children", "dasha", "varga", "kp"):
+    for expected_topic in (
+        "marriage", "career", "children", "dasha", "varga", "kp",
+        "education", "foreign", "property", "family", "health", "wealth",
+    ):
         assert expected_topic in corpus
     assert all(record["language"] == "bilingual" for record in curated)
 
@@ -113,6 +116,12 @@ def test_reference_retrieval_aliases_keep_live_audit_domains_reachable():
     assert "wealth" in infer_topics("Kya mujhe paitrik sampatti milegi?")
     assert "wealth" in infer_topics("Meri life ka sabse rich phase kab aayega?")
     assert "wealth" in infer_topics("Financial losses se bachne ke liye kya karun?")
+    assert "relationships" in infer_topics("Kya meri kundali mein Manglik dosh hai?")
+    assert "career" in infer_topics("Kya meri kundali mein Rajyog hai jo mujhe high position dega?")
+    assert "career" in infer_topics("Startup shuru karne ke liye meri kundali kitni strong hai?")
+    assert "education" in infer_topics("Mujhe 10th/12th ke baad kaunsi stream leni chahiye?")
+    assert "education" in infer_topics("Mera padhai mein mann kyun nahi lagta?")
+    assert "foreign" in infer_topics("Kis country mein jaana mere liye lucky rahega?")
 
 
 def test_retrieval_candidate_pool_keeps_enough_records_for_domain_reranking():

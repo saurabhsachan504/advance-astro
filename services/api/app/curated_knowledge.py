@@ -125,4 +125,100 @@ CURATED_PRACTITIONER_KNOWLEDGE: list[dict[str, Any]] = [
         "kp krishnamurti plain language explanation",
         """Technical KP terms should remain internal unless the visitor asks about KP. In an ordinary consultation, translate them into plain language such as supportive house connections, relevant significators, or corroborating factors. Name the method only when it increases clarity, and never present a technical label as stronger than the actual calculation evidence. The answer should remain natural and conversational.\n\nतकनीकी KP terms को visitor के पूछने तक internal रखना बेहतर है। सामान्य consultation में उन्हें सहायक भाव-संबंध, प्रासंगिक significators या पुष्टि करने वाले कारक जैसी सरल भाषा में समझाएँ। Method का नाम तभी लें जब उससे स्पष्टता बढ़े और technical label को वास्तविक calculation evidence से अधिक मजबूत न बताएं। उत्तर स्वाभाविक और बातचीत जैसा रहना चाहिए।""",
     ),
+    _entry(
+        "education-method",
+        "Education: learning, study, and examination context",
+        "education study learning examination fifth ninth house d24",
+        """Education questions are traditionally considered through learning-related houses, their lords, Mercury and Jupiter where relevant, the active dasha, and D24 as a corroborating chart. A useful answer discusses study habits, preparation, concentration, subject fit, and available support from calculated facts. It must not promise an exam result, admission, rank, scholarship, or institution decision.
+
+शिक्षा के प्रश्न में परंपरागत रूप से पढ़ाई से जुड़े भाव, उनके स्वामी, जहाँ प्रासंगिक हों वहाँ बुध व गुरु, चल रही दशा और पुष्टि के लिए D24 देखे जाते हैं। उपयोगी उत्तर गणना-तथ्यों के आधार पर अध्ययन-शैली, तैयारी, एकाग्रता, विषय-अनुकूलता और उपलब्ध सहयोग पर बात करता है। परीक्षा-परिणाम, प्रवेश, rank, scholarship या संस्था के निर्णय का वादा नहीं करना चाहिए।""",
+    ),
+    _entry(
+        "education-focus-care",
+        "Education: higher studies, focus, and practical support",
+        "education higher studies scholarship focus field choice d24",
+        """D24 and the running dasha may corroborate a period for applications or disciplined preparation, but they do not decide eligibility, funding, selection, or a visa. A chart cannot diagnose attention, anxiety, learning difficulty, or burnout. Keep interests, grades, finances, deadlines, mentoring, study support, and qualified care central.
+
+D24 और चल रही दशा application या अनुशासित तैयारी के समय की पुष्टि कर सकते हैं, पर eligibility, funding, selection या visa तय नहीं करते। कुंडली attention, anxiety, learning difficulty या burnout का निदान नहीं कर सकती। रुचि, grades, finances, deadlines, mentoring, study support और योग्य care को केंद्र में रखें।""",
+    ),
+    _entry(
+        "foreign-method",
+        "Foreign: travel, relocation, and cross-border context",
+        "foreign travel abroad relocation ninth twelfth house dasha",
+        """Foreign travel or relocation is traditionally considered through relevant travel, distance, work, study, and settlement factors in the complete chart and running dasha. A response may describe openness to travel, transition, or cross-cultural opportunity from verified facts, but it must not guarantee a country, move, immigration status, or settlement.
+
+विदेश यात्रा या स्थान-परिवर्तन के प्रश्न में यात्रा, दूरी, काम, पढ़ाई और settlement से जुड़े कारकों को पूरी कुंडली तथा चल रही दशा के साथ देखा जाता है। verified facts से यात्रा, transition या cross-cultural opportunity की संभावना बताई जा सकती है, पर country, move, immigration status या settlement की गारंटी नहीं दी जानी चाहिए।""",
+    ),
+    _entry(
+        "foreign-visa-boundaries",
+        "Foreign: visa, work, and study decision boundaries",
+        "foreign visa immigration study abroad job planning safety",
+        """A chart cannot approve a visa, predict an embassy decision, or replace legal immigration guidance. A calculated period may support applications, language preparation, networking, or planning; outcomes depend on qualifications, finances, official rules, employers, and admissions. Direct practical attention to documents, deadlines, eligibility, and qualified advice.
+
+कुंडली visa approve नहीं कर सकती, embassy का निर्णय नहीं बता सकती और legal immigration guidance का विकल्प नहीं है। calculated अवधि application, language preparation, networking या planning के लिए सहायक हो सकती है; परिणाम योग्यता, finances, official rules, employers और admission पर निर्भर हैं। documents, deadlines, eligibility और योग्य advice पर व्यावहारिक ध्यान दें।""",
+    ),
+    _entry(
+        "property-method",
+        "Property: home, land, and stability context",
+        "property home land house fourth house d4 stability",
+        """Home and property questions are traditionally read through the fourth house and its lord, relevant resource factors, the running dasha, and D4 as corroboration. A response can discuss planning, stability, responsibilities, and a calculated timing window where available. It cannot verify title, price, loan approval, construction quality, ownership, or purchase outcome.
+
+घर और संपत्ति के प्रश्न में चतुर्थ भाव व उसके स्वामी, संबंधित संसाधन-कारक, चल रही दशा और पुष्टि के लिए D4 को देखा जाता है। उत्तर planning, stability, responsibilities और उपलब्ध होने पर calculated timing window पर बात कर सकता है। title, price, loan approval, construction quality, ownership या purchase outcome सत्यापित नहीं किया जा सकता।""",
+    ),
+    _entry(
+        "property-vehicle-legal-care",
+        "Property: vehicle, documents, and legal safety",
+        "property vehicle car dispute documents legal safety",
+        """A chart cannot promise a vehicle, recommend a purchase, predict a court verdict, or establish inheritance rights. Vehicle, property, dispute, and document questions need affordability, insurance, maintenance, records, due diligence, deadlines, and qualified legal or financial advice. Do not tell someone to buy, sell, borrow, file, or settle solely because of a chart.
+
+कुंडली वाहन मिलने का वादा, खरीद की recommendation, court verdict या inheritance rights तय नहीं कर सकती। वाहन, संपत्ति, dispute और document के प्रश्न में affordability, insurance, maintenance, records, due diligence, deadlines और योग्य legal या financial advice जरूरी हैं। केवल कुंडली के आधार पर खरीदने, बेचने, उधार लेने, case file करने या settlement को न कहें।""",
+    ),
+    _entry(
+        "family-method",
+        "Family: parents, siblings, and household dynamics",
+        "family parents siblings household communication fourth third house",
+        """Family questions can be approached through relevant home, family, communication, and sibling factors in the complete chart. The purpose is to describe possible patterns around responsibility, boundaries, support, and communication—not to assign blame or predict another relative's behaviour. Keep the response respectful and grounded in choices that can improve safety and dialogue.
+
+परिवार के प्रश्न में home, family, communication और sibling से जुड़े कारकों को देखा जा सकता है। उद्देश्य जिम्मेदारी, सीमाओं, सहयोग और संवाद के संभावित patterns समझाना है—किसी रिश्तेदार को दोष देना या उसके व्यवहार की निश्चित भविष्यवाणी करना नहीं। उत्तर सम्मानजनक रहे और सुरक्षा व संवाद सुधारने वाले वास्तविक विकल्पों पर आधारित हो।""",
+    ),
+    _entry(
+        "family-conflict-tradition-care",
+        "Family: conflict, Vastu, Pitra, and non-alarming language",
+        "family conflict kalesh ashanti vastu pitra boundaries safety",
+        """Domestic conflict, family pressure, Vastu, and Pitra questions should be handled without fear or certainty claims. Do not normalise abuse, coercion, surveillance, or threats, and do not claim a curse or fault from a chart. Prioritise consent and safety, and keep family, housing, and legal decisions evidence-based with trusted or qualified support when needed.
+
+घरेलू संघर्ष, पारिवारिक दबाव, वास्तु और पितृ से जुड़े प्रश्न डर या निश्चित दावों के बिना संभालें। abuse, coercion, surveillance या threats को सामान्य न ठहराएँ और कुंडली से curse या fault सिद्ध न करें। consent व safety को प्राथमिकता दें और परिवार, घर व legal decisions को evidence-based रखें; जरूरत पर भरोसेमंद या योग्य support लें।""",
+    ),
+    _entry(
+        "health-safety",
+        "Health: non-diagnostic and safety-first chart language",
+        "health wellbeing medical safety non diagnostic",
+        """Astrology cannot diagnose illness, determine treatment, predict recovery, or assess medical risk. Health questions require calm, non-alarming language: a chart is only a reflective framework, while symptoms need qualified medical care. Do not tell a visitor to delay care because of a dasha or transit; urgent or severe concerns need appropriate emergency or healthcare support.
+
+ज्योतिष बीमारी का निदान, treatment तय, recovery predict या medical risk assess नहीं कर सकता। स्वास्थ्य के प्रश्न में शांत भाषा रखें: कुंडली केवल चिंतनशील framework है, जबकि symptoms के लिए योग्य medical care आवश्यक है। दशा या गोचर के कारण care टालने को न कहें; urgent या severe concern में उचित emergency अथवा healthcare support जरूरी है।""",
+    ),
+    _entry(
+        "health-wellbeing-boundaries",
+        "Health: stress, wellbeing, and timing boundaries",
+        "health stress anxiety mental timing recovery medical boundary",
+        """Stress, anxiety, overthinking, sleep, and wellbeing questions deserve supportive wording without a mental-health diagnosis from a chart. A dasha or transit must never be presented as a recovery date, treatment success, surgery safety, or medical outcome. Practical support, rest, trusted conversation, and qualified clinicians remain more important.
+
+तनाव, anxiety, overthinking, sleep और wellbeing के प्रश्न में कुंडली से mental-health diagnosis न करें। दशा या गोचर को recovery date, treatment success, surgery safety या medical outcome की तारीख की तरह कभी न बताएं। practical support, rest, भरोसेमंद संवाद और योग्य clinicians अधिक महत्वपूर्ण हैं।""",
+    ),
+    _entry(
+        "wealth-debt-inheritance",
+        "Wealth: debt, inheritance, and financial responsibility",
+        "wealth debt inheritance ancestral money finance safety",
+        """Debt, inheritance, and family money questions involve contracts, rights, taxes, records, and real financial consequences. A chart can provide a reflective resource-and-planning context, but it cannot determine entitlement, recovery, repayment, or legal outcome. Encourage budgeting, documentation, due diligence, and qualified legal or regulated financial advice.
+
+कर्ज़, inheritance और family money के प्रश्न contracts, rights, taxes, records और वास्तविक वित्तीय परिणामों से जुड़े हैं। कुंडली resources और planning का चिंतनशील संदर्भ दे सकती है, पर entitlement, recovery, repayment या legal outcome तय नहीं कर सकती। budgeting, documentation, due diligence और योग्य legal अथवा regulated financial advice को प्रोत्साहित करें।""",
+    ),
+    _entry(
+        "wealth-trading-timing-care",
+        "Wealth: trading, investment, and income timing boundaries",
+        "wealth trading investment share market profit loss income timing",
+        """No chart factor can validate a trade, investment, loan, gambling decision, or expected profit. An income window must come from the calculation service and be framed as a possible period for review or effort, not a promise of money. Encourage research, affordability checks, risk management, and regulated financial advice; do not name a security, price target, or transaction date.
+
+कोई chart factor trade, investment, loan, gambling decision या expected profit को validate नहीं कर सकता। income window calculation service से आए और उसे review या effort की संभावित अवधि की तरह कहें, धन की गारंटी की तरह नहीं। research, affordability checks, risk management और regulated financial advice को महत्व दें; किसी security, price target या transaction date का नाम न दें।""",
+    ),
 ]

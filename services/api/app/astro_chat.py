@@ -1829,6 +1829,22 @@ def _reference_category(record: dict[str, Any]) -> str | None:
     label = " ".join(str(record.get(field) or "") for field in ("section", "topic")).casefold()
     if any(term in label for term in ("children", "child", "santan", "family-growth")):
         return "children"
+    if any(term in label for term in ("health", "wellbeing", "medical", "stress", "mental")):
+        return "health"
+    if any(term in label for term in ("family", "parents", "siblings", "domestic", "household", "vastu", "pitra")):
+        return "family"
+    # These primary life domains can contain timing, job, or study words in
+    # their topic metadata.  Classify them before secondary layers so that a
+    # "foreign job" or "wealth timing" pack never appears as a career or
+    # generic dasha source chip.
+    if any(term in label for term in ("foreign", "visa", "abroad", "relocation", "immigration")):
+        return "foreign"
+    if any(term in label for term in ("property", "vehicle", "home", "land")):
+        return "property"
+    if any(term in label for term in ("education", "study", "exam", "scholarship", "learning")):
+        return "education"
+    if any(term in label for term in ("wealth", "finance", "income", "money", "debt", "inheritance", "trading")):
+        return "wealth"
     if any(term in label for term in ("marriage", "relationship", "partnership")):
         return "relationships"
     if any(term in label for term in ("career", "job", "promotion", "business", "vocation")):
@@ -1841,14 +1857,6 @@ def _reference_category(record: dict[str, Any]) -> str | None:
         return "dasha_gochar"
     if any(term in label for term in ("yoga", "dosha")):
         return "yoga"
-    if any(term in label for term in ("education", "study", "exam")):
-        return "education"
-    if any(term in label for term in ("foreign", "visa", "abroad")):
-        return "foreign"
-    if any(term in label for term in ("property", "vehicle", "home")):
-        return "property"
-    if any(term in label for term in ("wealth", "finance", "income", "money")):
-        return "wealth"
     return None
 
 
@@ -1870,6 +1878,8 @@ def _allowed_reference_categories(question: str) -> set[str]:
         "education": {"education"},
         "foreign": {"foreign"},
         "property": {"property"},
+        "family": {"family"},
+        "health": {"health"},
     }
     allowed = set(allowed_by_domain.get(domain or "", set()))
     layers = _requested_analysis_layers(question)

@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 from fastapi import HTTPException
 
-from app.astro_chat import SYSTEM_PROMPT, _answer_shape, _apply_family_timing_sequence, _clean_chat_markdown, _completion_max_tokens, _contains_devanagari, _context_budget, _english_fallback, _estimate_prompt_tokens, _filter_references_for_question, _first_paragraph_verified_facts, _fit_messages_to_context, _format_consultation_reply, _is_partner_loyalty_question, _llm_failure_fallback, _model_chart_facts, _natural_topic_reply, _profile_life_context, _question_intent, _rank_timing_windows_with_transits, _reading_domain, _relationship_loyalty_reply, _requested_analysis_layers, _response_language, _retrieval_query, _specialist_hindi_reply, _timing_addendum, _timing_windows, _transit_support_for_candidate, _with_timing_addendum, answer_astro_question
+from app.astro_chat import SYSTEM_PROMPT, _answer_shape, _apply_family_timing_sequence, _clean_chat_markdown, _completion_max_tokens, _contains_devanagari, _context_budget, _english_fallback, _estimate_prompt_tokens, _filter_references_for_question, _first_paragraph_verified_facts, _fit_messages_to_context, _format_consultation_reply, _is_partner_loyalty_question, _llm_failure_fallback, _model_chart_facts, _natural_topic_reply, _profile_life_context, _question_intent, _rank_timing_windows_with_transits, _reading_domain, _reference_category, _relationship_loyalty_reply, _requested_analysis_layers, _response_language, _retrieval_query, _specialist_hindi_reply, _timing_addendum, _timing_windows, _transit_support_for_candidate, _with_timing_addendum, answer_astro_question
 from app.config import Settings
 from app.schemas import AstroChatRequest
 
@@ -193,6 +193,32 @@ def test_source_chips_keep_only_primary_question_domain_and_requested_lenses():
         "KP: cusp sub-lords and significators",
     ]
     assert all("Children:" not in item["section"] and "Yoga:" not in item["section"] for item in [*marriage, *kp])
+
+
+def test_source_chips_support_new_family_and_health_domains_without_cross_domain_leaks():
+    references = [
+        {"section": "Family: parents, siblings, and household dynamics", "topic": "family parents siblings household"},
+        {"section": "Health: non-diagnostic and safety-first chart language", "topic": "health wellbeing medical safety"},
+        {"section": "Education: learning, study, and examination context", "topic": "education study examination"},
+        {"section": "Marriage: reading the whole relationship picture", "topic": "marriage relationship"},
+    ]
+
+    family = _filter_references_for_question("Mere aur mere mata-pita ke beech matbhed kyun rehte hain?", references)
+    health = _filter_references_for_question("Meri health itni kharab kyun rehti hai aur kab tak theek hogi?", references)
+
+    assert [item["section"] for item in family] == ["Family: parents, siblings, and household dynamics"]
+    assert [item["section"] for item in health] == ["Health: non-diagnostic and safety-first chart language"]
+
+
+def test_source_category_keeps_primary_foreign_and_wealth_packs_ahead_of_secondary_terms():
+    assert _reference_category({
+        "section": "Foreign: visa, work, and study decision boundaries",
+        "topic": "foreign visa immigration study abroad job planning safety",
+    }) == "foreign"
+    assert _reference_category({
+        "section": "Wealth: trading, investment, and income timing boundaries",
+        "topic": "wealth trading investment income timing dasha gochar",
+    }) == "wealth"
 
 
 def test_career_and_children_openings_use_verified_house_facts():
