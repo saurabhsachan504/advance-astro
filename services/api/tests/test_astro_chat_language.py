@@ -362,7 +362,8 @@ def test_single_profile_cannot_receive_child_timing_before_marriage():
         "domain": "children and family growth",
         "candidate_windows": [
             {"start": "2027-05-01T00:00:00+05:30", "end": "2027-07-31T00:00:00+05:30"},
-            {"start": "2029-01-01T00:00:00+05:30", "end": "2029-03-31T00:00:00+05:30"},
+            {"start": "2029-04-01T00:00:00+05:30", "end": "2029-06-30T00:00:00+05:30"},
+            {"start": "2030-01-01T00:00:00+05:30", "end": "2030-03-31T00:00:00+05:30"},
         ],
     }
     marriage = {
@@ -375,7 +376,7 @@ def test_single_profile_cannot_receive_child_timing_before_marriage():
     assert context["children_require_marriage_first"] is True
     assert result is not None
     assert result["requires_marriage_first"] is True
-    assert result["candidate_windows"][0]["start"].startswith("2029-01")
+    assert result["candidate_windows"][0]["start"].startswith("2030-01")
 
 
 def test_single_profile_uses_stored_marriage_window_when_current_chart_has_no_candidate():
@@ -390,7 +391,8 @@ def test_single_profile_uses_stored_marriage_window_when_current_chart_has_no_ca
         "domain": "children and family growth",
         "candidate_windows": [
             {"start": "2027-05-01T00:00:00+05:30", "end": "2027-07-31T00:00:00+05:30"},
-            {"start": "2029-01-01T00:00:00+05:30", "end": "2029-03-31T00:00:00+05:30"},
+            {"start": "2029-04-01T00:00:00+05:30", "end": "2029-06-30T00:00:00+05:30"},
+            {"start": "2030-01-01T00:00:00+05:30", "end": "2030-03-31T00:00:00+05:30"},
         ],
     }
     stored_marriage_windows = [
@@ -400,7 +402,7 @@ def test_single_profile_uses_stored_marriage_window_when_current_chart_has_no_ca
     result = _apply_family_timing_sequence(children, None, context, stored_marriage_windows)
 
     assert result is not None
-    assert result["candidate_windows"][0]["start"].startswith("2029-01")
+    assert result["candidate_windows"][0]["start"].startswith("2030-01")
 
 
 def test_latest_explicit_chat_status_overrides_saved_profile_status():

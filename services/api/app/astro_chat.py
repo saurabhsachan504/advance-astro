@@ -497,7 +497,11 @@ def _hindi_gochar_context(gochar_context: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _compact_chart_context(request: AstroChatRequest, settings: Settings) -> dict[str, Any]:
+def _compact_chart_context(
+    request: AstroChatRequest,
+    settings: Settings,
+    timing_horizon_days: int = 730,
+) -> dict[str, Any]:
     chart = calculate_chart(request, settings)
     dasha = vimshottari_dasha(
         DashaRequest(
@@ -527,7 +531,7 @@ def _compact_chart_context(request: AstroChatRequest, settings: Settings) -> dic
 
     upcoming_antardashas = []
     upcoming_pratyantardashas = []
-    horizon = now + timedelta(days=730)
+    horizon = now + timedelta(days=timing_horizon_days)
     for period in dasha.get("periods", []):
         for antar in period.get("antardashas", []):
             antar_start = datetime.fromisoformat(antar["start"])
@@ -573,6 +577,7 @@ def _compact_chart_context(request: AstroChatRequest, settings: Settings) -> dic
         "current_vimshottari_period": active_period,
         "next_24_month_antardashas": upcoming_antardashas,
         "next_24_month_pratyantardashas": upcoming_pratyantardashas,
+        "timing_horizon_days": timing_horizon_days,
     }
     context["rule_engine"] = evaluate_rule_engine(
         chart.ascendant.sign,
@@ -997,7 +1002,7 @@ def _apply_family_timing_sequence(
     life_context: dict[str, Any],
     stored_marriage_windows: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any] | None:
-    """Prevent an unmarried profile's child window from preceding marriage."""
+    """Keep a dependent child window 12-18 months after a planned marriage."""
     if not timing or str(timing.get("domain")) != "children and family growth":
         return timing
     if not life_context.get("children_require_marriage_first"):
@@ -1013,8 +1018,14 @@ def _apply_family_timing_sequence(
         return adjusted
 
     marriage_end = datetime.fromisoformat(str(marriage_windows[0]["end"]))
+    earliest_child_start = marriage_end + timedelta(days=365)
+    latest_child_start = marriage_end + timedelta(days=548)
     children_windows = list(adjusted.get("candidate_windows") or [])
-    viable = [window for window in children_windows if datetime.fromisoformat(str(window["start"])) >= marriage_end]
+    viable = [
+        window
+        for window in children_windows
+        if earliest_child_start <= datetime.fromisoformat(str(window["start"])) <= latest_child_start
+    ]
     if viable:
         adjusted["candidate_windows"] = viable
         return adjusted
@@ -1208,7 +1219,7 @@ def _timing_windows(
         "candidate_windows": candidates[:9],
         "broad_window": broad_window,
         "method_notice": (
-            "Candidate windows are limited to the next 24 months and are selected from "
+            "Candidate windows are limited to the configured calculation horizon and are selected from "
             "calculated Vimshottari dasha/antardasha/pratyantardasha overlap, led by the primary event-house lord "
             "and supplemented by relevant D-chart, Vimshopaka and KP factors when available. Current transit is contextual only; this "
             "does not promise that an event will occur."
@@ -1639,7 +1650,15 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     if not settings.llm_base_url or not settings.llm_model:
         raise HTTPException(status_code=503, detail="Astro AI is not configured yet. Set LLM_BASE_URL and LLM_MODEL for the local vLLM server.")
 
-    chart_context = _compact_chart_context(request, settings)
+    question_domain = _reading_domain(request.question, infer_topics(request.question))
+    life_context = _profile_life_context(request)
+    # A dependent family question may need to look beyond the default
+    # two-year view: a marriage window near its end can legitimately place a
+    # child window 12-18 months later.
+    timing_horizon_days = 1280 if (
+        question_domain == "children" and life_context["children_require_marriage_first"]
+    ) else 730
+    chart_context = _compact_chart_context(request, settings, timing_horizon_days=timing_horizon_days)
     if _needs_transit(request.question):
         transit = gochar(
             TransitRequest(
@@ -1664,7 +1683,6 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         for item in passages
     ]
     history = [{"role": item.role, "content": item.content} for item in request.history[-8:]]
-    question_domain = _reading_domain(request.question, infer_topics(request.question))
     reading_lens = _verified_reading_lens(request.question, chart_context)
     advanced_cross_check = _advanced_cross_check(
         request,
@@ -1694,7 +1712,6 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     # consultation paragraph instead of being rendered as a separate
     # calculation block above the answer.
     calculation_summary = ""
-    life_context = _profile_life_context(request)
     calculated_facts["profile_life_context"] = life_context
     fingerprint = chart_fingerprint(request)
     prior_evidence = evidence_by_domain(load_evidence(request.profile_reference, fingerprint))
