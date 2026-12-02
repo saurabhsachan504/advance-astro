@@ -1852,8 +1852,15 @@ def _reference_category(record: dict[str, Any]) -> str | None:
     return None
 
 
-def _filter_references_for_question(question: str, references: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Keep only source chips whose primary pack matches the visitor's ask."""
+def _allowed_reference_categories(question: str) -> set[str]:
+    """Return the only editorial-pack categories safe to show for a question.
+
+    This is deliberately stricter than retrieval itself.  A vector result can
+    be broadly related (for example a general family passage for a property
+    question), while a visible source chip looks like an endorsement of the
+    exact answer.  If no approved pack matches the visitor's domain, returning
+    no chip is more trustworthy than displaying a plausible but unrelated one.
+    """
     domain = _reading_domain(question, infer_topics(question))
     allowed_by_domain = {
         "relationships": {"relationships"},
@@ -1872,8 +1879,16 @@ def _filter_references_for_question(question: str, references: list[dict[str, An
         allowed.add("kp")
     if "Gochar" in layers or "dasha" in infer_topics(question) or _question_intent(question) == "timing":
         allowed.add("dasha_gochar")
+    return allowed
+
+
+def _filter_references_for_question(question: str, references: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Keep only source chips whose primary pack matches the visitor's ask."""
+    allowed = _allowed_reference_categories(question)
     if not allowed:
-        return references[:3]
+        # A source chip is evidence, not decoration.  Unknown or currently
+        # uncovered domains must stay source-free until an approved pack exists.
+        return []
 
     filtered = [record for record in references if _reference_category(record) in allowed]
     # Returning fewer sources is preferable to displaying a plausible-looking

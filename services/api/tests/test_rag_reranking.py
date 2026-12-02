@@ -91,6 +91,9 @@ def test_curated_practitioner_packs_cover_the_rule_engine_reading_domains():
 
 def test_extended_topics_route_children_varga_and_kp_without_abbreviation_false_positives():
     assert "children" in infer_topics("Meri santan sukh ke yog kab hain?")
+    assert "children" in infer_topics("Bachchon ki health aur career kaisa rahega?")
+    assert "wealth" in infer_topics("Kya meri kundali mein crorepati ya ameer banne ke yog hain?")
+    assert "wealth" in infer_topics("Meri kundali mein kaun-kaun se Dhana Yog hain?")
     assert "varga" in infer_topics("D9 Navamsa aur D10 ko kaise samjhen?")
     assert "kp" in infer_topics("KP cusp sub-lord ka kya role hai?")
     assert "kp" not in infer_topics("Please keep my career answer practical.")
