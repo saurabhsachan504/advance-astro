@@ -100,6 +100,8 @@ def test_extended_topics_route_children_varga_and_kp_without_abbreviation_false_
 
 
 def test_reference_retrieval_aliases_keep_live_audit_domains_reachable():
+    assert "relationships" in infer_topics("Mera jeevan-saathi dikhne mein aur nature mein kaisa hoga?")
+    assert "relationships" in infer_topics("Mera jeevansathi kaisa hoga?")
     assert "relationships" in infer_topics("Nadi dosh ya Bhakoot dosh ka kya asar hai?")
     assert "relationships" in infer_topics("Rishta pakka hote-hote kyun toot jaata hai?")
     assert "career" in infer_topics("Office mein boss aur colleagues ke saath relation kaisa rahega?")
