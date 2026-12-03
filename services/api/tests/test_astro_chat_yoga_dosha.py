@@ -84,7 +84,27 @@ def test_kemadruma_direct_answer_states_not_flagged_when_adjacent_planet_exists(
 def test_career_and_wealth_yoga_question_uses_rule_engine_not_generic_house_prose():
     answer = _reply("Meri kundali ke yog career aur dhan ke liye kya sanket dete hain?")
 
-    assert "चयनित जाँच" in answer
-    assert "करियर और धन" in answer
+    assert "करियर के लिए" in answer
+    assert "धन के लिए" in answer
     assert "सहायक" in answer
+    _assert_hindi_only(answer)
+
+
+def test_career_and_wealth_yogas_are_not_mixed_between_evidence_buckets():
+    engine = {
+        "yogas": [
+            {"name": "Budha-Aditya Yoga", "status": "present", "applicable_topics": ["career", "education"]},
+            {"name": "Dhana lord link", "status": "review", "applicable_topics": ["money", "career"]},
+        ]
+    }
+    answer = _yoga_dosha_chat_reply(
+        "Meri kundali ke yog career aur dhan ke liye kya sanket dete hain?",
+        {"rule_engine": engine},
+        "Hindi (Devanagari only)",
+    )
+
+    career_part, wealth_part = answer.split("।")[:2]
+    assert "बुधादित्य योग" in career_part
+    assert "बुधादित्य योग" not in wealth_part
+    assert "धन-भाव स्वामी संबंध" in wealth_part
     _assert_hindi_only(answer)

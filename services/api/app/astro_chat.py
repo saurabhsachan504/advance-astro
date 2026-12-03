@@ -1083,16 +1083,26 @@ def _yoga_dosha_chat_reply(question: str, chart_context: dict[str, Any], respons
     asks_career = any(_question_keyword_matches(lowered, term) for term in ("career", "job", "promotion", "karam", "करियर", "नौकरी", "पदोन्नति"))
     asks_wealth = any(_question_keyword_matches(lowered, term) for term in ("dhan", "wealth", "money", "finance", "धन", "आय", "वित्त"))
     if asks_yoga and asks_career and asks_wealth:
-        relevant = [
+        observed = [
             item for item in engine.get("yogas", [])
             if isinstance(item, dict)
             and item.get("status") in {"present", "review"}
-            and ({"career", "money"} & set(item.get("applicable_topics", [])))
-        ][:2]
-        if not relevant:
-            return "देखिए, इस कुंडली की चयनित करियर और धन-योग जाँच में अभी कोई नामित योग उपस्थित या समीक्षा के लिए नहीं मिला है। इसका अर्थ यह नहीं कि प्रगति या आय नहीं होगी; इसके लिए दशा, संबंधित भावों और व्यावहारिक परिस्थितियों को साथ देखना पड़ता है।"
-        labels = " और ".join(_hindi_yoga_label(item) for item in relevant)
-        return f"देखिए, इस कुंडली की चयनित जाँच में {labels} के संकेत मिले हैं। इन्हें करियर और धन से जुड़े सहायक रूप में पढ़ा जाता है, न कि नौकरी, पदोन्नति, लाभ या संपत्ति की निश्चित गारंटी के रूप में; दशा और संबंधित भावों की स्थिति साथ में देखनी आवश्यक है।"
+        ]
+        career_yogas = [item for item in observed if "career" in set(item.get("applicable_topics", []))][:2]
+        wealth_yogas = [item for item in observed if "money" in set(item.get("applicable_topics", []))][:2]
+
+        def bucket(subject: str, items: list[dict[str, Any]]) -> str:
+            if not items:
+                return f"{subject} के लिए इस चयनित जाँच में कोई नामित योग उपस्थित या समीक्षा के लिए नहीं मिला"
+            labels = " और ".join(_hindi_yoga_label(item) for item in items)
+            review_only = all(item.get("status") == "review" for item in items)
+            qualifier = "के समीक्षा-संकेत मिले हैं" if review_only else "के संकेत मिले हैं"
+            return f"{subject} के लिए {labels} {qualifier}"
+
+        return (
+            f"देखिए, {bucket('करियर', career_yogas)}। {bucket('धन', wealth_yogas)}। "
+            "इन दोनों क्षेत्रों को अलग-अलग सहायक संकेत के रूप में पढ़ा जाता है, न कि नौकरी, पदोन्नति, लाभ या संपत्ति की निश्चित गारंटी के रूप में; दशा और संबंधित भावों की स्थिति साथ में देखनी आवश्यक है।"
+        )
     return None
 
 
