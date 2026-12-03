@@ -108,6 +108,7 @@ function MatchmakingEvidence({ result }: { result: Data }) {
   const ashtakoota = record(result.ashtakoota);
   const evidence = record(result.marriage_matching_evidence);
   const summary = record(evidence.summary);
+  const interpretation = record(evidence.interpretation);
   const pairManglik = record(evidence.pair_manglik);
   const scoringOrder = record(evidence.classical_scoring_order);
   const ashtakootaReview = record(evidence.ashtakoota_review);
@@ -115,11 +116,16 @@ function MatchmakingEvidence({ result }: { result: Data }) {
   const bhakoot = record(ashtakootaReview.bhakoot);
   const d9 = record(evidence.d9_corroboration);
   const reviewFactors = Array.isArray(summary.review_factors) ? summary.review_factors.map((item) => text(item)) : [];
+  const kootaNotes = records(interpretation.kootas);
+  const reviewReasons = records(interpretation.review_reasons);
+  const d9Facts = records(interpretation.d9_facts);
   return <div className="pro-match-evidence">
     <section className="pro-match-summary"><article><b>Ashtakoota table score</b><strong>{text(ashtakoota.score)} / {text(ashtakoota.maximum)}</strong><span>{text(scoringOrder.groom_reference, "Profile A")} as declared groom reference</span></article><article><b>Evidence status</b><strong>{text(summary.status).replaceAll("_", " ")}</strong><span>Declared rule-pack review</span></article><article><b>Manglik pair review</b><strong>{text(pairManglik.status).replaceAll("_", " ")}</strong><span>Never auto-cancelled</span></article></section>
-    <section className="pro-match-panel"><header><b>Focused review factors</b><span>Nadi and Bhakoot are shown as review signals, not final verdicts</span></header><article><b>Nadi</b><strong>{text(nadi.status).replaceAll("_", " ")}</strong><span>{text(nadi.notice)}</span></article><article><b>Bhakoot</b><strong>{text(bhakoot.status).replaceAll("_", " ")}</strong><span>{text(bhakoot.notice)}</span></article>{reviewFactors.map((factor) => <p key={factor}>{factor}</p>)}</section>
-    <section className="pro-match-panel"><header><b>D9 corroboration</b><span>Supporting relationship-strength facts only</span></header>{Object.entries(d9).map(([label, value]) => { const chart = record(value); const placement = record(chart.seventh_lord_placement); return <article key={label}><b>{label}</b><strong>{text(chart.seventh_lord)} · {text(placement.sign)}</strong><span>D9 ascendant {text(chart.ascendant_sign)} · seventh house {text(chart.seventh_house_sign)}</span></article>; })}</section>
-    <p className="pro-match-note">{text(summary.conclusion)}</p>
+    <section className="pro-match-reading"><header><b>{text(interpretation.headline, "Declared table reading")}</b><span>{text(interpretation.summary, "Calculated evidence is shown below.")}</span></header></section>
+    <section className="pro-match-panel pro-match-koota-panel"><header><b>Eight Koota reading</b><span>Each note only explains its calculated table score.</span></header>{kootaNotes.map((note) => <article key={text(note.id)}><b>{text(note.name)} · {text(note.score)}/{text(note.maximum)}</b><strong>{text(note.status).replaceAll("_", " ")}</strong><span>{text(note.detail)}</span></article>)}</section>
+    <section className="pro-match-panel"><header><b>Focused review factors</b><span>Nadi and Bhakoot are review signals, not final verdicts.</span></header><article><b>Nadi</b><strong>{text(nadi.status).replaceAll("_", " ")}</strong><span>{text(nadi.notice)}</span></article><article><b>Bhakoot</b><strong>{text(bhakoot.status).replaceAll("_", " ")}</strong><span>{text(bhakoot.notice)}</span></article>{[...reviewFactors, ...reviewReasons.map((item) => `${text(item.title)}: ${text(item.detail)}`)].map((factor, index) => <p key={`${index}-${factor}`}>{factor}</p>)}</section>
+    <section className="pro-match-panel"><header><b>D9 corroboration</b><span>Supporting relationship-strength facts only.</span></header>{Object.entries(d9).map(([label, value]) => { const chart = record(value); const placement = record(chart.seventh_lord_placement); return <article key={label}><b>{label}</b><strong>{text(chart.seventh_lord)} · {text(placement.sign)}</strong><span>D9 ascendant {text(chart.ascendant_sign)} · seventh house {text(chart.seventh_house_sign)}</span></article>; })}{d9Facts.map((fact) => <p key={text(fact.profile)}>{text(fact.detail)}</p>)}</section>
+    <p className="pro-match-note">{text(interpretation.guardrail, text(summary.conclusion))}</p>
   </div>;
 }
 

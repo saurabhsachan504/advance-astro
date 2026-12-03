@@ -1123,6 +1123,163 @@ def _pair_manglik_evidence(first: dict, second: dict, first_label: str, second_l
     }
 
 
+def _point_text(value: float | int) -> str:
+    """Render declared table points without needless trailing decimals."""
+    numeric = float(value)
+    return str(int(numeric)) if numeric.is_integer() else str(numeric)
+
+
+def _koota_interpretation(kuta: dict) -> dict:
+    """Turn one calculated Koota into a concise, traceable Hinglish explanation.
+
+    This is deliberately a reading of the already calculated table row.  It does
+    not infer a compatibility verdict from a score or invent chart claims.
+    """
+    score, maximum = float(kuta["score"]), float(kuta["maximum"])
+    evidence, kuta_id = kuta["evidence"], kuta["id"]
+    if score == maximum:
+        status = "declared_table_support"
+    elif score == 0:
+        status = "review_signal"
+    else:
+        status = "mixed_table_signal"
+
+    if kuta_id == "varna":
+        detail = (
+            f"Declared direction mein groom-reference ka Varna {evidence['groom_varna']} aur bride-reference ka "
+            f"{evidence['bride_varna']} hai; table score {_point_text(score)}/{_point_text(maximum)} hai. "
+            "Yeh parampara ka score component hai, kisi vyakti ki value judgement nahi."
+        )
+    elif kuta_id == "vashya":
+        detail = (
+            f"Vashya classes {evidence['bride_vashya']} se {evidence['groom_vashya']} ke declared table relation par "
+            f"{_point_text(score)}/{_point_text(maximum)} mila hai."
+        )
+    elif kuta_id == "tara":
+        detail = (
+            f"Tara calculation mein bride-to-groom position {evidence['bride_to_groom_tara']} aur groom-to-bride position "
+            f"{evidence['groom_to_bride_tara']} aayi; declared table mein {_point_text(score)}/{_point_text(maximum)} mila hai."
+        )
+    elif kuta_id == "yoni":
+        detail = (
+            f"Yoni table mein {evidence['bride_yoni']} aur {evidence['groom_yoni']} pairing par "
+            f"{_point_text(score)}/{_point_text(maximum)} mila hai. Yeh keval traditional table component hai, practical consent ya intimacy ka measure nahi."
+        )
+    elif kuta_id == "graha_maitri":
+        detail = (
+            f"Moon-sign lords {evidence['bride_moon_sign_lord']} aur {evidence['groom_moon_sign_lord']} ke declared friendship relation par "
+            f"{_point_text(score)}/{_point_text(maximum)} mila hai ({evidence['bride_to_groom_relation']} / {evidence['groom_to_bride_relation']})."
+        )
+    elif kuta_id == "gana":
+        detail = (
+            f"Gana classes {evidence['bride_gana']} aur {evidence['groom_gana']} ke declared table relation par "
+            f"{_point_text(score)}/{_point_text(maximum)} mila hai."
+        )
+    elif kuta_id == "bhakoot":
+        if score == 0:
+            detail = (
+                f"Moon-sign distance {evidence['moon_sign_distance']} hai, jo declared {evidence['dosha_pattern']} pattern mein aati hai; "
+                f"isliye {_point_text(score)}/{_point_text(maximum)} aur practitioner review signal dikhaya gaya hai."
+            )
+        else:
+            detail = (
+                f"Moon-sign distance {evidence['moon_sign_distance']} declared 2/12, 5/9 ya 6/8 pattern mein nahi aati; "
+                f"table score {_point_text(score)}/{_point_text(maximum)} hai."
+            )
+    elif kuta_id == "nadi":
+        if evidence["same_nadi"]:
+            detail = (
+                f"Dono Moon-nakshatra ka declared Nadi group {evidence['groom_nadi']} hai; isliye {_point_text(score)}/{_point_text(maximum)} aur "
+                "tradition-specific review signal dikhaya gaya hai."
+            )
+        else:
+            detail = (
+                f"Declared Nadi groups {evidence['bride_nadi']} aur {evidence['groom_nadi']} alag hain; table score "
+                f"{_point_text(score)}/{_point_text(maximum)} hai."
+            )
+    else:
+        detail = f"Declared table score {_point_text(score)}/{_point_text(maximum)} hai."
+
+    return {
+        "id": kuta_id,
+        "name": kuta["name"],
+        "score": score,
+        "maximum": maximum,
+        "status": status,
+        "detail": detail,
+    }
+
+
+def _match_interpretation(
+    kutas: list[dict],
+    total: float,
+    maximum: float,
+    pair_manglik: dict,
+    nadi_review: dict,
+    bhakoot_review: dict,
+    exception_candidates: list[dict],
+    relationship_a: dict,
+    relationship_b: dict,
+    first_label: str,
+    second_label: str,
+) -> dict:
+    """Create a user-facing explanation from declared evidence only."""
+    koota_notes = [_koota_interpretation(kuta) for kuta in kutas]
+    full_score_names = [note["name"] for note in koota_notes if note["status"] == "declared_table_support"]
+    review_names = [note["name"] for note in koota_notes if note["status"] == "review_signal"]
+    review_reasons = []
+    if bhakoot_review["status"] == "review_required":
+        review_reasons.append({"title": "Bhakoot review", "detail": _koota_interpretation(next(kuta for kuta in kutas if kuta["id"] == "bhakoot"))["detail"]})
+    if nadi_review["status"] == "review_required":
+        review_reasons.append({"title": "Nadi review", "detail": _koota_interpretation(next(kuta for kuta in kutas if kuta["id"] == "nadi"))["detail"]})
+    if pair_manglik["status"] != "not_flagged_in_declared_individual_screens":
+        review_reasons.append({"title": "Manglik pair review", "detail": pair_manglik["conclusion"]})
+    for candidate in exception_candidates:
+        review_reasons.append({
+            "title": f"{candidate['for'].title()} exception candidate",
+            "detail": f"{candidate['condition']} {candidate['effect']}",
+        })
+
+    d9_facts = []
+    for label, relationship in ((first_label, relationship_a), (second_label, relationship_b)):
+        d9 = relationship["d9_corroboration"]
+        placement = d9["seventh_lord_placement"]
+        d9_facts.append({
+            "profile": label,
+            "detail": (
+                f"D9 mein seventh lord {d9['seventh_lord']} {placement['sign']} ke house {placement['house']} mein hai; "
+                "ise sirf relationship-strength cross-check ke roop mein dekha gaya hai."
+            ),
+        })
+
+    positive_text = ", ".join(full_score_names) if full_score_names else "koi bhi full-score component nahi"
+    review_text = ", ".join(review_names) if review_names else "koi declared zero-score review signal nahi"
+    if review_reasons:
+        headline = "Evidence review required"
+        summary = (
+            f"Dekhiye, declared Ashtakoota table mein {_point_text(total)}/{_point_text(maximum)} aaye hain. "
+            f"Full-score signals: {positive_text}. Review signals: {review_text}. "
+            "Isliye ise final haan/naa nahi, balki focused practitioner review ke saath dekhna chahiye."
+        )
+    else:
+        headline = "Declared table evidence available"
+        summary = (
+            f"Dekhiye, declared Ashtakoota table mein {_point_text(total)}/{_point_text(maximum)} aaye hain. "
+            f"Full-score signals: {positive_text}. {review_text.capitalize()}. "
+            "Yeh supportive table evidence hai, lekin final decision communication, consent, values aur practical compatibility ke saath hi lena chahiye."
+        )
+
+    return {
+        "version": "match-interpretation-v1",
+        "headline": headline,
+        "summary": summary,
+        "kootas": koota_notes,
+        "review_reasons": review_reasons,
+        "d9_facts": d9_facts,
+        "guardrail": "This explanation only translates declared scores and evidence. It does not approve, reject, guarantee, or override either person's consent and practical judgement.",
+    }
+
+
 def matchmaking(request: MatchmakingRequest, settings: Settings) -> dict:
     first, second = _moon_facts(request.person_a, settings), _moon_facts(request.person_b, settings)
     legacy_manglik_a, legacy_manglik_b = _manglik(request.person_a, settings), _manglik(request.person_b, settings)
@@ -1202,8 +1359,21 @@ def matchmaking(request: MatchmakingRequest, settings: Settings) -> dict:
     for candidate in [*nadi_exceptions, *bhakoot_exceptions, *gana_exceptions]:
         review_factors.append(f"{candidate['for'].title()} has a declared exception candidate that still needs tradition-specific review.")
     summary_status = "review_required" if review_factors else "baseline_evidence_available"
+    interpretation = _match_interpretation(
+        kutas,
+        total,
+        classical_ashtakoota["maximum"],
+        pair_manglik,
+        nadi_review,
+        bhakoot_review,
+        classical_ashtakoota["exception_candidates"],
+        relationship_a,
+        relationship_b,
+        request.person_a_label,
+        request.person_b_label,
+    )
     marriage_matching_evidence = {
-        "version": "marriage-matching-evidence-v2",
+        "version": "marriage-matching-evidence-v3",
         "scope": "Traceable evidence for a two-chart marriage comparison; it is not consent advice, a guarantee, or a replacement for both people's practical judgement.",
         "classical_scoring_order": {"request_value": request.classical_scoring_order, "groom_reference": groom_label, "bride_reference": bride_label, "notice": "Traditional direction-dependent tables use this declared calculation order only; it is not an identity or suitability judgement."},
         "pair_manglik": pair_manglik,
@@ -1225,6 +1395,7 @@ def matchmaking(request: MatchmakingRequest, settings: Settings) -> dict:
             request.person_a_label: relationship_a["d9_corroboration"],
             request.person_b_label: relationship_b["d9_corroboration"],
         },
+        "interpretation": interpretation,
         "summary": {
             "status": summary_status,
             "review_factors": review_factors,

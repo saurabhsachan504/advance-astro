@@ -30,6 +30,12 @@
 .pro-match-panel header span{padding-left:2px}
 .pro-match-panel article>b{color:#f1e8ff;font:750 13px/1 Inter,ui-sans-serif,system-ui,sans-serif}
 .pro-match-panel p{padding:10px 12px;border-radius:10px;border:1px dashed rgba(207,59,237,.36);background:rgba(207,59,237,.055)}
+.pro-match-reading{display:grid;gap:8px;padding:16px 18px;border:1px solid rgba(70,212,194,.28);border-radius:13px;background:linear-gradient(100deg,rgba(70,212,194,.11),rgba(125,91,255,.07));box-shadow:0 9px 22px rgba(7,9,25,.08)}
+.pro-match-reading b{color:#77e0d0;font:700 10px ui-monospace,monospace;letter-spacing:1px;text-transform:uppercase}
+.pro-match-reading span{color:#e1e2e7;font:500 13px/1.65 Inter,ui-sans-serif,system-ui,sans-serif}
+.pro-match-koota-panel{grid-template-columns:repeat(4,1fr)}
+.pro-match-koota-panel article{gap:7px;min-height:148px}
+.pro-match-koota-panel article strong{font-size:13px}
 .pro-match-note{margin:0;padding:14px 16px;border:1px solid rgba(70,212,194,.26);border-left:3px solid #46d4c2;border-radius:11px;background:linear-gradient(90deg,rgba(70,212,194,.10),rgba(70,212,194,.025))}
 html[data-theme="light"] .pro-match-summary b,
 html[data-theme="light"] .pro-match-summary strong,
@@ -51,10 +57,14 @@ html[data-theme="light"] .pro-match-panel article{
 html[data-theme="light"] .pro-match-panel article>b{color:#1d2340}
 html[data-theme="light"] .pro-match-panel p{border-color:#e6bdf4;background:#fcf6ff}
 html[data-theme="light"] .pro-match-note{border-color:#a7e5dc;border-left-color:#41bfae;background:#f2fcfa}
+html[data-theme="light"] .pro-match-reading{border-color:#a7e5dc;background:linear-gradient(100deg,#f2fcfa,#faf7ff)}
+html[data-theme="light"] .pro-match-reading b{color:#148979}
+html[data-theme="light"] .pro-match-reading span{color:#17131d}
 html[data-theme="light"] .pro-match-summary span,
 html[data-theme="light"] .pro-match-panel span,
 html[data-theme="light"] .pro-match-panel p,
 html[data-theme="light"] .pro-match-note{
   color:#17131d;
 }
-@media(max-width:700px){.pro-match-summary,.pro-match-panel{grid-template-columns:1fr}}
+@media(max-width:900px){.pro-match-koota-panel{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:700px){.pro-match-summary,.pro-match-panel,.pro-match-koota-panel{grid-template-columns:1fr}}

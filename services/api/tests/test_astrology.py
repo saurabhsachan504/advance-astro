@@ -64,7 +64,7 @@ def test_matchmaking_includes_traceable_marriage_evidence_without_auto_approval(
     result = matchmaking(MatchmakingRequest(person_a=first, person_b=second, person_a_label="A", person_b_label="B"), Settings(ephemeris_path=tmp_path))
 
     evidence = result["marriage_matching_evidence"]
-    assert evidence["version"] == "marriage-matching-evidence-v2"
+    assert evidence["version"] == "marriage-matching-evidence-v3"
     assert evidence["summary"]["status"] in {"baseline_evidence_available", "review_required"}
     assert "pass/fail" in evidence["ashtakoota_review"]["notice"]
     assert result["ashtakoota"]["rule_pack"]["id"] == "ashtakoota-muhurta-chintamani-declared"
@@ -83,6 +83,21 @@ def test_matchmaking_includes_traceable_marriage_evidence_without_auto_approval(
         assert d9["seventh_lord_placement"]["planet"] == d9["seventh_lord"]
         assert d9["venus_placement"]["planet"] == "Venus"
         assert d9["jupiter_placement"]["planet"] == "Jupiter"
+
+
+def test_matchmaking_interpretation_only_translates_calculated_evidence(tmp_path):
+    first = ChartRequest(birth_datetime=datetime(1995, 8, 15, 10, 30), timezone="Asia/Kolkata", latitude=28.6139, longitude=77.2090)
+    second = ChartRequest(birth_datetime=datetime(1996, 5, 4, 8, 15), timezone="Asia/Kolkata", latitude=19.076, longitude=72.8777)
+    result = matchmaking(MatchmakingRequest(person_a=first, person_b=second, person_a_label="A", person_b_label="B"), Settings(ephemeris_path=tmp_path))
+
+    interpretation = result["marriage_matching_evidence"]["interpretation"]
+    source_kutas = {item["id"]: item for item in result["ashtakoota"]["kutas"]}
+    notes = {item["id"]: item for item in interpretation["kootas"]}
+    assert interpretation["version"] == "match-interpretation-v1"
+    assert set(notes) == set(source_kutas)
+    assert all(notes[key]["score"] == source_kutas[key]["score"] for key in source_kutas)
+    assert "approve" in interpretation["guardrail"].lower()
+    assert len(interpretation["d9_facts"]) == 2
 
 
 def test_declared_ashtakoota_tables_expose_exact_koota_evidence_and_scores():
