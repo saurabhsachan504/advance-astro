@@ -10,7 +10,7 @@ from typing import Any
 from .curated_knowledge import CURATED_PRACTITIONER_KNOWLEDGE
 
 
-STARTER_KNOWLEDGE_VERSION = "veda-editorial-topic-packs-2026-13"
+STARTER_KNOWLEDGE_VERSION = "veda-editorial-topic-packs-2026-14"
 """Human-readable release label returned by the protected seed endpoint."""
 
 # This value intentionally remains stable across editorial releases.  Existing

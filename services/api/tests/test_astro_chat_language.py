@@ -221,6 +221,23 @@ def test_source_category_keeps_primary_foreign_and_wealth_packs_ahead_of_seconda
     }) == "wealth"
 
 
+def test_method_only_questions_keep_only_their_own_deep_knowledge_sources():
+    references = [
+        {"section": "Jaimini: chara karakas and question scope", "topic": "jaimini chara karaka atmakaraka"},
+        {"section": "Ashtakavarga: bindu context and chart-wide reading", "topic": "ashtakavarga bindu sarvashtakavarga"},
+        {"section": "Muhurat: event planning and scope", "topic": "muhurat panchang tithi"},
+        {"section": "Marriage: reading the whole relationship picture", "topic": "marriage relationship d9"},
+    ]
+
+    jaimini = _filter_references_for_question("Jaimini Atmakaraka aur Chara Dasha ka kya role hai?", references)
+    ashtakavarga = _filter_references_for_question("Ashtakavarga bindu aur gochar ko kaise dekhen?", references)
+    muhurat = _filter_references_for_question("Shubh muhurat mein panchang kaise use hota hai?", references)
+
+    assert [item["section"] for item in jaimini] == ["Jaimini: chara karakas and question scope"]
+    assert [item["section"] for item in ashtakavarga] == ["Ashtakavarga: bindu context and chart-wide reading"]
+    assert [item["section"] for item in muhurat] == ["Muhurat: event planning and scope"]
+
+
 def test_career_and_children_openings_use_verified_house_facts():
     chart_context = {"current_vimshottari_period": {"lord": "Jupiter", "antardasha_lord": "Venus"}}
     career_facts = _first_paragraph_verified_facts(

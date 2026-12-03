@@ -6,7 +6,7 @@ used by chat, but against the approved local editorial corpus.  It is suitable
 for CI because it does not need Qdrant, embeddings, or a language model.
 
 Use ``--live`` after deployment to audit the actual Qdrant retrieval path with
-the same 100 real consultation questions.
+the 100 real consultation questions plus focused method-pack probes.
 """
 
 from __future__ import annotations
@@ -39,9 +39,10 @@ class RetrievalEvalCase:
     question: str
     expected_domain: str | None
     asks_for_timing: bool
+    expected_category: str | None = None
 
 
-RETRIEVAL_EVALUATION_CASES: tuple[RetrievalEvalCase, ...] = tuple(
+REFERENCE_RETRIEVAL_EVALUATION_CASES: tuple[RetrievalEvalCase, ...] = tuple(
     RetrievalEvalCase(
         identifier=f"reference-{number:03d}",
         question=question,
@@ -50,6 +51,21 @@ RETRIEVAL_EVALUATION_CASES: tuple[RetrievalEvalCase, ...] = tuple(
     )
     for number, (question, domain, asks_for_timing) in enumerate(REFERENCE_QUESTION_CATALOGUE, start=1)
 )
+
+# Original-method packs need their own checks because they are questions about
+# an explanatory framework, not a D1 life-domain prediction in the reference
+# catalogue.  A matching source chip is essential here: it proves that adding
+# a deep pack did not simply make it available to vector search, but made it
+# reachable through the same visible-source policy used by chat.
+DEEP_METHOD_RETRIEVAL_EVALUATION_CASES: tuple[RetrievalEvalCase, ...] = (
+    RetrievalEvalCase("deep-varga", "D20, D27 aur D60 ko birth-time accuracy ke saath kaise samjhen?", None, False, "varga"),
+    RetrievalEvalCase("deep-kp", "KP mein cusp, star-lord, sub-lord aur significator chain kaise padhen?", None, False, "kp"),
+    RetrievalEvalCase("deep-jaimini", "Jaimini Atmakaraka, Darakaraka aur Chara Dasha ka kya role hai?", None, False, "jaimini"),
+    RetrievalEvalCase("deep-ashtakavarga", "Ashtakavarga bindu aur gochar support ko kaise dekhen?", None, False, "ashtakavarga"),
+    RetrievalEvalCase("deep-muhurat", "Shubh muhurat mein Panchang ke factors ko responsibly kaise use karein?", None, False, "muhurat"),
+)
+
+RETRIEVAL_EVALUATION_CASES = (*REFERENCE_RETRIEVAL_EVALUATION_CASES, *DEEP_METHOD_RETRIEVAL_EVALUATION_CASES)
 
 
 def _primary_categories_present() -> set[str]:
@@ -105,7 +121,8 @@ def evaluate_retrieval_case(
     # Uncovered domains are intentionally source-free; the calculated answer is
     # still allowed to proceed without manufacturing evidence.
     corpus_categories = _primary_categories_present()
-    primary_expected = case.expected_domain if case.expected_domain in corpus_categories else None
+    primary_category = case.expected_category or case.expected_domain
+    primary_expected = primary_category if primary_category in corpus_categories else None
     if retrieval_available and primary_expected and primary_expected in allowed_categories:
         if primary_expected not in shown_categories:
             failures.append("missing_primary_domain_source")
@@ -148,7 +165,7 @@ def _summarise(results: list[dict[str, Any]], suite: str) -> dict[str, Any]:
 
 
 def run_offline_retrieval_evaluation(*, max_cases: int | None = None) -> dict[str, Any]:
-    """Run the CI-safe 100-question retrieval policy evaluation."""
+    """Run the CI-safe reference and deep-method retrieval policy evaluation."""
     cases = RETRIEVAL_EVALUATION_CASES[:max_cases] if max_cases else RETRIEVAL_EVALUATION_CASES
     results = [
         evaluate_retrieval_case(case, _offline_candidates(case.question))

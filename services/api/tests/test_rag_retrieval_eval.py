@@ -1,4 +1,6 @@
 from app.rag_retrieval_eval import (
+    DEEP_METHOD_RETRIEVAL_EVALUATION_CASES,
+    REFERENCE_RETRIEVAL_EVALUATION_CASES,
     RETRIEVAL_EVALUATION_CASES,
     RetrievalEvalCase,
     evaluate_retrieval_case,
@@ -6,13 +8,15 @@ from app.rag_retrieval_eval import (
 )
 
 
-def test_offline_retrieval_audit_covers_the_approved_100_question_catalogue():
+def test_offline_retrieval_audit_covers_the_approved_catalogue_and_deep_method_packs():
     report = run_offline_retrieval_evaluation()
 
-    assert len(RETRIEVAL_EVALUATION_CASES) == 100
-    assert report["total"] == 100
+    assert len(REFERENCE_RETRIEVAL_EVALUATION_CASES) == 100
+    assert len(DEEP_METHOD_RETRIEVAL_EVALUATION_CASES) == 5
+    assert len(RETRIEVAL_EVALUATION_CASES) == 105
+    assert report["total"] == 105
     assert report["failed"] == 0
-    assert report["passed"] == 100
+    assert report["passed"] == 105
 
 
 def test_retrieval_audit_rejects_an_unrelated_visible_source_chip():

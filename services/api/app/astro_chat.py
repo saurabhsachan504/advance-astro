@@ -1827,6 +1827,18 @@ def _reference_category(record: dict[str, Any]) -> str | None:
     both topics mention a timing layer.
     """
     label = " ".join(str(record.get(field) or "") for field in ("section", "topic")).casefold()
+    # Method packs sometimes contain a life-domain word (for example D3 and
+    # siblings, or D20 and spirituality).  Their primary source category is
+    # still the requested method, otherwise a D-chart-only question could not
+    # display its own evidence chip.
+    if any(term in label for term in ("divisional", "varga d", "d2 hora", "d3 and d4", "d7, d9", "d12 and d16", "d20 and d24", "d27 and d30", "d40, d45", "navamsa", "dashamsa", "saptamsa")):
+        return "varga"
+    if any(term in label for term in ("jaimini", "chara karaka", "atmakaraka", "darakaraka", "rashi drishti")):
+        return "jaimini"
+    if any(term in label for term in ("ashtakavarga", "bindu", "sarvashtakavarga", "bhinna ashtakavarga")):
+        return "ashtakavarga"
+    if any(term in label for term in ("muhurat", "muhurta", "panchang", "tithi", "karana")):
+        return "muhurat"
     if any(term in label for term in ("children", "child", "santan", "family-growth")):
         return "children"
     if any(term in label for term in ("health", "wellbeing", "medical", "stress", "mental")):
@@ -1887,7 +1899,14 @@ def _allowed_reference_categories(question: str) -> set[str]:
         allowed.add("varga")
     if "KP" in layers:
         allowed.add("kp")
-    if "Gochar" in layers or "dasha" in infer_topics(question) or _question_intent(question) == "timing":
+    topics = infer_topics(question)
+    # These are method questions rather than ordinary life domains.  They may
+    # not have a D1 reading-domain classification, but their own reviewed pack
+    # is valid visible evidence.
+    for topic in ("varga", "kp", "jaimini", "ashtakavarga", "muhurat"):
+        if topic in topics:
+            allowed.add(topic)
+    if "Gochar" in layers or "dasha" in topics or _question_intent(question) == "timing":
         allowed.add("dasha_gochar")
     return allowed
 

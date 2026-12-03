@@ -82,11 +82,12 @@ def test_curated_practitioner_packs_cover_the_rule_engine_reading_domains():
         if record["source"] == "VEDA Astro curated practitioner knowledge packs"
     ]
 
-    assert len(curated) == 29
+    assert len(curated) == 46
     corpus = "\n".join(str(record["topic"]) for record in curated)
     for expected_topic in (
         "marriage", "career", "children", "dasha", "varga", "kp",
         "education", "foreign", "property", "family", "health", "wealth",
+        "jaimini", "ashtakavarga", "muhurat",
     ):
         assert expected_topic in corpus
     assert all(record["language"] == "bilingual" for record in curated)
@@ -100,6 +101,14 @@ def test_extended_topics_route_children_varga_and_kp_without_abbreviation_false_
     assert "varga" in infer_topics("D9 Navamsa aur D10 ko kaise samjhen?")
     assert "kp" in infer_topics("KP cusp sub-lord ka kya role hai?")
     assert "kp" not in infer_topics("Please keep my career answer practical.")
+
+
+def test_deep_method_topics_and_all_supported_varga_labels_are_retrievable():
+    assert "varga" in infer_topics("D20, D27, D40 aur D60 ko kaise samjhen?")
+    assert "varga" in infer_topics("Shashtiamsha D60 ki birth-time sensitivity kya hai?")
+    assert "jaimini" in infer_topics("Jaimini Atmakaraka aur Chara Dasha ka kya role hai?")
+    assert "ashtakavarga" in infer_topics("Ashtakavarga bindu aur gochar ko kaise dekhen?")
+    assert "muhurat" in infer_topics("Shubh muhurat mein panchang kaise use hota hai?")
 
 
 def test_reference_retrieval_aliases_keep_live_audit_domains_reachable():

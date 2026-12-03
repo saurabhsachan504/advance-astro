@@ -222,3 +222,148 @@ D24 और चल रही दशा application या अनुशासि�
 कोई chart factor trade, investment, loan, gambling decision या expected profit को validate नहीं कर सकता। income window calculation service से आए और उसे review या effort की संभावित अवधि की तरह कहें, धन की गारंटी की तरह नहीं। research, affordability checks, risk management और regulated financial advice को महत्व दें; किसी security, price target या transaction date का नाम न दें।""",
     ),
 ]
+
+
+# These are original editorial method notes, not copied classical text.  They
+# deliberately explain when a calculated layer is useful and where it stops;
+# no pack is allowed to create an event date, diagnosis, verdict, or remedy.
+DEEP_METHOD_KNOWLEDGE: list[dict[str, Any]] = [
+    _entry(
+        "varga-d2-hora",
+        "Varga D2 Hora: resources and financial context",
+        "varga d2 hora wealth resources financial context",
+        """D2 Hora is a specialised traditional lens for resources, earning style, and how financial matters are approached. Read it after D1 resource houses and their lords, never as a trading, lending, salary, inheritance, or profit decision. Its role is corroboration: it can add context to a calculated D1 observation, while affordability, contracts, risk, and regulated advice remain real-world requirements.
+
+D2 होरा संसाधन, कमाई की शैली और आर्थिक मामलों को देखने की विशेष पारंपरिक दृष्टि है। इसे D1 के धन-संबंधी भाव और स्वामियों के बाद देखें; इसे trading, lending, salary, inheritance या profit का निर्णय न बनाएं। इसका काम calculated D1 संकेत को संदर्भ देना है, जबकि affordability, contracts, risk और regulated advice वास्तविक आवश्यकताएँ हैं।""",
+    ),
+    _entry(
+        "varga-d3-d4",
+        "Varga D3 and D4: courage, siblings, home, and property",
+        "varga d3 drekkana d4 chaturthamsha siblings courage property home",
+        """D3 can be used as a supporting lens for initiative, sibling dynamics, and effort; D4 can support a reading about home, property, stability, and belonging. Neither chart proves another relative's intentions, ownership, a purchase, construction quality, inheritance, or a dispute result. Begin with the relevant D1 houses, then use the selected varga only to clarify the same subject.
+
+D3 को पहल, siblings और प्रयास के सहायक संकेत की तरह तथा D4 को घर, संपत्ति, स्थिरता और अपनापन समझने के लिए देखा जा सकता है। कोई भी chart रिश्तेदार की मंशा, ownership, खरीद, निर्माण-गुणवत्ता, inheritance या dispute का परिणाम सिद्ध नहीं करता। पहले D1 के प्रासंगिक भाव देखें, फिर उसी विषय को स्पष्ट करने के लिए selected varga जोड़ें।""",
+    ),
+    _entry(
+        "varga-d7-d9-d10",
+        "Varga D7, D9, and D10: focused corroboration",
+        "varga d7 saptamsa d9 navamsa d10 dashamsa children marriage career",
+        """D7 is used for family-growth themes, D9 for marriage and dharma context, and D10 for vocation and professional role. They must corroborate the matching D1 question: D7 never gives a fertility or child-health verdict, D9 never fixes a marriage date or spouse character, and D10 never guarantees employment or promotion. For timing, the server-calculated dasha window remains primary.
+
+D7 परिवार-विस्तार, D9 विवाह व धर्म-संदर्भ और D10 पेशे व कार्य-भूमिका के लिए सहायक वर्ग हैं। इन्हें संबंधित D1 प्रश्न की पुष्टि के लिए ही लें: D7 fertility या child-health verdict नहीं देता, D9 विवाह की तारीख या जीवनसाथी का चरित्र तय नहीं करता और D10 नौकरी या promotion की guarantee नहीं देता। timing में server-calculated दशा अवधि ही मुख्य रहती है।""",
+    ),
+    _entry(
+        "varga-d12-d16",
+        "Varga D12 and D16: family roots and comforts",
+        "varga d12 dwadashamsha d16 shodashamsha parents ancestry comforts vehicles",
+        """D12 is traditionally used to add context around parents and ancestry; D16 is used for comforts, conveyances, and material ease. Use both with humility and clear boundaries. They cannot reveal a parent's private character, predict illness or death, guarantee a vehicle, or decide a purchase. Give only a calm theme from calculated placements and keep family, health, insurance, safety, and finance decisions practical.
+
+D12 माता-पिता व ancestry का संदर्भ और D16 सुख-सुविधा व वाहन-संबंधी विषयों का सहायक संदर्भ दे सकता है। दोनों को विनम्रता और स्पष्ट सीमाओं के साथ पढ़ें। ये माता-पिता का निजी चरित्र, बीमारी या मृत्यु नहीं बताते, वाहन की guarantee नहीं देते और खरीद का निर्णय नहीं करते। केवल calculated placement से शांत theme बताएं और family, health, insurance, safety व finance निर्णय व्यावहारिक रखें।""",
+    ),
+    _entry(
+        "varga-d20-d24",
+        "Varga D20 and D24: practice, learning, and discipline",
+        "varga d20 vimshamsha spirituality d24 siddhamsha education learning",
+        """D20 may frame spiritual practice, values, and inner discipline; D24 may support a reading about learning, study, and knowledge. Neither chart identifies a person's faith, spiritual rank, mental health, exam result, admission, scholarship, or teacher. Let the visitor's beliefs, consent, academic record, preparation, and qualified support lead the real decision; use a varga as reflective corroboration only.
+
+D20 आध्यात्मिक अभ्यास, मूल्यों और inner discipline तथा D24 पढ़ाई, learning और knowledge का सहायक संदर्भ दे सकते हैं। ये किसी व्यक्ति की आस्था, spiritual rank, mental health, exam result, admission, scholarship या teacher तय नहीं करते। वास्तविक निर्णय में व्यक्ति की मान्यता, सहमति, academic record, तैयारी और योग्य सहायता मुख्य रहें; वर्ग को केवल reflective corroboration की तरह लें।""",
+    ),
+    _entry(
+        "varga-d27-d30",
+        "Varga D27 and D30: strengths, stress, and careful language",
+        "varga d27 bhamsa strengths d30 trimshamsha adversity stress",
+        """D27 is often used to reflect on strengths and resilience, while D30 is a traditional lens for pressure, difficulty, and how one responds to adversity. These are not permission to predict harm, blame a person, diagnose trauma, or make a fearful claim. State only a measured theme supported by calculated data and emphasise agency, safety, support, and practical choices.
+
+D27 को strengths और resilience तथा D30 को pressure, difficulty और adversity के प्रति प्रतिक्रिया के पारंपरिक lens की तरह देखा जाता है। ये हानि की भविष्यवाणी, दोषारोपण, trauma diagnosis या भय पैदा करने वाले दावे का आधार नहीं हैं। केवल calculated data से supported संतुलित theme बताएं और agency, safety, support व practical choices पर जोर रखें।""",
+    ),
+    _entry(
+        "varga-d40-d45-d60",
+        "Varga D40, D45, and D60: expert-only sensitivity",
+        "varga d40 khavedamsha d45 akshavedamsha d60 shashtiamsha birth time sensitivity",
+        """D40, D45, and especially D60 are highly birth-time-sensitive traditional cross-checks. Use them only when the recorded birth time is reliable and the application has calculated the relevant facts. They should never be used to assert past-life guilt, inherited fault, curse, moral worth, family blame, or a fixed destiny. If birth time is approximate, explain that these fine-grained layers may change and return to stable D1 evidence.
+
+D40, D45 और विशेषकर D60 अत्यंत birth-time-sensitive पारंपरिक cross-check हैं। इन्हें तभी देखें जब recorded birth time reliable हो और application ने relevant facts calculate किए हों। past-life guilt, inherited fault, curse, moral worth, family blame या fixed destiny का दावा कभी न करें। birth time approximate हो तो बताएं कि ये fine-grained layers बदल सकते हैं और stable D1 evidence पर लौटें।""",
+    ),
+    _entry(
+        "kp-house-chain",
+        "KP: cusp, star-lord, sub-lord, and house chain",
+        "kp krishnamurti cusp star lord sub lord significator houses",
+        """A KP explanation should distinguish the cusp, its star-lord, its sub-lord, and the houses signified through the calculated chain. Start from the visitor's actual topic and relevant houses, then describe the chain as a method for weighing support. Do not imply that one sub-lord automatically creates an event, proves another person's motive, or replaces the complete chart and real circumstances.
+
+KP explanation में cusp, उसके star-lord, sub-lord और calculated chain से signified houses को अलग-अलग समझाएं। visitor के वास्तविक विषय और relevant houses से शुरू करें, फिर chain को support weigh करने की method की तरह बताएं। एक sub-lord अपने-आप घटना बना देता है, किसी दूसरे की मंशा सिद्ध करता है या complete chart व वास्तविक परिस्थितियों का स्थान लेता है—ऐसा न कहें।""",
+    ),
+    _entry(
+        "kp-significator-priority",
+        "KP: significators and event relevance",
+        "kp significator ranked event houses cusp sub lord",
+        """KP significators are useful only when their calculated house links match the question. Explain why a selected planet is relevant to the specified event houses, and mention uncertainty when links are mixed or incomplete. Avoid dumping all cusps or giving a score without meaning. For marriage, career, property, education, or children, use the corresponding calculated event configuration rather than reusing a generic KP statement.
+
+KP significators तभी उपयोगी हैं जब उनके calculated house links प्रश्न से match करें। चुना गया ग्रह specified event houses से क्यों जुड़ता है, यह समझाएं और links mixed या incomplete हों तो uncertainty बताएं। सभी cusps का dump या बिना अर्थ score न दें। विवाह, career, property, education या children के लिए उसी विषय की calculated event configuration लें, generic KP statement reuse न करें।""",
+    ),
+    _entry(
+        "kp-timing-boundaries",
+        "KP: timing as corroboration, not a promise",
+        "kp timing dasha transit sub lord event evidence limits",
+        """KP evidence may corroborate a server-calculated dasha window, but it must not manufacture a date from editorial prose. State the calculated period once and explain that the method checks topic-relevant cusp and significator links alongside dasha and context. A narrow KP-looking window is still a possibility, not proof of marriage, employment, conception, approval, profit, or a legal result.
+
+KP evidence server-calculated दशा window की पुष्टि कर सकता है, पर editorial prose से तारीख नहीं बना सकता। calculated period एक बार बताएं और समझाएं कि method topic-relevant cusp व significator links को दशा और context के साथ देखती है। बहुत narrow KP-जैसी window भी केवल संभावना है, विवाह, नौकरी, conception, approval, profit या legal result का प्रमाण नहीं।""",
+    ),
+    _entry(
+        "jaimini-karakas",
+        "Jaimini: chara karakas and question scope",
+        "jaimini chara karaka atmakaraka darakaraka amatyakaraka method",
+        """Jaimini chara karakas are a separate traditional framework for role-based chart interpretation. When calculated facts are available, explain the selected karaka in relation to the visitor's question and the rest of the chart. Do not turn a karaka into a personality verdict, spiritual rank, spouse guarantee, career promise, or moral label. If the application has not calculated a Jaimini factor, say so rather than inventing it.
+
+जैमिनी चर कारक role-based chart interpretation का अलग पारंपरिक framework हैं। calculated facts उपलब्ध हों तो selected karaka को visitor के प्रश्न और बाकी chart के साथ समझाएं। karaka को personality verdict, spiritual rank, spouse guarantee, career promise या moral label न बनाएं। application ने Jaimini factor calculate न किया हो तो उसे गढ़ने के बजाय स्पष्ट कहें।""",
+    ),
+    _entry(
+        "jaimini-rashi-drishti",
+        "Jaimini: rashi drishti and contextual reading",
+        "jaimini rashi drishti signs aspect contextual reading",
+        """Rashi drishti is a sign-based Jaimini relationship, distinct from a planet-aspect statement. Use it only when the calculated Jaimini configuration is supplied, name the relevant signs plainly, and connect it to the stated question. It is a contextual cross-check, not evidence of an unavoidable event, hidden intention, curse, or fixed outcome.
+
+राशि दृष्टि sign-based Jaimini relationship है और planet-aspect statement से अलग है। इसे तभी उपयोग करें जब calculated Jaimini configuration supplied हो, relevant signs को स्पष्ट नाम दें और stated question से जोड़ें। यह contextual cross-check है, unavoidable event, hidden intention, curse या fixed outcome का प्रमाण नहीं।""",
+    ),
+    _entry(
+        "jaimini-dasha-limits",
+        "Jaimini: chara dasha and timing limits",
+        "jaimini chara dasha timing rashi periods limits",
+        """A Jaimini dasha can be discussed as a calculated timing framework only when the system supplies its start and end facts. Do not blend it into Vimshottari dates or choose whichever period sounds more favourable. Compare declared timing layers transparently, keep the server's selected timing policy intact, and present any result as a bounded possibility rather than an event guarantee.
+
+Jaimini dasha पर तभी बात करें जब system उसके start और end facts supply करे। इसे Vimshottari dates में न मिलाएं और न ही केवल favourable लगने वाली period चुनें। declared timing layers को transparently compare करें, server की selected timing policy बनाए रखें और परिणाम को bounded possibility कहें, event guarantee नहीं।""",
+    ),
+    _entry(
+        "ashtakavarga-bindu-context",
+        "Ashtakavarga: bindu context and chart-wide reading",
+        "ashtakavarga bindu sarvashtakavarga bhinna ashtakavarga transit context",
+        """Ashtakavarga bindus are a traditional way to describe relative support across signs and houses. Explain whether the application calculated an individual or aggregate bindu context, and read it with natal factors and the active dasha. A bindu count is not a luck score, moral score, or independent event prediction; it cannot override qualifications, health care, contracts, or personal choice.
+
+अष्टकवर्ग bindus signs और houses में relative support का पारंपरिक संकेत हैं। application ने individual या aggregate bindu context calculate किया है, यह स्पष्ट करें और उसे natal factors व active दशा के साथ पढ़ें। bindu count luck score, moral score या independent event prediction नहीं है; यह qualifications, health care, contracts या personal choice को override नहीं करता।""",
+    ),
+    _entry(
+        "ashtakavarga-transit-use",
+        "Ashtakavarga: transit support and limits",
+        "ashtakavarga bindu transit gochar planning limits",
+        """When an Ashtakavarga value is available, it can qualify how a transit theme is discussed for that sign or house. It must not create a new date, justify a risky transaction, delay care, or promise a result. Use it as one transparent support layer beside natal chart, dasha, practical preparation, and the visitor's real constraints.
+
+अष्टकवर्ग value उपलब्ध हो तो वह उस sign या house के लिए transit theme की व्याख्या को qualify कर सकता है। इससे नई तारीख, risky transaction का justification, care delay या परिणाम की guarantee नहीं बनती। इसे natal chart, दशा, practical preparation और visitor की real constraints के साथ एक transparent support layer की तरह रखें।""",
+    ),
+    _entry(
+        "muhurat-scope",
+        "Muhurat: event planning and scope",
+        "muhurat muhurta panchang tithi nakshatra event planning",
+        """Muhurat is a traditional event-planning method, distinct from a natal prediction. A responsible explanation identifies the event, location, date range, local time zone, practical constraints, and the calculation system before discussing panchang factors. It should never imply that a selected moment guarantees marriage success, a profitable transaction, medical safety, legal victory, or an outcome controlled by other people.
+
+मुहूर्त natal prediction से अलग पारंपरिक event-planning method है। जिम्मेदार explanation में event, location, date range, local time zone, practical constraints और calculation system स्पष्ट हों, फिर panchang factors की बात हो। चुना हुआ समय marriage success, profitable transaction, medical safety, legal victory या दूसरे लोगों के नियंत्रण वाले outcome की guarantee नहीं देता।""",
+    ),
+    _entry(
+        "muhurat-panchang-boundaries",
+        "Muhurat: panchang factors and practical boundaries",
+        "muhurat panchang tithi vara nakshatra yoga karana boundaries",
+        """Tithi, vara, nakshatra, yoga, and karana are panchang layers that may be presented only when the application has calculated them for the requested local place and time. Explain them as a traditional selection framework, not as fear-based exclusions. Essential medical care, legal deadlines, travel safety, consent, contracts, and affordability must not be delayed or ignored for a muhurat.
+
+तिथि, वार, नक्षत्र, योग और करण panchang layers हैं; इन्हें तभी बताएं जब application ने requested local place और time के लिए calculate किया हो। इन्हें traditional selection framework की तरह समझाएं, fear-based exclusion की तरह नहीं। essential medical care, legal deadlines, travel safety, consent, contracts और affordability को मुहूर्त के लिए टालें या ignore न करें।""",
+    ),
+]
+
+CURATED_PRACTITIONER_KNOWLEDGE.extend(DEEP_METHOD_KNOWLEDGE)
