@@ -131,6 +131,21 @@ RAG usage, live Gochar facts where required, markdown leakage, and unsafe
 certainty claims. Use `--max-cases 3` for a quick smoke test or `--strict` to
 return a non-zero exit status when any check fails.
 
+### Marriage matching quality evaluation
+
+Run the deterministic matching audit after changing Ashtakoota tables,
+matchmaking evidence, or its user-facing interpretation:
+
+```bash
+docker compose exec api python -m app.matchmaking_eval --report /tmp/matchmaking-quality-report.json --strict
+docker compose exec api python -c "import json; r=json.load(open('/tmp/matchmaking-quality-report.json')); print('Chart pairs:', r['chart_pair_total']); print('Passed:', r['passed']); print('Failed:', r['failed'])"
+```
+
+It checks 60 synthetic chart-pairs in both declared score orders, validates
+all eight Koota totals and Nadi/Bhakoot/Manglik review flags, confirms that
+exception candidates never alter a declared score automatically, and verifies
+that every displayed interpretation is grounded in the calculated evidence.
+
 ## Local Astro AI chat
 
 The profile chat uses a local OpenAI-compatible vLLM endpoint. It sends the selected profile's deterministic Swiss Ephemeris chart facts, the current Vimshottari period, relevant Gochar facts when asked, and up to four approved RAG passages to the local model. The system prompt matches English, Hinglish, or Hindi to the visitor's latest question and prevents certainty or high-stakes claims.
