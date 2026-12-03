@@ -1,0 +1,69 @@
+{
+  "id": "lahiri-parashari-yoga-dosha-bhanga-v3",
+  "version": "3.0.0",
+  "zodiac": "Lahiri sidereal",
+  "house_system": "whole-sign",
+  "scope": "curated natal-pattern screening with explicit formation, strength, exception and review evidence; not deterministic prediction, compatibility verdict, diagnosis, curse or remedy prescription",
+  "conjunction": {"orb_degrees": 8, "same_sign_fallback": true},
+  "screening": {
+    "manglik_reference_points": ["Lagna", "Moon", "Venus"],
+    "manglik_houses": [1, 4, 7, 8, 12],
+    "kaal_sarp_classical_planets": ["Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn"],
+    "kemadruma_excluded_planets": ["Sun"],
+    "benefics_for_configured_screens": ["Mercury", "Jupiter", "Venus"],
+    "upachaya_houses": [3, 6, 10, 11]
+  },
+  "yogas": [
+    {"id": "gajakesari", "name": "Gajakesari Yoga", "topics": ["general", "career", "relationships"], "condition": "Jupiter is in the same, fourth, seventh or tenth sign from Moon."},
+    {"id": "budha-aditya", "name": "Budha-Aditya Yoga", "topics": ["general", "career", "education"], "condition": "Sun and Mercury meet the configured conjunction screen."},
+    {"id": "chandra-mangala", "name": "Chandra-Mangala Yoga", "topics": ["general", "money", "career"], "condition": "Moon and Mars meet the configured conjunction screen."},
+    {"id": "sunapha", "name": "Sunapha pattern", "topics": ["general", "money"], "condition": "A configured classical planet other than Sun occupies the second sign from Moon."},
+    {"id": "anapha", "name": "Anapha pattern", "topics": ["general", "money"], "condition": "A configured classical planet other than Sun occupies the twelfth sign from Moon."},
+    {"id": "durudhara", "name": "Durudhara pattern", "topics": ["general", "money"], "condition": "Configured planets other than Sun occupy both the second and twelfth signs from Moon."},
+    {"id": "adhi", "name": "Adhi Yoga screen", "topics": ["general", "career"], "condition": "Mercury, Jupiter and Venus occupy the sixth, seventh or eighth signs from Moon in this configured screen."},
+    {"id": "parivartana", "name": "Parivartana (sign-exchange) link", "topics": ["general", "career", "money", "relationships"], "condition": "Two configured classical planets occupy each other's signs."},
+    {"id": "ruchaka", "name": "Ruchaka Mahapurusha Yoga", "topics": ["general", "career"], "condition": "Mars is in own or exalted sign and a Kendra from Lagna."},
+    {"id": "bhadra", "name": "Bhadra Mahapurusha Yoga", "topics": ["general", "career", "education"], "condition": "Mercury is in own or exalted sign and a Kendra from Lagna."},
+    {"id": "hamsa", "name": "Hamsa Mahapurusha Yoga", "topics": ["general", "career", "relationships", "children"], "condition": "Jupiter is in own or exalted sign and a Kendra from Lagna."},
+    {"id": "malavya", "name": "Malavya Mahapurusha Yoga", "topics": ["general", "relationships", "money"], "condition": "Venus is in own or exalted sign and a Kendra from Lagna."},
+    {"id": "sasa", "name": "Sasa Mahapurusha Yoga", "topics": ["general", "career"], "condition": "Saturn is in own or exalted sign and a Kendra from Lagna."},
+    {"id": "dharma-karmadhipati", "name": "Dharma-Karmadhipati link", "topics": ["general", "career"], "condition": "Distinct ninth- and tenth-house lords connect by configured conjunction, sign exchange or graha drishti."},
+    {"id": "dhana-lord-link", "name": "Dhana lord link", "topics": ["money", "career"], "condition": "A second- or eleventh-house lord connects with a fifth- or ninth-house lord, or occupies a configured wealth/fortune house."},
+    {"id": "raja-yoga-link", "name": "Kendra-Trikona lord link", "topics": ["general", "career", "relationships"], "condition": "Distinct Kendra and Trikona lords connect by configured conjunction, sign exchange or graha drishti."},
+    {"id": "vipareeta-harsha", "name": "Harsha Vipareeta pattern", "topics": ["general", "career"], "condition": "Sixth-house lord is in a dusthana house."},
+    {"id": "vipareeta-sarala", "name": "Sarala Vipareeta pattern", "topics": ["general"], "condition": "Eighth-house lord is in a dusthana house."},
+    {"id": "vipareeta-vimala", "name": "Vimala Vipareeta pattern", "topics": ["general", "foreign"], "condition": "Twelfth-house lord is in a dusthana house."}
+  ],
+  "doshas": [
+    {"id": "manglik", "name": "Manglik screening", "topics": ["relationships"], "condition": "Mars occupies H1, H4, H7, H8 or H12 from Lagna, Moon or Venus in this multi-reference screen."},
+    {"id": "kaal-sarp", "name": "Kaal Sarp pattern", "topics": ["general"], "condition": "All seven classical planets fall inside one Rahu-Ketu semicircle using the declared longitude or sign fallback method."},
+    {"id": "kemadruma", "name": "Kemadruma pattern", "topics": ["general"], "condition": "No configured classical planet other than Moon and excluded Sun occupies either adjacent sign from Moon."},
+    {"id": "moon-papakartari", "name": "Moon Papakartari screen", "topics": ["general"], "condition": "Configured malefics occupy both adjacent signs from Moon."},
+    {"id": "grahan-sun", "name": "Solar Grahan pattern", "topics": ["general"], "condition": "Sun meets Rahu or Ketu under the configured conjunction screen."},
+    {"id": "grahan-moon", "name": "Lunar Grahan pattern", "topics": ["general"], "condition": "Moon meets Rahu or Ketu under the configured conjunction screen."},
+    {"id": "guru-chandal", "name": "Jupiter-node conjunction pattern", "topics": ["general"], "condition": "Jupiter meets Rahu or Ketu under the configured conjunction screen."},
+    {"id": "shrapit", "name": "Saturn-Rahu conjunction pattern", "topics": ["general"], "condition": "Saturn meets Rahu under the configured conjunction screen."},
+    {"id": "relationship-papakartari", "name": "Relationship-house Papakartari screen", "topics": ["relationships"], "condition": "Both sixth and eighth houses from Lagna contain a configured malefic around the seventh house."},
+    {"id": "career-papakartari", "name": "Career-house Papakartari screen", "topics": ["career"], "condition": "Both ninth and eleventh houses from Lagna contain a configured malefic around the tenth house."},
+    {"id": "shakata", "name": "Shakata pattern", "topics": ["general", "money"], "condition": "Jupiter is sixth, eighth or twelfth from Moon."}
+  ],
+  "bhanga_review_rules": [
+    {"id": "manglik-dignity", "for": "manglik", "condition": "Mars is exalted or in own sign.", "effect": "mitigating factor only; no automatic cancellation"},
+    {"id": "manglik-reference-coverage", "for": "manglik", "condition": "Mars triggers more than one declared reference point.", "effect": "describes multi-reference pattern coverage only; it is not severity or a compatibility verdict"},
+    {"id": "manglik-partner-balance", "for": "manglik", "condition": "Both partner charts are available and assessed under one declared matching tradition.", "effect": "requires separate matching workflow"},
+    {"id": "kaal-sarp-axis-review", "for": "kaal-sarp", "condition": "The full node axis, conjunction boundaries and birth-time reliability are reviewed.", "effect": "variant labels and outcome claims remain practitioner review only"},
+    {"id": "kemadruma-kendra-from-moon", "for": "kemadruma", "condition": "One or more configured classical planets occupy a Kendra from Moon.", "effect": "review factor; lineage-specific cancellation rules differ"},
+    {"id": "kemadruma-moon-kendra", "for": "kemadruma", "condition": "Moon occupies a Kendra from Lagna.", "effect": "review factor; not an automatic cancellation"},
+    {"id": "kemadruma-benefic-kendra-lagna", "for": "kemadruma", "condition": "A configured benefic occupies a Kendra from Lagna.", "effect": "review factor; not an automatic cancellation"},
+    {"id": "neecha-bhanga-kendra-lagna", "for": "debilitation", "condition": "A debilitated planet's sign dispositor or exaltation-sign lord is in a Kendra from Lagna.", "effect": "review indication; verify the complete traditional condition"},
+    {"id": "neecha-bhanga-kendra-moon", "for": "debilitation", "condition": "A debilitated planet's sign dispositor or exaltation-sign lord is in a Kendra from Moon.", "effect": "review indication; verify the complete traditional condition"}
+  ],
+  "guardrails": [
+    "A detected yoga or dosha is a chart pattern, not a verdict on a person or future event.",
+    "Strength scores describe the configured pattern evidence and planetary support; they do not measure certainty, moral quality, harm or success.",
+    "Bhanga entries are mitigation and review facts unless every required condition of the declared tradition is verified.",
+    "Kaal Sarp, Grahan, Kemadruma, Manglik and node-conjunction definitions vary by lineage; this pack exposes its chosen screen rather than claiming universal doctrine.",
+    "Names such as Guru-Chandal, Shrapit and Papakartari are neutral traditional labels only; never use them to frighten, stigmatize or make a character judgement.",
+    "Relationship compatibility requires both charts and informed real-world consent, communication and judgement."
+  ]
+}
