@@ -25,6 +25,7 @@ from .astrology import (
     _utc_and_jd,
 )
 from .config import Settings
+from .rule_engine import evaluate_rule_engine
 from .schemas import CalendarMonthRequest, CalendarRequest, ChartRequest, DashaRequest, GocharDashboardRequest, JaiminiRequest, KPRequest, KundliRequest, MatchmakingRequest, MuhuratRequest, PrashnaRequest, TransitRequest, VarshaphalRequest
 
 NAKSHATRA_SPAN = 360 / 27
@@ -1019,6 +1020,96 @@ def _manglik(request: ChartRequest, settings: Settings) -> dict:
     return {"from_lagna_house": from_asc, "from_moon_house": from_moon, "flagged": from_asc in sensitive or from_moon in sensitive, "rule": "Mars in houses 1, 4, 7, 8 or 12 from Lagna or Moon"}
 
 
+def _placement_snapshot(placement: dict) -> dict:
+    """Expose a small, calculation-backed placement fact for matching evidence."""
+    return {"planet": placement["name"], "sign": placement["sign"], "house": placement["house"]}
+
+
+def _relationship_chart_evidence(request: ChartRequest, settings: Settings) -> dict:
+    """Return individual-chart facts used only as corroborating matching evidence.
+
+    This deliberately does not turn D9 or a Manglik screen into a compatibility
+    verdict.  It keeps the raw, traceable ingredients visible for a pair review.
+    """
+    chart = kundli(KundliRequest(**request.model_dump()), settings)
+    natal_bodies = [body for body in chart["bodies"] if body["name"] != "Ascendant"]
+    ascendant_sign = str(chart["bodies"][0]["sign"])
+    natal_by_name = {str(body["name"]): body for body in natal_bodies}
+    seventh_house_sign = SIGNS[(SIGNS.index(ascendant_sign) + 6) % 12]
+    seventh_lord = SIGN_LORDS[seventh_house_sign]
+    rule_engine = evaluate_rule_engine(
+        ascendant_sign,
+        [{"name": body["name"], "sign": body["sign"], "longitude": body["longitude"]} for body in natal_bodies],
+    )
+    manglik = next(item for item in rule_engine["doshas"] if item["id"] == "manglik")
+    manglik_bhanga = [
+        {
+            "id": item["id"],
+            "status": item["status"],
+            "condition": item["condition"],
+            "effect": item["effect"],
+        }
+        for item in rule_engine["bhanga_review"]
+        if item["for"] == "manglik"
+    ]
+    d9_bodies = {str(body["name"]): body for body in chart["divisional_charts"]["D9_navamsa"]}
+    d9_ascendant = str(chart["divisional_ascendants"]["D9_navamsa"]["sign"])
+    d9_seventh_sign = SIGNS[(SIGNS.index(d9_ascendant) + 6) % 12]
+    d9_seventh_lord = SIGN_LORDS[d9_seventh_sign]
+    return {
+        "natal_relationship_facts": {
+            "ascendant_sign": ascendant_sign,
+            "seventh_house_sign": seventh_house_sign,
+            "seventh_lord": seventh_lord,
+            "seventh_lord_placement": _placement_snapshot(natal_by_name[seventh_lord]),
+            "venus_placement": _placement_snapshot(natal_by_name["Venus"]),
+            "jupiter_placement": _placement_snapshot(natal_by_name["Jupiter"]),
+        },
+        "manglik_screen": {
+            "status": manglik["status"],
+            "triggered_references": manglik["pattern_coverage"]["triggered_references"],
+            "triggered_reference_count": manglik["pattern_coverage"]["triggered_reference_count"],
+            "configured_references": manglik["pattern_coverage"]["declared_reference_count"],
+            "mitigating_review": manglik_bhanga,
+            "notice": "This is an individual Lagna/Moon/Venus reference screen. It is not, by itself, a compatibility verdict or an automatic dosha-bhanga decision.",
+        },
+        "d9_corroboration": {
+            "scope": "D9 is a supporting relationship-strength cross-check. It does not independently decide compatibility or marriage outcome.",
+            "ascendant_sign": d9_ascendant,
+            "seventh_house_sign": d9_seventh_sign,
+            "seventh_lord": d9_seventh_lord,
+            "seventh_lord_placement": _placement_snapshot(d9_bodies[d9_seventh_lord]),
+            "venus_placement": _placement_snapshot(d9_bodies["Venus"]),
+            "jupiter_placement": _placement_snapshot(d9_bodies["Jupiter"]),
+        },
+    }
+
+
+def _pair_manglik_evidence(first: dict, second: dict, first_label: str, second_label: str) -> dict:
+    first_screen, second_screen = first["manglik_screen"], second["manglik_screen"]
+    first_flagged = first_screen["status"] == "flagged"
+    second_flagged = second_screen["status"] == "flagged"
+    if first_flagged and second_flagged:
+        status = "both_individual_screens_flagged_review_required"
+        conclusion = "Both individual screens triggered. This does not automatically balance or cancel the condition; tradition-specific matching review is required."
+    elif first_flagged or second_flagged:
+        status = "one_individual_screen_flagged_review_required"
+        flagged_label = first_label if first_flagged else second_label
+        conclusion = f"{flagged_label}'s individual screen triggered. Pair compatibility needs a declared tradition-specific review; no automatic cancellation is applied."
+    else:
+        status = "not_flagged_in_declared_individual_screens"
+        conclusion = "Neither individual Lagna/Moon/Venus screen triggered under the configured rule. This is not a complete compatibility conclusion."
+    return {
+        "status": status,
+        "profiles": {
+            first_label: first_screen,
+            second_label: second_screen,
+        },
+        "conclusion": conclusion,
+        "guardrail": "Individual mitigating factors are review facts only. They are never converted into automatic Manglik dosha-bhanga or match approval.",
+    }
+
+
 def matchmaking(request: MatchmakingRequest, settings: Settings) -> dict:
     first, second = _moon_facts(request.person_a, settings), _moon_facts(request.person_b, settings)
     def tara(a: int, b: int) -> bool: return ((b - a) % 27 + 1) % 9 not in {1, 3, 5, 7}
@@ -1035,7 +1126,23 @@ def matchmaking(request: MatchmakingRequest, settings: Settings) -> dict:
     maitri_score = 5 if abs(first["sign"] - second["sign"]) % 3 == 0 else 2.5
     kutas = [{"name": "Varna", "score": varna_score, "maximum": 1}, {"name": "Vashya", "score": vashya_score, "maximum": 2}, {"name": "Tara", "score": tara_score, "maximum": 3}, {"name": "Yoni", "score": yoni_score, "maximum": 4}, {"name": "Graha Maitri", "score": maitri_score, "maximum": 5}, {"name": "Gana", "score": gana_score, "maximum": 6}, {"name": "Bhakoot", "score": bhakoot_score, "maximum": 7}, {"name": "Nadi", "score": nadi_score, "maximum": 8}]
     total = sum(item["score"] for item in kutas)
-    manglik_a, manglik_b = _manglik(request.person_a, settings), _manglik(request.person_b, settings)
+    legacy_manglik_a, legacy_manglik_b = _manglik(request.person_a, settings), _manglik(request.person_b, settings)
+    relationship_a = _relationship_chart_evidence(request.person_a, settings)
+    relationship_b = _relationship_chart_evidence(request.person_b, settings)
+    manglik_a = {
+        **legacy_manglik_a,
+        "legacy_lagna_moon_flagged": legacy_manglik_a["flagged"],
+        "flagged": relationship_a["manglik_screen"]["status"] == "flagged",
+        "rule": "Mars in configured houses from Lagna, Moon or Venus",
+        "multi_reference_screen": relationship_a["manglik_screen"],
+    }
+    manglik_b = {
+        **legacy_manglik_b,
+        "legacy_lagna_moon_flagged": legacy_manglik_b["flagged"],
+        "flagged": relationship_b["manglik_screen"]["status"] == "flagged",
+        "rule": "Mars in configured houses from Lagna, Moon or Venus",
+        "multi_reference_screen": relationship_b["manglik_screen"],
+    }
     _, jd_a = _utc_and_jd(request.person_a, settings); _, jd_b = _utc_and_jd(request.person_b, settings)
     western_a, western_b = _positions(jd_a, False), _positions(jd_b, False)
     cross_aspects = []
@@ -1043,7 +1150,55 @@ def matchmaking(request: MatchmakingRequest, settings: Settings) -> dict:
         for right in western_b:
             cross_aspects.extend([{**item, "person_a": item.pop("first"), "person_b": item.pop("second")} for item in _aspects([left, right])])
     kp_score = 100 if first["kp"]["sub_lord"] == second["kp"]["sub_lord"] else 70 if first["kp"]["star_lord"] == second["kp"]["star_lord"] else 45
-    return {"people": [request.person_a_label, request.person_b_label], "ashtakoota": {"score": total, "maximum": 36, "kutas": kutas}, "manglik": {request.person_a_label: manglik_a, request.person_b_label: manglik_b, "balance_note": "Both profiles are flagged" if manglik_a["flagged"] and manglik_b["flagged"] else "Review the individual Mars placements"}, "kp_comparison": {"score": kp_score, "moon_a": first["kp"], "moon_b": second["kp"], "notice": "Transparent Moon star/sub-lord comparison heuristic; not a complete KP compatibility judgement."}, "synastry": {"zodiac": "Tropical", "major_cross_aspects": cross_aspects}, "notice": "Ashtakoota components shown here are a transparent baseline. Consult an experienced practitioner for tradition-specific exceptions and final matching."}
+    nadi_review = {
+        "status": "review_required" if nadi_score == 0 else "not_flagged_in_baseline",
+        "same_nadi_group": nadi_score == 0,
+        "score": nadi_score,
+        "maximum": 8,
+        "notice": "This baseline uses Moon-nakshatra group matching. Tradition-specific Nadi exceptions require an explicit rule set and are not auto-applied.",
+    }
+    bhakoot_review = {
+        "status": "review_required" if bhakoot_score == 0 else "not_flagged_in_baseline",
+        "moon_sign_distance": sign_distance,
+        "score": bhakoot_score,
+        "maximum": 7,
+        "notice": "This baseline checks the configured Moon-sign distances only. It does not infer Bhakoot cancellation or a final marriage decision.",
+    }
+    pair_manglik = _pair_manglik_evidence(relationship_a, relationship_b, request.person_a_label, request.person_b_label)
+    review_factors = []
+    if nadi_review["status"] == "review_required":
+        review_factors.append("Nadi baseline requires tradition-specific review.")
+    if bhakoot_review["status"] == "review_required":
+        review_factors.append("Bhakoot baseline requires tradition-specific review.")
+    if pair_manglik["status"] != "not_flagged_in_declared_individual_screens":
+        review_factors.append("At least one individual Manglik screen requires pair-level review.")
+    summary_status = "review_required" if review_factors else "baseline_evidence_available"
+    marriage_matching_evidence = {
+        "version": "marriage-matching-evidence-v1",
+        "scope": "Traceable baseline evidence for a two-chart marriage comparison; it is not consent advice, a guarantee, or a replacement for both people's practical judgement.",
+        "pair_manglik": pair_manglik,
+        "ashtakoota_review": {
+            "score": total,
+            "maximum": 36,
+            "nadi": nadi_review,
+            "bhakoot": bhakoot_review,
+            "notice": "Ashtakoota remains a baseline component view. No pass/fail or automatic acceptance threshold is encoded.",
+        },
+        "natal_relationship_facts": {
+            request.person_a_label: relationship_a["natal_relationship_facts"],
+            request.person_b_label: relationship_b["natal_relationship_facts"],
+        },
+        "d9_corroboration": {
+            request.person_a_label: relationship_a["d9_corroboration"],
+            request.person_b_label: relationship_b["d9_corroboration"],
+        },
+        "summary": {
+            "status": summary_status,
+            "review_factors": review_factors,
+            "conclusion": "Use this evidence alongside communication, consent, values, health, family expectations and an experienced practitioner where tradition-specific rules matter.",
+        },
+    }
+    return {"people": [request.person_a_label, request.person_b_label], "ashtakoota": {"score": total, "maximum": 36, "kutas": kutas}, "manglik": {request.person_a_label: manglik_a, request.person_b_label: manglik_b, "balance_note": pair_manglik["conclusion"]}, "marriage_matching_evidence": marriage_matching_evidence, "kp_comparison": {"score": kp_score, "moon_a": first["kp"], "moon_b": second["kp"], "notice": "Transparent Moon star/sub-lord comparison heuristic; not a complete KP compatibility judgement."}, "synastry": {"zodiac": "Tropical", "major_cross_aspects": cross_aspects}, "notice": "Ashtakoota components shown here are a transparent baseline. Consult an experienced practitioner for tradition-specific exceptions and final matching."}
 
 
 def muhurat(request: MuhuratRequest) -> dict:

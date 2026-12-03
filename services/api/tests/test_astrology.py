@@ -1,13 +1,13 @@
 from datetime import date, datetime
 from app.astrology import PLANETS, calculate_chart, calculate_multi_system
-from app.advanced import BAV_EXPECTED_TOTALS, _akshavedamsha_sign, _bhamsa_sign, _chaturthamsha_sign, _drekkana_sign, _hora_sign, _khavedamsha_sign, _shashtiamsha_sign, _siddhamsha_sign, _trimshamsha_sign, _vimshopaka_relationship, _vimshamsha_sign, _whole_sign_house, gochar, gochar_dashboard, jaimini, kp_studio, kundli, panchang_month, prashna, strengths, varshaphal, vimshottari_dasha
+from app.advanced import BAV_EXPECTED_TOTALS, _akshavedamsha_sign, _bhamsa_sign, _chaturthamsha_sign, _drekkana_sign, _hora_sign, _khavedamsha_sign, _shashtiamsha_sign, _siddhamsha_sign, _trimshamsha_sign, _vimshopaka_relationship, _vimshamsha_sign, _whole_sign_house, gochar, gochar_dashboard, jaimini, kp_studio, kundli, matchmaking, panchang_month, prashna, strengths, varshaphal, vimshottari_dasha
 from app.studios import astrocartography, numerology
 from app.nakshatra import nakshatra_studio
 from app.yoga import yoga_dosha_analyzer
 from app.config import Settings
 from app.reports import premium_report
 from app.locations import normalise_locations
-from app.schemas import AstrocartographyRequest, CalendarMonthRequest, ChartRequest, DashaRequest, GocharDashboardRequest, JaiminiRequest, KPRequest, KundliRequest, NakshatraRequest, NumerologyRequest, PremiumReportRequest, PrashnaRequest, TransitRequest, VarshaphalRequest, YogaDoshaRequest
+from app.schemas import AstrocartographyRequest, CalendarMonthRequest, ChartRequest, DashaRequest, GocharDashboardRequest, JaiminiRequest, KPRequest, KundliRequest, MatchmakingRequest, NakshatraRequest, NumerologyRequest, PremiumReportRequest, PrashnaRequest, TransitRequest, VarshaphalRequest, YogaDoshaRequest
 
 def test_chart_has_all_v1_bodies_and_valid_longitudes(tmp_path):
     request = ChartRequest(birth_datetime=datetime(1995, 8, 15, 10, 30), timezone="Asia/Kolkata", latitude=28.6139, longitude=77.2090)
@@ -55,6 +55,31 @@ def test_dasha_and_kundli_return_structured_deterministic_data(tmp_path):
     assert chart["divisional_chart_meta"]["D30_trimshamsha"]["birth_time_sensitivity"] == "high"
     assert chart["divisional_chart_meta"]["D60_shashtiamsha"]["use_mode"] == "expert_cross_check"
     assert all(len(chart["divisional_charts"][key]) == 9 for key in expected_vargas)
+
+
+def test_matchmaking_includes_traceable_marriage_evidence_without_auto_approval(tmp_path):
+    first = ChartRequest(birth_datetime=datetime(1995, 8, 15, 10, 30), timezone="Asia/Kolkata", latitude=28.6139, longitude=77.2090)
+    second = ChartRequest(birth_datetime=datetime(1996, 5, 4, 8, 15), timezone="Asia/Kolkata", latitude=19.076, longitude=72.8777)
+    result = matchmaking(MatchmakingRequest(person_a=first, person_b=second, person_a_label="A", person_b_label="B"), Settings(ephemeris_path=tmp_path))
+
+    evidence = result["marriage_matching_evidence"]
+    assert evidence["version"] == "marriage-matching-evidence-v1"
+    assert evidence["summary"]["status"] in {"baseline_evidence_available", "review_required"}
+    assert "automatic acceptance" in evidence["ashtakoota_review"]["notice"]
+    assert evidence["pair_manglik"]["status"] in {
+        "not_flagged_in_declared_individual_screens",
+        "one_individual_screen_flagged_review_required",
+        "both_individual_screens_flagged_review_required",
+    }
+    assert "automatic Manglik dosha-bhanga" in evidence["pair_manglik"]["guardrail"]
+    for label in ("A", "B"):
+        natal = evidence["natal_relationship_facts"][label]
+        d9 = evidence["d9_corroboration"][label]
+        assert result["manglik"][label]["flagged"] == (evidence["pair_manglik"]["profiles"][label]["status"] == "flagged")
+        assert natal["seventh_lord_placement"]["planet"] == natal["seventh_lord"]
+        assert d9["seventh_lord_placement"]["planet"] == d9["seventh_lord"]
+        assert d9["venus_placement"]["planet"] == "Venus"
+        assert d9["jupiter_placement"]["planet"] == "Jupiter"
 
 
 def test_core_divisional_sign_rules_cover_odd_even_and_unequal_segments():

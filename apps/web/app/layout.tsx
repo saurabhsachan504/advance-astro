@@ -33,6 +33,7 @@ import "./yoga-dosha.css";
 import "./sacred-om.css";
 import "./tubenotes-theme.css";
 import "./daily-astro-polish.css";
+import "./match-evidence.css";
 import LanguageToggle from "./language-toggle";
 import LocationSearch from "./location-search";
 

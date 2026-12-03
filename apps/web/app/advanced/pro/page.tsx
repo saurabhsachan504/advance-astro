@@ -100,7 +100,26 @@ function Result({ result, active }: { result: Data; active: string }) {
   if (active === "yoga") return <YogaDosha result={result}/>;
   if (active === "calendar") return <PanchangCalendar initial={result}/>;
   if (active === "kundli") return <VisualKundli result={result}/>;
+  if (active === "match") return <MatchmakingEvidence result={result}/>;
   return <pre className="pro-json">{JSON.stringify(result, null, 2)}</pre>;
+}
+
+function MatchmakingEvidence({ result }: { result: Data }) {
+  const ashtakoota = record(result.ashtakoota);
+  const evidence = record(result.marriage_matching_evidence);
+  const summary = record(evidence.summary);
+  const pairManglik = record(evidence.pair_manglik);
+  const ashtakootaReview = record(evidence.ashtakoota_review);
+  const nadi = record(ashtakootaReview.nadi);
+  const bhakoot = record(ashtakootaReview.bhakoot);
+  const d9 = record(evidence.d9_corroboration);
+  const reviewFactors = Array.isArray(summary.review_factors) ? summary.review_factors.map((item) => text(item)) : [];
+  return <div className="pro-match-evidence">
+    <section className="pro-match-summary"><article><b>Ashtakoota baseline</b><strong>{text(ashtakoota.score)} / {text(ashtakoota.maximum)}</strong><span>No automatic acceptance threshold</span></article><article><b>Evidence status</b><strong>{text(summary.status).replaceAll("_", " ")}</strong><span>Calculated pair review</span></article><article><b>Manglik pair review</b><strong>{text(pairManglik.status).replaceAll("_", " ")}</strong><span>Never auto-cancelled</span></article></section>
+    <section className="pro-match-panel"><header><b>Focused review factors</b><span>Nadi and Bhakoot are shown as review signals, not final verdicts</span></header><article><b>Nadi</b><strong>{text(nadi.status).replaceAll("_", " ")}</strong><span>{text(nadi.notice)}</span></article><article><b>Bhakoot</b><strong>{text(bhakoot.status).replaceAll("_", " ")}</strong><span>{text(bhakoot.notice)}</span></article>{reviewFactors.map((factor) => <p key={factor}>{factor}</p>)}</section>
+    <section className="pro-match-panel"><header><b>D9 corroboration</b><span>Supporting relationship-strength facts only</span></header>{Object.entries(d9).map(([label, value]) => { const chart = record(value); const placement = record(chart.seventh_lord_placement); return <article key={label}><b>{label}</b><strong>{text(chart.seventh_lord)} · {text(placement.sign)}</strong><span>D9 ascendant {text(chart.ascendant_sign)} · seventh house {text(chart.seventh_house_sign)}</span></article>; })}</section>
+    <p className="pro-match-note">{text(summary.conclusion)}</p>
+  </div>;
 }
 
 const KUNDLI_SIGNS = ["Aries", "Taurus", "Gemini", "Cancer", "Leo", "Virgo", "Libra", "Scorpio", "Sagittarius", "Capricorn", "Aquarius", "Pisces"];
