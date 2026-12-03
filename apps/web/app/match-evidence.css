@@ -14,6 +14,7 @@
 .match-evidence p{display:block;margin:0;padding:0;border:0;color:#c8d3d1}
 .match-evidence strong{color:#f1dfc3}
 .match-evidence small{color:#aebcb8;font-size:10px}
+.advanced-page .match-console select{box-sizing:border-box;width:100%;border:1px solid rgba(235,226,209,.17);border-radius:3px;background:rgba(255,255,255,.04);padding:11px;color:#f1eee8;font:12px Inter,system-ui;outline:none}
 .pro-match-evidence{position:relative;display:grid;gap:17px;margin-top:20px;padding:20px;border:1px solid rgba(196,116,240,.23);border-radius:18px;background:radial-gradient(circle at 90% 4%,rgba(185,55,233,.16),transparent 19rem),linear-gradient(135deg,rgba(255,255,255,.045),rgba(255,255,255,.012));overflow:hidden}
 .pro-match-evidence:before{content:"";position:absolute;inset:0 0 auto;height:3px;background:linear-gradient(90deg,#c52dec,#7756ff,#46d4c2);opacity:.9}
 .pro-match-summary{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}

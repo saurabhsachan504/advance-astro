@@ -211,6 +211,10 @@ class MatchmakingRequest(BaseModel):
     person_b: ChartRequest
     person_a_label: str = Field(default="Person A", min_length=1, max_length=80)
     person_b_label: str = Field(default="Person B", min_length=1, max_length=80)
+    classical_scoring_order: Literal["person_a_as_groom", "person_b_as_groom"] = Field(
+        default="person_a_as_groom",
+        description="Declared direction only for traditional direction-dependent Ashtakoota tables; it is not an identity or suitability judgement.",
+    )
 
 
 class KundliRequest(ChartRequest):

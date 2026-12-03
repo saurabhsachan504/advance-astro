@@ -4,6 +4,7 @@ from app.advanced import BAV_EXPECTED_TOTALS, _akshavedamsha_sign, _bhamsa_sign,
 from app.studios import astrocartography, numerology
 from app.nakshatra import nakshatra_studio
 from app.yoga import yoga_dosha_analyzer
+from app.matchmaking_rules import evaluate_classical_ashtakoota
 from app.config import Settings
 from app.reports import premium_report
 from app.locations import normalise_locations
@@ -63,9 +64,11 @@ def test_matchmaking_includes_traceable_marriage_evidence_without_auto_approval(
     result = matchmaking(MatchmakingRequest(person_a=first, person_b=second, person_a_label="A", person_b_label="B"), Settings(ephemeris_path=tmp_path))
 
     evidence = result["marriage_matching_evidence"]
-    assert evidence["version"] == "marriage-matching-evidence-v1"
+    assert evidence["version"] == "marriage-matching-evidence-v2"
     assert evidence["summary"]["status"] in {"baseline_evidence_available", "review_required"}
-    assert "automatic acceptance" in evidence["ashtakoota_review"]["notice"]
+    assert "pass/fail" in evidence["ashtakoota_review"]["notice"]
+    assert result["ashtakoota"]["rule_pack"]["id"] == "ashtakoota-muhurta-chintamani-declared"
+    assert len(result["ashtakoota"]["kutas"]) == 8
     assert evidence["pair_manglik"]["status"] in {
         "not_flagged_in_declared_individual_screens",
         "one_individual_screen_flagged_review_required",
@@ -80,6 +83,39 @@ def test_matchmaking_includes_traceable_marriage_evidence_without_auto_approval(
         assert d9["seventh_lord_placement"]["planet"] == d9["seventh_lord"]
         assert d9["venus_placement"]["planet"] == "Venus"
         assert d9["jupiter_placement"]["planet"] == "Jupiter"
+
+
+def test_declared_ashtakoota_tables_expose_exact_koota_evidence_and_scores():
+    groom = {"sign": 0, "sign_name": "Aries", "nakshatra": 0, "nakshatra_name": "Ashwini", "pada": 1}
+    bride = {"sign": 1, "sign_name": "Taurus", "nakshatra": 1, "nakshatra_name": "Bharani", "pada": 2}
+    result = evaluate_classical_ashtakoota(groom, bride)
+    by_id = {item["id"]: item for item in result["kutas"]}
+
+    assert result["maximum"] == 36.0
+    assert by_id["varna"]["score"] == 1.0
+    assert by_id["vashya"]["score"] == 2.0
+    assert by_id["tara"]["score"] == 3.0
+    assert by_id["yoni"]["score"] == 2.0
+    assert by_id["graha_maitri"]["score"] == 3.0
+    assert by_id["gana"]["score"] == 6.0
+    assert by_id["bhakoot"]["score"] == 0.0
+    assert by_id["nadi"]["score"] == 8.0
+    assert result["score"] == 25.0
+
+
+def test_ashtakoota_exception_candidates_never_change_declared_scores():
+    groom = {"sign": 6, "sign_name": "Libra", "nakshatra": 0, "nakshatra_name": "Ashwini", "pada": 1}
+    bride = {"sign": 1, "sign_name": "Taurus", "nakshatra": 1, "nakshatra_name": "Bharani", "pada": 1}
+    bhakoot = evaluate_classical_ashtakoota(groom, bride)
+    assert next(item for item in bhakoot["kutas"] if item["id"] == "bhakoot")["score"] == 0.0
+    assert any(item["id"] == "bhakoot-same-lord-or-mutual-friends" for item in bhakoot["exception_candidates"])
+
+    same_rasi_nadi = evaluate_classical_ashtakoota(
+        {"sign": 0, "sign_name": "Aries", "nakshatra": 0, "nakshatra_name": "Ashwini", "pada": 1},
+        {"sign": 0, "sign_name": "Aries", "nakshatra": 6, "nakshatra_name": "Punarvasu", "pada": 2},
+    )
+    assert next(item for item in same_rasi_nadi["kutas"] if item["id"] == "nadi")["score"] == 0.0
+    assert any(item["id"] == "nadi-declared-same-star-rasi-pada-review" for item in same_rasi_nadi["exception_candidates"])
 
 
 def test_core_divisional_sign_rules_cover_odd_even_and_unequal_segments():
