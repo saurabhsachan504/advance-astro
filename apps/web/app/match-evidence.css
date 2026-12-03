@@ -24,4 +24,16 @@
 .pro-match-panel header,.pro-match-panel p{grid-column:1/-1;margin:0}
 .pro-match-panel header{display:grid;gap:4px}
 .pro-match-note{margin:0;padding:13px;border-left:2px solid #8bd1bc;background:rgba(139,209,188,.06)}
+html[data-theme="light"] .pro-match-summary b,
+html[data-theme="light"] .pro-match-summary strong,
+html[data-theme="light"] .pro-match-panel header b,
+html[data-theme="light"] .pro-match-panel article strong{
+  color:#bd2ee8;
+}
+html[data-theme="light"] .pro-match-summary span,
+html[data-theme="light"] .pro-match-panel span,
+html[data-theme="light"] .pro-match-panel p,
+html[data-theme="light"] .pro-match-note{
+  color:#15111b;
+}
 @media(max-width:700px){.pro-match-summary,.pro-match-panel{grid-template-columns:1fr}}
