@@ -8,9 +8,10 @@ material is reviewed and added through the protected knowledge endpoint.
 from typing import Any
 
 from .curated_knowledge import CURATED_PRACTITIONER_KNOWLEDGE
+from .knowledge_citations import original_editorial_citation
 
 
-STARTER_KNOWLEDGE_VERSION = "veda-editorial-topic-packs-2026-14"
+STARTER_KNOWLEDGE_VERSION = "veda-editorial-topic-packs-2026-15"
 """Human-readable release label returned by the protected seed endpoint."""
 
 # This value intentionally remains stable across editorial releases.  Existing
@@ -29,6 +30,7 @@ def _record(key: str, section: str, topic: str, text: str) -> dict[str, Any]:
         "topic": topic,
         "language": "bilingual",
         "text": text,
+        "citation": original_editorial_citation(source=_SOURCE, section=section),
     }
 
 
@@ -41,6 +43,7 @@ def _pack_record(key: str, section: str, topic: str, text: str) -> dict[str, Any
         "topic": topic,
         "language": "bilingual",
         "text": text,
+        "citation": original_editorial_citation(source=_PACK_SOURCE, section=section),
     }
 
 

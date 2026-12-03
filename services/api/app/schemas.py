@@ -80,6 +80,39 @@ class KnowledgeChunkCreate(BaseModel):
     language: Literal["hi", "en", "bilingual"] = "bilingual"
     source_url: str | None = Field(default=None, max_length=1000)
     editorial_status: Literal["approved", "draft"] = "approved"
+    citation: "KnowledgeCitationCreate | None" = None
+
+
+class KnowledgeCitationCreate(BaseModel):
+    """Provenance supplied with an editorial RAG chunk.
+
+    External source fields can be partial while a chunk is a draft.  The
+    ingestion boundary performs the stricter approval validation before any
+    approved material becomes retrievable.
+    """
+
+    metadata_version: Literal["veda-citation-v1"] = "veda-citation-v1"
+    source_type: Literal["original_editorial", "public_domain", "licensed", "permission_granted"]
+    license_status: Literal["original", "public_domain_verified", "licensed", "permission_granted", "unknown"]
+    work_title: str = Field(min_length=2, max_length=300)
+    author_or_editor: str | None = Field(default=None, max_length=300)
+    edition: str | None = Field(default=None, max_length=160)
+    translator: str | None = Field(default=None, max_length=300)
+    publication_year: int | None = Field(default=None, ge=1, le=3000)
+    chapter: str | None = Field(default=None, max_length=300)
+    page_start: int | None = Field(default=None, ge=1)
+    page_end: int | None = Field(default=None, ge=1)
+    source_url: str | None = Field(default=None, max_length=1000)
+    license_reference: str | None = Field(default=None, max_length=1000)
+    reviewer: str | None = Field(default=None, max_length=200)
+    reviewed_on: date | None = None
+    approval_status: Literal["approved", "draft"] = "draft"
+
+    @model_validator(mode="after")
+    def page_range_is_ordered(self) -> "KnowledgeCitationCreate":
+        if self.page_start is not None and self.page_end is not None and self.page_end < self.page_start:
+            raise ValueError("page_end cannot precede page_start")
+        return self
 
 class KnowledgeSearch(BaseModel):
     query: str = Field(min_length=3, max_length=1000)

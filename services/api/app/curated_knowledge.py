@@ -7,6 +7,8 @@ book excerpts, or a source of chart calculations and event dates.
 
 from typing import Any
 
+from .knowledge_citations import original_editorial_citation
+
 
 _SOURCE = "VEDA Astro curated practitioner knowledge packs"
 
@@ -19,6 +21,7 @@ def _entry(key: str, section: str, topic: str, text: str) -> dict[str, Any]:
         "topic": topic,
         "language": "bilingual",
         "text": text,
+        "citation": original_editorial_citation(source=_SOURCE, section=section),
     }
 
 

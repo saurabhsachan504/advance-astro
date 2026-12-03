@@ -259,7 +259,22 @@ async def send_followups(x_internal_token: str | None = Header(default=None)) ->
 async def add_knowledge_chunk(request: KnowledgeChunkCreate, x_knowledge_secret: str | None = Header(default=None)) -> dict:
     if not settings.knowledge_admin_secret or x_knowledge_secret != settings.knowledge_admin_secret:
         raise HTTPException(status_code=401, detail="Invalid knowledge ingestion secret")
-    return {"id": await ingest_chunk(request.text, request.source, request.section, settings, topic=request.topic, language=request.language, source_url=request.source_url, editorial_status=request.editorial_status)}
+    citation = request.citation.model_dump(mode="json") if request.citation else None
+    try:
+        identifier = await ingest_chunk(
+            request.text,
+            request.source,
+            request.section,
+            settings,
+            topic=request.topic,
+            language=request.language,
+            source_url=request.source_url,
+            editorial_status=request.editorial_status,
+            citation=citation,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"id": identifier}
 
 @app.post("/v1/knowledge/seed")
 async def seed_approved_knowledge(x_knowledge_secret: str | None = Header(default=None)) -> dict:

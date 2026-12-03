@@ -4,6 +4,7 @@ import re
 import httpx
 from fastapi import HTTPException
 from .config import Settings
+from .knowledge_citations import normalize_citation_metadata, require_publishable_citation
 
 COLLECTION = "astro_knowledge"
 
@@ -260,10 +261,20 @@ async def ingest_chunk(
     language: str = "bilingual",
     source_url: str | None = None,
     editorial_status: str = "approved",
+    citation: dict[str, Any] | None = None,
 ) -> str:
+    normalized_citation = normalize_citation_metadata(
+        citation,
+        source=source,
+        section=section,
+        source_url=source_url,
+        editorial_status=editorial_status,
+    )
+    if editorial_status == "approved":
+        require_publishable_citation(normalized_citation)
     vector = await _embed(text, settings); await _ensure_collection(len(vector), settings); point_id = str(uuid4())
     async with httpx.AsyncClient(timeout=30) as client:
-        response = await client.put(f"{settings.qdrant_url.rstrip('/')}/collections/{COLLECTION}/points", json={"points": [{"id": point_id, "vector": vector, "payload": {"text": text, "source": source, "section": section or "", "topic": topic or "", "language": language, "source_url": source_url or "", "editorial_status": editorial_status}}]})
+        response = await client.put(f"{settings.qdrant_url.rstrip('/')}/collections/{COLLECTION}/points", json={"points": [{"id": point_id, "vector": vector, "payload": {"text": text, "source": source, "section": section or "", "topic": topic or "", "language": language, "source_url": normalized_citation.get("source_url") or "", "citation": normalized_citation, "citation_metadata_version": normalized_citation["metadata_version"], "editorial_status": editorial_status}}]})
         response.raise_for_status()
     return point_id
 
@@ -282,6 +293,14 @@ async def ingest_curated_records(records: Iterable[dict[str, Any]], settings: Se
         record_key = str(item["key"])
         point_id = str(uuid5(NAMESPACE_URL, f"veda-astro:{namespace}:{record_key}"))
         ids.append(point_id)
+        citation = normalize_citation_metadata(
+            item.get("citation"),
+            source=str(item["source"]),
+            section=str(item.get("section") or "") or None,
+            source_url=str(item.get("source_url") or "") or None,
+            editorial_status="approved",
+        )
+        require_publishable_citation(citation)
         points.append({
             "id": point_id,
             "vector": vector,
@@ -291,7 +310,9 @@ async def ingest_curated_records(records: Iterable[dict[str, Any]], settings: Se
                 "section": str(item.get("section") or ""),
                 "topic": str(item.get("topic") or ""),
                 "language": str(item.get("language") or "bilingual"),
-                "source_url": str(item.get("source_url") or ""),
+                "source_url": str(citation.get("source_url") or ""),
+                "citation": citation,
+                "citation_metadata_version": citation["metadata_version"],
                 "editorial_status": "approved",
                 "record_key": record_key,
                 "namespace": namespace,
@@ -346,6 +367,8 @@ async def retrieve(
             "topic": item["payload"].get("topic"),
             "language": item["payload"].get("language"),
             "source_url": item["payload"].get("source_url"),
+            "citation": item["payload"].get("citation"),
+            "citation_metadata_version": item["payload"].get("citation_metadata_version"),
             "editorial_status": item["payload"].get("editorial_status"),
         }
         for item in response.json()["result"]
