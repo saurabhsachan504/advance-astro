@@ -1951,7 +1951,31 @@ async def _knowledge_context(question: str, settings: Settings) -> list[dict[str
             if key not in merged or float(item.get("score") or 0) > float(merged[key].get("score") or 0):
                 merged[key] = item
         ranked = sorted(merged.values(), key=lambda item: float(item.get("score") or 0), reverse=True)
-        return _filter_references_for_question(question, ranked)
+        shown = _filter_references_for_question(question, ranked)
+        if shown:
+            return shown
+
+        # A short question can contain an overlapping word without actually
+        # belonging to that subject.  For example, ``ghar mein kalesh``
+        # correctly infers both property and family, but its primary reading
+        # domain is family.  The mixed-topic ranking can therefore spend its
+        # small visible-result budget on property packs, which the source-chip
+        # filter then (correctly) removes.  Retry once with only the resolved
+        # primary domain so a matching approved pack is not hidden behind that
+        # secondary overlap.  This is a retrieval fallback only: it never
+        # relaxes the strict visible-source category policy.
+        primary_domain = _reading_domain(question, topics)
+        if primary_domain and primary_domain in topics:
+            focused_topics = (primary_domain,)
+            focused = await retrieve(
+                expand_query(question, focused_topics),
+                4,
+                settings,
+                minimum_score=0.20,
+                topics=focused_topics,
+            )
+            return _filter_references_for_question(question, focused)
+        return []
     except (HTTPException, httpx.HTTPError):
         # The chat remains useful from calculated chart data while the optional
         # knowledge service is being populated or restarted.
