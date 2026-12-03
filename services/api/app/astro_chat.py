@@ -931,6 +931,171 @@ def _hindi_position_text(position: tuple[str, str, int] | None) -> str:
     return f"{_hindi_term(lord)} {_hindi_term(sign)} राशि के {_HINDI_HOUSE_ORDINALS[house]} भाव में स्थित हैं"
 
 
+def _questioned_yoga_dosha_ids(question: str) -> tuple[str, ...]:
+    """Return only explicitly named Yoga/Dosha screens in a visitor question."""
+    lowered = question.casefold()
+    candidates = (
+        ("manglik", ("manglik", "मांगलिक")),
+        ("kaal-sarp", ("kaal sarp", "kaal-sarp", "kaal sarpa", "kaal-sarpa", "काल सर्प", "कालसर्प")),
+        ("kemadruma", ("kemadruma", "kemdruma", "केमद्रुम")),
+        ("gajakesari", ("gajakesari", "gaja kesari", "गजकेसरी")),
+        ("budha-aditya", ("budhaditya", "budha aditya", "बुधादित्य")),
+    )
+    return tuple(
+        rule_id for rule_id, keywords in candidates
+        if any(_question_keyword_matches(lowered, keyword) for keyword in keywords)
+    )
+
+
+def _rule_item(engine: dict[str, Any], rule_id: str) -> dict[str, Any] | None:
+    for collection in ("yogas", "doshas"):
+        item = next(
+            (row for row in engine.get(collection, []) if isinstance(row, dict) and row.get("id") == rule_id),
+            None,
+        )
+        if item:
+            return item
+    return None
+
+
+def _hindi_planet_list(planets: list[Any]) -> str:
+    reference_terms = {"Lagna": "लग्न"}
+    values = [reference_terms.get(str(planet), _hindi_term(str(planet))) for planet in planets if planet]
+    return ", ".join(str(value) for value in values) if values else "कोई ग्रह नहीं"
+
+
+_HINDI_YOGA_LABELS = {
+    "Gajakesari Yoga": "गजकेसरी योग",
+    "Budha-Aditya Yoga": "बुधादित्य योग",
+    "Chandra-Mangala Yoga": "चंद्र-मंगल योग",
+    "Sunapha pattern": "सुनफा योग",
+    "Anapha pattern": "अनफा योग",
+    "Durudhara pattern": "दुरुधरा योग",
+    "Dhana lord link": "धन-भाव स्वामी संबंध",
+    "Dharma-Karmadhipati link": "धर्म-कर्माधिपति संबंध",
+    "Kendra-Trikona lord link": "केंद्र-त्रिकोण स्वामी संबंध",
+    "Parivartana (sign-exchange) link": "परिवर्तन संबंध",
+    "Adhi Yoga screen": "आधि योग जाँच",
+    "Ruchaka Mahapurusha Yoga": "रुचक महापुरुष योग",
+    "Bhadra Mahapurusha Yoga": "भद्र महापुरुष योग",
+    "Hamsa Mahapurusha Yoga": "हंस महापुरुष योग",
+    "Malavya Mahapurusha Yoga": "मालव्य महापुरुष योग",
+    "Sasa Mahapurusha Yoga": "शश महापुरुष योग",
+    "Harsha Vipareeta pattern": "हर्ष विपरीत योग",
+    "Sarala Vipareeta pattern": "सरल विपरीत योग",
+    "Vimala Vipareeta pattern": "विमल विपरीत योग",
+}
+_HINDI_KAAL_SARP_VARIANTS = {
+    "Ananta": "अनंत", "Kulika": "कुलिक", "Vasuki": "वासुकी", "Shankhapala": "शंखपाल",
+    "Padma": "पद्म", "Mahapadma": "महापद्म", "Takshaka": "तक्षक", "Karkotaka": "कर्कोटक",
+    "Shankhachuda": "शंखचूड़", "Ghataka": "घातक", "Vishadhara": "विषधर", "Sheshanaga": "शेषनाग",
+}
+
+
+def _hindi_yoga_label(item: dict[str, Any]) -> str:
+    return _HINDI_YOGA_LABELS.get(str(item.get("name") or ""), "नामित योग")
+
+
+def _yoga_dosha_chat_reply(question: str, chart_context: dict[str, Any], response_language: str) -> str | None:
+    """Render named Yoga/Dosha screens from calculated engine output only.
+
+    The generic consultation model must not turn a deterministic screen into a
+    vague possibility.  These replies distinguish a screen result, review, and
+    a mitigation factor; they never treat Bhanga as automatic cancellation.
+    """
+    if not response_language.startswith("Hindi"):
+        return None
+    engine = chart_context.get("rule_engine")
+    if not isinstance(engine, dict):
+        return None
+    requested = _questioned_yoga_dosha_ids(question)
+    lowered = question.casefold()
+
+    if "manglik" in requested:
+        item = _rule_item(engine, "manglik")
+        if not item:
+            return None
+        coverage = item.get("pattern_coverage") if isinstance(item.get("pattern_coverage"), dict) else {}
+        hits = coverage.get("triggered_references") if isinstance(coverage.get("triggered_references"), list) else []
+        mitigation = any(
+            isinstance(row, dict) and row.get("for") == "manglik" and row.get("status") == "mitigating-review"
+            for row in engine.get("bhanga_review", [])
+        )
+        if item.get("status") == "flagged":
+            reply = (
+                "देखिए, इस कुंडली की घोषित मांगलिक स्क्रीन में मंगल "
+                f"{_hindi_planet_list(hits)} के संदर्भ से निर्धारित भावों में आता है, इसलिए मांगलिक संकेत मिला है। "
+            )
+            reply += (
+                "मंगल की स्थिति से एक शमन-संबंधी समीक्षा-संकेत भी मिलता है, पर इसे अपने-आप दोष-भंग नहीं माना गया है। "
+                if mitigation else
+                "इस गणना में अपने-आप दोष-भंग घोषित नहीं किया गया है। "
+            )
+            return reply + "विवाह-मिलान का निष्कर्ष दोनों कुंडलियों और चुनी हुई परंपरा के नियमों को साथ देखकर ही निकलेगा।"
+        return "देखिए, इस कुंडली की घोषित मांगलिक स्क्रीन में मंगल लग्न, चंद्र और शुक्र में से किसी भी संदर्भ से निर्धारित भावों में नहीं आया है, इसलिए मांगलिक संकेत नहीं मिला। इस कारण अलग से दोष-भंग का निष्कर्ष निकालना आवश्यक नहीं है।"
+
+    if "kaal-sarp" in requested:
+        item = _rule_item(engine, "kaal-sarp")
+        if not item:
+            return None
+        coverage = item.get("pattern_coverage") if isinstance(item.get("pattern_coverage"), dict) else {}
+        if item.get("status") == "review":
+            variant = coverage.get("variant")
+            method = coverage.get("method")
+            method_text = "सटीक देशांतर-आधारित राहु-केतु अक्ष" if method == "precise longitude node-axis screen" else "राशि-आधारित राहु-केतु अक्ष"
+            variant_text = f" इसका निर्धारित प्रकार {_HINDI_KAAL_SARP_VARIANTS.get(str(variant), 'उपलब्ध नहीं')} है।" if variant else ""
+            return (
+                "देखिए, इस कुंडली में सात शास्त्रीय ग्रहों की स्थिति को "
+                f"{method_text} पर जाँचने से काल सर्प का एक रूप समीक्षा के लिए मिला है।{variant_text} "
+                "यह केवल एक घोषित जाँच का परिणाम है; नोड की सीमा, युति और जन्म-समय की विश्वसनीयता देखकर ही पूरा निष्कर्ष निकलेगा, इसलिए इसे किसी निश्चित हानि या भय का संकेत नहीं माना जाता।"
+            )
+        return "देखिए, इस कुंडली में सात शास्त्रीय ग्रहों की स्थिति घोषित राहु-केतु अर्धवृत्त जाँच में एक ही ओर नहीं आई, इसलिए काल सर्प का यह रूप नहीं मिला और कोई प्रकार लागू नहीं है।"
+
+    if "kemadruma" in requested:
+        item = _rule_item(engine, "kemadruma")
+        if not item:
+            return None
+        coverage = item.get("pattern_coverage") if isinstance(item.get("pattern_coverage"), dict) else {}
+        if item.get("status") == "review":
+            mitigation = any(
+                isinstance(row, dict) and row.get("for") == "kemadruma" and row.get("status") == "mitigating-review"
+                for row in engine.get("bhanga_review", [])
+            )
+            factor = " केंद्र से जुड़े शमन-संबंधी समीक्षा-संकेत भी मिले हैं।" if mitigation else ""
+            return (
+                "देखिए, इस कुंडली की घोषित केमद्रुम जाँच में चंद्रमा के दोनों पास की राशियों में निर्धारित ग्रह नहीं मिले, इसलिए यह रूप समीक्षा के लिए आया है।"
+                f"{factor} सूर्य को इस विशेष जाँच में शामिल नहीं किया गया है और भंग की परंपराएँ अलग हो सकती हैं, इसलिए इसे अपने-आप पूर्ण दोष या पूर्ण निरसन नहीं माना जाता।"
+            )
+        adjacent = coverage.get("adjacent_planets") if isinstance(coverage.get("adjacent_planets"), list) else []
+        return f"देखिए, इस कुंडली की घोषित केमद्रुम जाँच में चंद्रमा के आसपास निर्धारित ग्रह {_hindi_planet_list(adjacent)} मिले हैं, इसलिए केमद्रुम का यह रूप नहीं मिला।"
+
+    if requested and set(requested).issubset({"gajakesari", "budha-aditya"}):
+        statements: list[str] = []
+        for rule_id, label in (("gajakesari", "गजकेसरी योग"), ("budha-aditya", "बुधादित्य योग")):
+            if rule_id not in requested:
+                continue
+            item = _rule_item(engine, rule_id)
+            result = "मिली है" if item and item.get("status") == "present" else "नहीं मिली है"
+            statements.append(f"{label} की घोषित स्थिति इस कुंडली में {result}")
+        return "देखिए, " + " और ".join(statements) + "। यह जाँच केवल ग्रह-संबंध की शर्त बताती है; ग्रहबल, भाव-स्वामित्व और पूरी कुंडली देखे बिना इसे सफलता या परिणाम की गारंटी नहीं माना जाता।"
+
+    asks_yoga = any(_question_keyword_matches(lowered, term) for term in ("yoga", "yog", "योग"))
+    asks_career = any(_question_keyword_matches(lowered, term) for term in ("career", "job", "promotion", "karam", "करियर", "नौकरी", "पदोन्नति"))
+    asks_wealth = any(_question_keyword_matches(lowered, term) for term in ("dhan", "wealth", "money", "finance", "धन", "आय", "वित्त"))
+    if asks_yoga and asks_career and asks_wealth:
+        relevant = [
+            item for item in engine.get("yogas", [])
+            if isinstance(item, dict)
+            and item.get("status") in {"present", "review"}
+            and ({"career", "money"} & set(item.get("applicable_topics", [])))
+        ][:2]
+        if not relevant:
+            return "देखिए, इस कुंडली की चयनित करियर और धन-योग जाँच में अभी कोई नामित योग उपस्थित या समीक्षा के लिए नहीं मिला है। इसका अर्थ यह नहीं कि प्रगति या आय नहीं होगी; इसके लिए दशा, संबंधित भावों और व्यावहारिक परिस्थितियों को साथ देखना पड़ता है।"
+        labels = " और ".join(_hindi_yoga_label(item) for item in relevant)
+        return f"देखिए, इस कुंडली की चयनित जाँच में {labels} के संकेत मिले हैं। इन्हें करियर और धन से जुड़े सहायक रूप में पढ़ा जाता है, न कि नौकरी, पदोन्नति, लाभ या संपत्ति की निश्चित गारंटी के रूप में; दशा और संबंधित भावों की स्थिति साथ में देखनी आवश्यक है।"
+    return None
+
+
 def _specialist_hindi_reply(
     question: str,
     reading_lens: dict[str, Any],
@@ -2423,7 +2588,8 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     reading_lens["rule_to_answer_evidence"] = rule_to_answer_evidence
     first_paragraph_facts = _first_paragraph_verified_facts(reading_lens, chart_context, response_language)
     direct_answer = (
-        _specialist_hindi_reply(
+        _yoga_dosha_chat_reply(request.question, chart_context, response_language)
+        or _specialist_hindi_reply(
             request.question, reading_lens, chart_context, advanced_cross_check, response_language,
         )
         or (
