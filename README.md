@@ -156,3 +156,48 @@ The profile chat uses a local OpenAI-compatible vLLM endpoint. It sends the sele
 
 The chat is spiritual guidance, not a guarantee or medical, legal, financial, or emergency advice.
 
+## Google-only sign-in
+
+The workspace has one account option: **Continue with Google**. The first
+verified Google sign-in creates a minimal account; later sign-ins use the same
+account. The API never stores a Google access token, refresh token, or a user
+password. It stores the Google subject identifier, verified email, optional
+display/avatar details, and only a SHA-256 digest of an opaque, revocable
+session cookie.
+
+Before enabling it in production:
+
+1. In Google Cloud Console, create an OAuth 2.0 **Web application** client and
+   add the exact authorised redirect URI:
+   `https://YOUR_DOMAIN/api/v1/auth/google/callback`.
+2. Add these values to the server `.env`; do not put them in the frontend or
+   commit them:
+
+   ```env
+   GOOGLE_OAUTH_CLIENT_ID=...
+   GOOGLE_OAUTH_CLIENT_SECRET=...
+   GOOGLE_OAUTH_REDIRECT_URI=https://YOUR_DOMAIN/api/v1/auth/google/callback
+   AUTH_SESSION_SECRET=use_a_separate_random_value_of_at_least_32_characters
+   AUTH_COOKIE_SECURE=true
+   ```
+
+3. Deploy the API and web services behind HTTPS. The callback uses the web
+   app's same-origin `/api` proxy, so PostgreSQL and the API remain private.
+4. For local HTTP-only testing, use a Google localhost redirect URI and set
+   `AUTH_COOKIE_SECURE=false` locally only.
+
+`GET /v1/auth/me` exposes the current minimal account to the same-origin web
+app; `POST /v1/auth/logout` revokes the current server session. Birth profiles
+are now account-linked: their personal chart payload is encrypted with
+`FIELD_ENCRYPTION_KEY` before it reaches PostgreSQL, and every read, edit,
+delete, chat-memory reference, and browser-local import is ownership-checked.
+Existing browser-local profiles are never uploaded automatically; after sign-in
+the visitor must explicitly choose **Import securely**. Generate and set a
+Fernet key before deployment, for example:
+
+```bash
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
+
+Profile export and account deletion remain the next privacy-controls phase.
+

@@ -10,6 +10,13 @@ import {
   useState,
 } from "react";
 import { normaliseHindiChatReply, shouldUseHindiReply } from "../hindi-chat";
+import {
+  createSavedProfile,
+  deleteSavedProfile,
+  fetchSavedProfiles,
+  importSavedProfiles,
+  updateSavedProfile,
+} from "../profile-client";
 
 const PROFILE_STORAGE_KEY = "veda-saved-profiles";
 const ACTIVE_PROFILE_KEY = "veda-active-profile";
@@ -52,6 +59,13 @@ type ChatMessage = {
   sources?: string[];
   ragUsed?: boolean;
   imagePreview?: string;
+};
+type AuthUser = {
+  id: string;
+  email: string;
+  name: string;
+  picture?: string | null;
+  provider: "google";
 };
 
 const emptyDraft = (): Omit<Profile, "id" | "updated_at"> => ({
@@ -188,8 +202,14 @@ function formatAstroReply(text: string, forceHindi = false): ReactNode[] {
 
 export default function WorkspacePage() {
   const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [legacyProfiles, setLegacyProfiles] = useState<Profile[]>([]);
   const [selectedId, setSelectedId] = useState("");
   const [workspaceReady, setWorkspaceReady] = useState(false);
+  const [authReady, setAuthReady] = useState(false);
+  const [googleEnabled, setGoogleEnabled] = useState(false);
+  const [account, setAccount] = useState<AuthUser | null>(null);
+  const [authNotice, setAuthNotice] = useState("");
+  const [profileSaving, setProfileSaving] = useState(false);
   const [draft, setDraft] = useState(emptyDraft());
   const [editingId, setEditingId] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
@@ -239,13 +259,7 @@ export default function WorkspacePage() {
           typeof profile.id === "string" &&
           typeof profile.name === "string",
       );
-      setProfiles(valid);
-      const active = window.localStorage.getItem(ACTIVE_PROFILE_KEY);
-      setSelectedId(
-        valid.some((profile) => profile.id === active)
-          ? active || ""
-          : valid[0]?.id || "",
-      );
+      setLegacyProfiles(valid);
     } catch {
       window.localStorage.removeItem(PROFILE_STORAGE_KEY);
     } finally {
@@ -270,15 +284,85 @@ export default function WorkspacePage() {
       window.removeEventListener("veda-location-selected", onLocation);
   }, []);
 
-  function persist(next: Profile[]) {
+  useEffect(() => {
+    let active = true;
+    const query = new URLSearchParams(window.location.search);
+    if (query.get("auth") === "google") setAuthNotice("Google account connected.");
+    if (query.get("auth_error")) setAuthNotice("Google sign-in could not be completed. Please try again.");
+    Promise.all([
+      fetch("/api/v1/auth/config").then((response) => response.json()),
+      fetch("/api/v1/auth/me").then((response) => response.json()),
+    ])
+      .then(async ([config, session]) => {
+        if (!active) return;
+        setGoogleEnabled(Boolean(config?.google_enabled));
+        const signedIn = session?.authenticated && session?.user;
+        setAccount(signedIn ? (session.user as AuthUser) : null);
+        if (signedIn) {
+          await loadAccountProfiles();
+          if (query.get("open_profile") === "1") {
+            setEditingId(null);
+            setDraft(emptyDraft());
+            setModalOpen(true);
+          }
+        } else {
+          setProfiles([]);
+          setSelectedId("");
+        }
+      })
+      .catch(() => {
+        if (active) setAuthNotice("Account status is temporarily unavailable.");
+      })
+      .finally(() => {
+        if (active) setAuthReady(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  function continueWithGoogle() {
+    const query = new URLSearchParams(window.location.search);
+    query.delete("auth");
+    query.delete("auth_error");
+    const suffix = query.toString();
+    const returnTo = `${window.location.pathname}${suffix ? `?${suffix}` : ""}`;
+    window.location.assign(`/api/v1/auth/google/start?return_to=${encodeURIComponent(returnTo)}`);
+  }
+
+  async function signOut() {
+    try {
+      await fetch("/api/v1/auth/logout", { method: "POST" });
+    } finally {
+      setAccount(null);
+      setProfiles([]);
+      setSelectedId("");
+      setAuthNotice("Signed out of Google account.");
+    }
+  }
+
+  async function loadAccountProfiles() {
+    const next = await fetchSavedProfiles();
     setProfiles(next);
-    window.localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(next));
+    const active = window.localStorage.getItem(ACTIVE_PROFILE_KEY);
+    setSelectedId(next.some((profile) => profile.id === active) ? active || "" : next[0]?.id || "");
   }
   function chooseProfile(id: string) {
     setSelectedId(id);
     window.localStorage.setItem(ACTIVE_PROFILE_KEY, id);
   }
   function addProfile() {
+    if (!account) {
+      if (!googleEnabled) {
+        setAuthNotice("Google sign-in is not configured yet.");
+        return;
+      }
+      const query = new URLSearchParams(window.location.search);
+      query.set("open_profile", "1");
+      const returnTo = `${window.location.pathname}?${query.toString()}`;
+      window.location.assign(`/api/v1/auth/google/start?return_to=${encodeURIComponent(returnTo)}`);
+      return;
+    }
     setEditingId(null);
     setDraft(emptyDraft());
     setModalOpen(true);
@@ -290,39 +374,62 @@ export default function WorkspacePage() {
     setDraft({ ...emptyDraft(), ...next });
     setModalOpen(true);
   }
-  function saveProfile(event: FormEvent<HTMLFormElement>) {
+  async function saveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!draft.name.trim()) return;
-    const profile: Profile = {
+    if (!draft.name.trim() || !account || profileSaving) return;
+    const input = {
       ...draft,
       marital_status: draft.marital_status || "unknown",
       children_status: draft.children_status || "unknown",
       name: draft.name.trim(),
-      id:
-        editingId ||
-        globalThis.crypto?.randomUUID?.() ||
-        `profile-${Date.now()}`,
-      updated_at: new Date().toISOString(),
     };
-    const next = editingId
-      ? profiles.map((item) => (item.id === editingId ? profile : item))
-      : [profile, ...profiles];
-    persist(next);
-    chooseProfile(profile.id);
-    setModalOpen(false);
-    // New profiles begin in their own integrated profile chat; edits remain here.
-    if (!editingId)
-      window.location.href = "/workspace?view=profiles#astro-chat";
+    setProfileSaving(true);
+    try {
+      const profile = editingId
+        ? await updateSavedProfile(editingId, input)
+        : await createSavedProfile(input);
+      setProfiles((current) => editingId ? current.map((item) => item.id === profile.id ? profile : item) : [profile, ...current]);
+      chooseProfile(profile.id);
+      setModalOpen(false);
+      if (!editingId) window.location.href = "/workspace?view=profiles#astro-chat";
+    } catch (error) {
+      setAuthNotice(error instanceof Error ? error.message : "Profile could not be saved.");
+    } finally {
+      setProfileSaving(false);
+    }
   }
-  function removeProfile() {
+  async function removeProfile() {
     if (
       !selected ||
       !window.confirm(`Remove ${selected.name} from this browser?`)
     )
       return;
-    const next = profiles.filter((item) => item.id !== selected.id);
-    persist(next);
-    chooseProfile(next[0]?.id || "");
+    setProfileSaving(true);
+    try {
+      await deleteSavedProfile(selected.id);
+      const next = profiles.filter((item) => item.id !== selected.id);
+      setProfiles(next);
+      chooseProfile(next[0]?.id || "");
+    } catch (error) {
+      setAuthNotice(error instanceof Error ? error.message : "Profile could not be deleted.");
+    } finally {
+      setProfileSaving(false);
+    }
+  }
+  async function importLegacyProfiles() {
+    if (!account || !legacyProfiles.length || profileSaving) return;
+    setProfileSaving(true);
+    try {
+      await importSavedProfiles(legacyProfiles.map(({ id, updated_at, ...profile }) => ({ ...profile, client_profile_id: id })));
+      window.localStorage.removeItem(PROFILE_STORAGE_KEY);
+      setLegacyProfiles([]);
+      await loadAccountProfiles();
+      setAuthNotice("Your browser-local profiles were securely imported to this account.");
+    } catch (error) {
+      setAuthNotice(error instanceof Error ? error.message : "Profiles could not be imported.");
+    } finally {
+      setProfileSaving(false);
+    }
   }
   function openLocation() {
     window.dispatchEvent(new Event("veda-open-location-search"));
@@ -620,7 +727,29 @@ export default function WorkspacePage() {
         <a className="workspace-brand" href="/workspace?view=profiles">
           <span>✦</span> VEDA<i>/OS</i>
         </a>
+        <div className="workspace-account" aria-live="polite">
+          {authReady && account ? (
+            <>
+              {account.picture ? <img src={account.picture} alt="" referrerPolicy="no-referrer" /> : <span className="account-avatar">{initials(account.name)}</span>}
+              <span><b>{account.name}</b><small>{account.email}</small></span>
+              <button type="button" onClick={signOut}>Sign out</button>
+            </>
+          ) : authReady && googleEnabled ? (
+            <button className="google-login" type="button" onClick={continueWithGoogle}>
+              <span aria-hidden="true">G</span> Continue with Google
+            </button>
+          ) : null}
+        </div>
       </header>
+
+      {authNotice ? <p className="workspace-auth-notice">{authNotice}</p> : null}
+
+      {account && legacyProfiles.length ? (
+        <section className="workspace-import-notice">
+          <div><b>{legacyProfiles.length} local profile{legacyProfiles.length === 1 ? "" : "s"} found</b><span>Import them to this Google account. Nothing is uploaded unless you choose this.</span></div>
+          <button type="button" onClick={importLegacyProfiles} disabled={profileSaving}>Import securely</button>
+        </section>
+      ) : null}
 
       <section className="workspace-shell">
         <aside className="profiles-panel">
@@ -634,8 +763,7 @@ export default function WorkspacePage() {
             </button>
           </div>
           <p className="profiles-note">
-            Saved on this device. Each profile keeps its own birth details and
-            location.
+            {account ? "Saved securely to this Google account." : "Sign in with Google before adding a private birth profile."}
           </p>
           <div className="profile-list">
             {profiles.length ? (
@@ -658,9 +786,9 @@ export default function WorkspacePage() {
               ))
             ) : (
               <div className="profiles-empty">
-                <b>Your family workspace is ready.</b>
+                <b>{account ? "Your family workspace is ready." : "Sign in to create profiles."}</b>
                 <span>
-                  Add yourself, family members, partner or friends to start.
+                  {account ? "Add yourself, family members, partner or friends to start." : "Profiles can only be added after Google sign-in."}
                 </span>
               </div>
             )}
@@ -670,7 +798,7 @@ export default function WorkspacePage() {
             type="button"
             onClick={addProfile}
           >
-            <span>＋</span> Add profile
+            <span>＋</span> {account ? "Add profile" : "Continue with Google"}
           </button>
         </aside>
 
@@ -1219,8 +1347,8 @@ export default function WorkspacePage() {
                 <button type="button" onClick={() => setModalOpen(false)}>
                   Cancel
                 </button>
-                <button type="submit">
-                  {editingId ? "Save changes" : "Save profile"}
+                <button type="submit" disabled={profileSaving}>
+                  {profileSaving ? "Saving..." : editingId ? "Save changes" : "Save profile"}
                 </button>
               </footer>
             </form>

@@ -13,6 +13,9 @@ class Settings(BaseSettings):
     max_upload_bytes: int = Field(default=10 * 1024 * 1024)
     image_retention_hours: int = 1
     database_url: str = "sqlite:///./advance_astro.db"
+    # Required before account-linked birth profiles can be persisted.  This is
+    # a Fernet URL-safe base64 key, generated with Fernet.generate_key().
+    field_encryption_key: str | None = None
     vision_llm_base_url: str | None = None
     vision_llm_model: str | None = None
     vision_llm_api_key: str | None = None
@@ -38,10 +41,36 @@ class Settings(BaseSettings):
     embedding_api_key: str | None = None
     knowledge_admin_secret: str | None = None
     knowledge_min_score: float = Field(default=0.52, ge=0, le=1)
+    # Google is the only end-user authentication provider.  Keep these unset
+    # until a Google Cloud OAuth "Web application" client is configured.
+    google_oauth_client_id: str | None = None
+    google_oauth_client_secret: str | None = None
+    google_oauth_redirect_uri: str | None = None
+    # This signs short-lived OAuth state cookies.  JWT_SECRET is accepted as a
+    # backwards-compatible fallback because it already exists in deployments.
+    auth_session_secret: str | None = None
+    jwt_secret: str | None = None
+    auth_cookie_name: str = "veda_session"
+    auth_cookie_secure: bool = True
+    auth_session_days: int = Field(default=30, ge=1, le=90)
 
     @property
     def cors_origins(self) -> list[str]:
         return [origin.strip() for origin in self.allowed_origins.split(",") if origin.strip()]
+
+    @property
+    def google_auth_configured(self) -> bool:
+        return bool(
+            self.google_oauth_client_id
+            and self.google_oauth_client_secret
+            and self.google_oauth_redirect_uri
+            and self.effective_auth_secret
+            and len(self.effective_auth_secret) >= 32
+        )
+
+    @property
+    def effective_auth_secret(self) -> str | None:
+        return self.auth_session_secret or self.jwt_secret
 
 @lru_cache
 def get_settings() -> Settings:

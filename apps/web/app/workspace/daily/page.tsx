@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { fetchSavedProfiles, type SavedProfile } from "../../profile-client";
 
 const API = process.env.NEXT_PUBLIC_API_BASE_URL || "";
-const PROFILE_STORAGE_KEY = "veda-saved-profiles";
 const ACTIVE_PROFILE_KEY = "veda-active-profile";
 
-type Profile = { id: string; name: string; relationship: string; birth_datetime: string; place?: string; timezone: string; latitude: number; longitude: number };
+type Profile = SavedProfile;
 type Data = Record<string, unknown>;
 const record = (value: unknown): Data => value !== null && typeof value === "object" && !Array.isArray(value) ? value as Data : {};
 const records = (value: unknown): Data[] => Array.isArray(value) ? value.map(record) : [];
@@ -31,12 +31,11 @@ export default function DailyAstroPage() {
   }, []);
 
   useEffect(() => {
-    try {
-      const profiles = JSON.parse(window.localStorage.getItem(PROFILE_STORAGE_KEY) || "[]") as Profile[];
+    fetchSavedProfiles().then((profiles) => {
       const activeId = window.localStorage.getItem(ACTIVE_PROFILE_KEY);
-      const active = Array.isArray(profiles) ? profiles.find((item) => item.id === activeId) || profiles[0] : null;
+      const active = profiles.find((item) => item.id === activeId) || profiles[0] || null;
       setProfile(active || null);
-    } catch { window.localStorage.removeItem(PROFILE_STORAGE_KEY); setProfile(null); }
+    }).catch(() => setProfile(null));
   }, []);
 
   useEffect(() => {

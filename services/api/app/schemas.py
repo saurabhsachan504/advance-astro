@@ -140,6 +140,22 @@ class AstroChatResponse(BaseModel):
     rag_used: bool = False
 
 
+class AccountProfileInput(ChartRequest):
+    name: str = Field(min_length=1, max_length=80)
+    relationship: str = Field(default="Self", min_length=1, max_length=60)
+    place: str | None = Field(default=None, max_length=180)
+    marital_status: Literal["unknown", "single", "engaged", "married", "separated", "divorced", "widowed"] = "unknown"
+    children_status: Literal["unknown", "no_children", "has_children", "expecting"] = "unknown"
+
+
+class AccountProfileImportItem(AccountProfileInput):
+    client_profile_id: str = Field(min_length=3, max_length=128)
+
+
+class AccountProfileImportRequest(BaseModel):
+    profiles: list[AccountProfileImportItem] = Field(min_length=1, max_length=50)
+
+
 class DashaRequest(ChartRequest):
     years: int = Field(default=20, ge=1, le=120)
 

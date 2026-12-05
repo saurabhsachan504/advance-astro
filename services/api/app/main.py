@@ -1,8 +1,25 @@
+import hmac
 from datetime import datetime
-from fastapi import FastAPI, File, Form, Header, HTTPException, Query, UploadFile
+from fastapi import FastAPI, File, Form, Header, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
 from .advanced import gochar, gochar_dashboard, jaimini, kp_studio, kundli, matchmaking, muhurat, panchang, panchang_month, prashna, strengths, varshaphal, vimshottari_dasha
+from .auth import (
+    OAUTH_STATE_COOKIE,
+    clear_oauth_state_cookie,
+    clear_session_cookie,
+    create_oauth_state,
+    create_session,
+    current_user,
+    google_authorize_url,
+    google_identity_from_code,
+    revoke_current_session,
+    set_oauth_state_cookie,
+    set_session_cookie,
+    upsert_google_user,
+    validate_oauth_state,
+    with_auth_result,
+)
 from .astro_chat import answer_astro_question, prepare_astro_chat, should_reply_in_hindi, stream_astro_answer
 from .astrology import calculate_chart, calculate_multi_system
 from .config import get_settings
@@ -19,14 +36,16 @@ from .knowledge_seed import (
 )
 from .rag import ingest_chunk, ingest_curated_records, retrieve
 from .reports import chart_report, premium_report
-from .schemas import AstroChatRequest, AstroChatResponse, AstrocartographyRequest, CalendarMonthRequest, CalendarRequest, ChartRequest, ChartResponse, DashaRequest, FeedbackCreate, ForecastCreate, ForecastResponse, GocharDashboardRequest, JaiminiRequest, KPRequest, KnowledgeChunkCreate, KnowledgeSearch, KundliRequest, MatchmakingRequest, MuhuratRequest, NakshatraRequest, NumerologyRequest, PrashnaRequest, PremiumReportRequest, ReportRequest, TimelineRequest, TransitRequest, UploadIntentRequest, VarshaphalRequest, YogaDoshaRequest
+from .profile_storage import create_profile, delete_profile, ensure_profile_owner, import_profiles, list_profiles, update_profile
+from .schemas import AccountProfileImportRequest, AccountProfileInput, AstroChatRequest, AstroChatResponse, AstrocartographyRequest, CalendarMonthRequest, CalendarRequest, ChartRequest, ChartResponse, DashaRequest, FeedbackCreate, ForecastCreate, ForecastResponse, GocharDashboardRequest, JaiminiRequest, KPRequest, KnowledgeChunkCreate, KnowledgeSearch, KundliRequest, MatchmakingRequest, MuhuratRequest, NakshatraRequest, NumerologyRequest, PrashnaRequest, PremiumReportRequest, ReportRequest, TimelineRequest, TransitRequest, UploadIntentRequest, VarshaphalRequest, YogaDoshaRequest
 from .studios import astrocartography, numerology
 from .timeline import dasha_gochar_timeline
 from .vision import interpret_symbolic_image, visual_context_for_chart
 
 settings = get_settings()
 app = FastAPI(title=settings.app_name, version=settings.engine_version, docs_url="/docs")
-app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=True, allow_methods=["GET", "POST", "DELETE"], allow_headers=["Authorization", "Content-Type"])
+app.state.settings = settings
+app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=True, allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["Authorization", "Content-Type"])
 
 @app.on_event("startup")
 def initialise_database() -> None:
@@ -35,6 +54,95 @@ def initialise_database() -> None:
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok", "engine_version": settings.engine_version}
+
+
+@app.get("/v1/auth/config")
+def auth_config() -> dict:
+    """Public capability flag; provider secrets never leave the server."""
+    return {"google_enabled": settings.google_auth_configured, "provider": "google"}
+
+
+@app.get("/v1/auth/google/start")
+def google_auth_start(return_to: str = "/workspace") -> RedirectResponse:
+    state = create_oauth_state(return_to, settings)
+    response = RedirectResponse(google_authorize_url(state, settings), status_code=302)
+    set_oauth_state_cookie(response, state, settings)
+    return response
+
+
+@app.get("/v1/auth/google/callback")
+async def google_auth_callback(request: Request, code: str | None = None, state: str | None = None, error: str | None = None) -> RedirectResponse:
+    saved_state = request.cookies.get(OAUTH_STATE_COOKIE)
+    verified = validate_oauth_state(state, settings)
+    if not verified or not saved_state or not hmac.compare_digest(saved_state, state or ""):
+        response = RedirectResponse("/workspace?auth_error=invalid_state", status_code=302)
+        clear_oauth_state_cookie(response, settings)
+        return response
+    return_to = verified["return_to"]
+    if error or not code:
+        response = RedirectResponse(with_auth_result(return_to, "auth_error", "google_cancelled"), status_code=302)
+        clear_oauth_state_cookie(response, settings)
+        return response
+    try:
+        identity = await google_identity_from_code(code, settings)
+        user = upsert_google_user(identity)
+        raw_session = create_session(user.id, settings)
+    except HTTPException:
+        response = RedirectResponse(with_auth_result(return_to, "auth_error", "google_verification_failed"), status_code=302)
+        clear_oauth_state_cookie(response, settings)
+        return response
+    response = RedirectResponse(with_auth_result(return_to, "auth", "google"), status_code=302)
+    clear_oauth_state_cookie(response, settings)
+    set_session_cookie(response, raw_session, settings)
+    return response
+
+
+@app.get("/v1/auth/me")
+def auth_me(request: Request) -> dict:
+    user = current_user(request)
+    return {"authenticated": bool(user), "user": user}
+
+
+@app.post("/v1/auth/logout")
+def auth_logout(request: Request) -> JSONResponse:
+    revoke_current_session(request)
+    response = JSONResponse({"authenticated": False})
+    clear_session_cookie(response, settings)
+    return response
+
+
+def account_user_id(request: Request) -> str:
+    user = current_user(request)
+    if not user:
+        raise HTTPException(status_code=401, detail="Sign in with Google before managing profiles")
+    return str(user["id"])
+
+
+@app.get("/v1/profiles")
+def account_profiles(request: Request) -> dict:
+    return {"profiles": list_profiles(account_user_id(request), settings)}
+
+
+@app.post("/v1/profiles", status_code=201)
+def add_account_profile(request: Request, profile: AccountProfileInput) -> dict:
+    return {"profile": create_profile(account_user_id(request), profile, settings)}
+
+
+@app.put("/v1/profiles/{profile_id}")
+def edit_account_profile(profile_id: str, request: Request, profile: AccountProfileInput) -> dict:
+    return {"profile": update_profile(account_user_id(request), profile_id, profile, settings)}
+
+
+@app.delete("/v1/profiles/{profile_id}")
+def remove_account_profile(profile_id: str, request: Request) -> Response:
+    delete_profile(account_user_id(request), profile_id)
+    return Response(status_code=204)
+
+
+@app.post("/v1/profiles/import")
+def import_browser_profiles(request: Request, payload: AccountProfileImportRequest) -> dict:
+    profiles = import_profiles(account_user_id(request), payload.profiles, settings)
+    return {"imported": len(profiles), "profiles": profiles}
 
 @app.get("/v1/locations/search")
 async def find_locations(query: str = Query(min_length=2, max_length=120)) -> dict:
@@ -293,17 +401,21 @@ async def search_knowledge(request: KnowledgeSearch) -> dict:
     return {"matches": await retrieve(request.query, request.limit, settings)}
 
 @app.post("/v1/astro/chat", response_model=AstroChatResponse)
-async def astro_chat(request: AstroChatRequest) -> AstroChatResponse:
+async def astro_chat(request: AstroChatRequest, http_request: Request) -> AstroChatResponse:
     """Answer from the private local LLM using calculated chart facts and optional RAG."""
     try:
+        if request.profile_reference:
+            ensure_profile_owner(account_user_id(http_request), request.profile_reference)
         return AstroChatResponse(**await answer_astro_question(request, settings))
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 @app.post("/v1/astro/chat/stream")
-async def astro_chat_stream(request: AstroChatRequest) -> StreamingResponse:
+async def astro_chat_stream(request: AstroChatRequest, http_request: Request) -> StreamingResponse:
     """Stream a local vLLM answer so the chat starts rendering immediately."""
     try:
+        if request.profile_reference:
+            ensure_profile_owner(account_user_id(http_request), request.profile_reference)
         messages, sources, timing_addendum, calculation_summary, direct_answer, fallback_answer = await prepare_astro_chat(request, settings)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

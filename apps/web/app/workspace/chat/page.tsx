@@ -2,16 +2,12 @@
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { normaliseHindiChatReply, shouldUseHindiReply } from "../../hindi-chat";
+import { fetchSavedProfiles, type SavedProfile } from "../../profile-client";
 
-const PROFILE_STORAGE_KEY = "veda-saved-profiles";
 const ACTIVE_PROFILE_KEY = "veda-active-profile";
 const CHAT_TIME_KEY = "veda-chat-time-wallet";
 
-type Profile = {
-  id: string; name: string; relationship?: string; birth_datetime: string; place?: string; timezone: string; latitude: number; longitude: number;
-  marital_status?: "unknown" | "single" | "engaged" | "married" | "separated" | "divorced" | "widowed";
-  children_status?: "unknown" | "no_children" | "has_children" | "expecting";
-};
+type Profile = SavedProfile;
 type Message = { from: "user" | "guide"; text: string; sources?: string[]; ragUsed?: boolean; hindi?: boolean };
 type Plan = { price: number; minutes: number };
 const plans: Plan[] = [{ price: 30, minutes: 15 }, { price: 55, minutes: 30 }, { price: 90, minutes: 60 }];
@@ -36,13 +32,12 @@ export default function AstroChatPage() {
   }, []);
 
   useEffect(() => {
-    try {
-      const profiles = JSON.parse(window.localStorage.getItem(PROFILE_STORAGE_KEY) || "[]") as Profile[];
+    fetchSavedProfiles().then((profiles) => {
       const activeId = window.localStorage.getItem(ACTIVE_PROFILE_KEY);
-      if (Array.isArray(profiles)) setProfile(profiles.find((item) => item.id === activeId) || profiles[0] || null);
+      setProfile(profiles.find((item) => item.id === activeId) || profiles[0] || null);
       const savedSeconds = Number(window.localStorage.getItem(CHAT_TIME_KEY) || "0");
       setSeconds(Number.isFinite(savedSeconds) && savedSeconds > 0 ? savedSeconds : 0);
-    } catch { setProfile(null); }
+    }).catch(() => setProfile(null));
   }, []);
 
   useEffect(() => {
