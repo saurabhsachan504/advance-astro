@@ -45,6 +45,33 @@ pip install -e ".[dev]"
 pytest
 ```
 
+## Database migrations
+
+The API-owned PostgreSQL schema is versioned with Alembic. This covers the
+current SQLAlchemy tables for forecast feedback, evidence memory, Google
+accounts/sessions, encrypted profiles, and admin audit logs. The older
+bootstrap tables in `infra/postgres/init.sql` remain outside this migration
+chain and are never modified by it.
+
+For a **new database**, the API container runs `alembic upgrade head` before
+starting, so the baseline schema is created automatically. For a code change
+that changes a model, create and review a migration locally before deployment:
+
+```powershell
+cd services/api
+alembic revision --autogenerate -m "describe the schema change"
+# Review migrations/versions/<new_revision> manually, then:
+alembic upgrade head
+pytest tests/test_migrations.py -q
+```
+
+For an **existing production database created before this migration setup**,
+do not run `upgrade head` first: those tables already exist. First build the
+new API image, back up PostgreSQL, run the read-only schema check, and then
+stamp the baseline exactly once. The deployment commands are documented in the
+server checklist below. After that one-time stamp, normal API starts apply only
+later reviewed migrations and do not recreate existing tables.
+
 ## Safety and privacy
 
 The system separates deterministic astronomical facts from optional interpretations. Do not market visual analysis as medical, scientific, identity, personality, financial, legal, or guaranteed-future assessment. Raw images are designed to be deletable immediately after analysis. Never expose PostgreSQL, Redis, Qdrant, object storage, or model-serving ports to the public internet.
@@ -218,6 +245,29 @@ ADMIN_GOOGLE_EMAILS=you@example.com,second-authorised-admin@example.com
 
 Keep this list private. Admin access should be used only for support, security,
 or a user-approved service request; birth information is sensitive personal data.
+
+### One-time migration baseline for an existing production database
+
+Run these commands from the project directory on the server **after pulling the
+migration release**. They do not delete or alter profile data. The first command
+makes a timestamped SQL backup; keep it somewhere access-controlled.
+
+```bash
+docker compose build api
+mkdir -p backups
+docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > "backups/pre-alembic-$(date +%F-%H%M%S).sql"
+docker compose run --rm --no-deps --entrypoint python api -m app.migration_safety
+docker compose run --rm --no-deps --entrypoint alembic api stamp 20261207_0001
+docker compose run --rm --no-deps --entrypoint alembic api current
+docker compose up -d api web
+```
+
+Only continue to `stamp` if the schema check reports that all API-managed
+tables, columns, indexes, and relational constraints are present. `stamp`
+records the baseline version without running its `CREATE TABLE` statements.
+For future releases, create/review the new migration in source control, back
+up the database, deploy, and the API entrypoint will run `alembic upgrade head`
+automatically. Never use an unreviewed `downgrade` on production.
 
 ## Private PostgreSQL viewer (Adminer)
 

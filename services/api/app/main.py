@@ -24,7 +24,6 @@ from .auth import (
 from .astro_chat import answer_astro_question, prepare_astro_chat, should_reply_in_hindi, stream_astro_answer
 from .astrology import calculate_chart, calculate_multi_system
 from .config import get_settings
-from .database import Base, engine
 from .feedback import create_forecast, dispatch_due_followups, record_feedback
 from .locations import search_locations
 from .nakshatra import nakshatra_studio
@@ -47,10 +46,6 @@ settings = get_settings()
 app = FastAPI(title=settings.app_name, version=settings.engine_version, docs_url="/docs")
 app.state.settings = settings
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=True, allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["Authorization", "Content-Type"])
-
-@app.on_event("startup")
-def initialise_database() -> None:
-    Base.metadata.create_all(bind=engine)
 
 @app.get("/health")
 def health() -> dict[str, str]:

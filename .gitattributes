@@ -1,0 +1,2 @@
+# Linux container entrypoints must never acquire Windows CRLF line endings.
+*.sh text eol=lf
