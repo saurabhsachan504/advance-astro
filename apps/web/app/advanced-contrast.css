@@ -1,0 +1,104 @@
+/*
+ * Final light-theme contrast layer for Advanced Pro output.
+ * It is loaded after every tool stylesheet so that a dark-tool default can
+ * never leave pale text on a light result card.
+ */
+html[data-theme="light"] .pro-result .studio-intro,
+html[data-theme="light"] .pro-result .gochar-summary article,
+html[data-theme="light"] .pro-result .dasha-result article,
+html[data-theme="light"] .pro-result .timeline-events article,
+html[data-theme="light"] .pro-result .yoga-dosha-column,
+html[data-theme="light"] .pro-result .numerology-grid article {
+  border-color: #c9a47b !important;
+  background: linear-gradient(135deg, #fff7e9, #fffdf9) !important;
+}
+
+html[data-theme="light"] .pro-result .gochar-panel,
+html[data-theme="light"] .pro-result .numerology-grid,
+html[data-theme="light"] .pro-result .timeline-events article,
+html[data-theme="light"] .pro-result .yoga-dosha-column {
+  border-color: #c9d2dc !important;
+}
+
+html[data-theme="light"] .pro-result .gochar-panel {
+  background: #fffdf9 !important;
+}
+
+html[data-theme="light"] .pro-result .gochar-panel header,
+html[data-theme="light"] .pro-result .gochar-panel article,
+html[data-theme="light"] .pro-result .numerology-grid article,
+html[data-theme="light"] .pro-result .yoga-dosha-column > header,
+html[data-theme="light"] .pro-result .yoga-dosha-column article,
+html[data-theme="light"] .pro-result .timeline-events article {
+  border-color: rgba(32, 50, 76, .16) !important;
+}
+
+html[data-theme="light"] .pro-result .studio-intro b,
+html[data-theme="light"] .pro-result .gochar-summary strong,
+html[data-theme="light"] .pro-result .gochar-panel article > b,
+html[data-theme="light"] .pro-result .numerology-grid strong,
+html[data-theme="light"] .pro-result .timeline-events strong,
+html[data-theme="light"] .pro-result .yoga-dosha-column header b,
+html[data-theme="light"] .pro-result .yoga-dosha-column article b,
+html[data-theme="light"] .pro-result .dasha-result article > b {
+  color: #14223a !important;
+}
+
+html[data-theme="light"] .pro-result .studio-intro span,
+html[data-theme="light"] .pro-result .studio-intro small,
+html[data-theme="light"] .pro-result .gochar-summary span,
+html[data-theme="light"] .pro-result .gochar-panel header span,
+html[data-theme="light"] .pro-result .gochar-panel article span,
+html[data-theme="light"] .pro-result .numerology-grid span,
+html[data-theme="light"] .pro-result .timeline-events span,
+html[data-theme="light"] .pro-result .timeline-events p,
+html[data-theme="light"] .pro-result .yoga-dosha-column header span,
+html[data-theme="light"] .pro-result .yoga-dosha-column article p,
+html[data-theme="light"] .pro-result .dasha-result small,
+html[data-theme="light"] .pro-result .dasha-result article span,
+html[data-theme="light"] .pro-result .astro-map-note {
+  color: #405a76 !important;
+}
+
+html[data-theme="light"] .pro-result .gochar-summary b,
+html[data-theme="light"] .pro-result .gochar-panel header b,
+html[data-theme="light"] .pro-result .numerology-grid b,
+html[data-theme="light"] .pro-result .timeline-events b {
+  color: #a85518 !important;
+}
+
+html[data-theme="light"] .pro-result .numerology-grid i,
+html[data-theme="light"] .pro-result .gochar-panel article i,
+html[data-theme="light"] .pro-result .dasha-result article span,
+html[data-theme="light"] .pro-result .astro-map-note {
+  color: #176b58 !important;
+}
+
+html[data-theme="light"] .pro-result .timeline-events::before { background: #8ea4bb !important; }
+html[data-theme="light"] .pro-result .timeline-events article > i { background: #fffdf9 !important; }
+html[data-theme="light"] .pro-result .timeline-events p { border-top-color: rgba(32, 50, 76, .16) !important; }
+
+html[data-theme="light"] .pro-result .yoga-dosha-column article i {
+  color: #12634f !important;
+  border-color: #86cbb7 !important;
+  background: #e8f7f0 !important;
+}
+html[data-theme="light"] .pro-result .yoga-dosha-column article i.flagged,
+html[data-theme="light"] .pro-result .yoga-dosha-column article i.review {
+  color: #9a3f2c !important;
+  border-color: #e3a491 !important;
+  background: #fff0eb !important;
+}
+
+/* Keep any small explanatory copy readable even when a future tool adds a
+   dark-mode colour directly to a child element. */
+html[data-theme="light"] .pro-result .gochar-dashboard,
+html[data-theme="light"] .pro-result .numerology-studio,
+html[data-theme="light"] .pro-result .dasha-gochar-timeline,
+html[data-theme="light"] .pro-result .yoga-dosha-studio { color: #17263e; }
+
+html[data-theme="light"] .pro-result .astro-legend span {
+  border-color: #b8c6d3 !important;
+  background: #fffdf9 !important;
+  color: #304d6d !important;
+}
