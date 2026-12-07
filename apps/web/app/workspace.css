@@ -91,13 +91,14 @@ main.workspace-page.workspace-booting,main.workspace-page.workspace-booting~.loc
 .workspace-admin-link{padding:8px 10px;border:1px solid #b785e6;border-radius:8px;color:#6e2acf;font-size:11px;font-weight:850;text-decoration:none}.workspace-admin-link:hover{border-color:#7d2cc1;background:#fbf5ff}
 .workspace-import-notice{display:flex;align-items:center;justify-content:space-between;gap:18px;max-width:1480px;margin:12px auto -10px;padding:12px 14px;border:1px solid #77b6a8;border-radius:11px;background:#ecf8f4;color:#214f49}.workspace-import-notice div{display:grid;gap:3px}.workspace-import-notice b{font-size:13px}.workspace-import-notice span{font-size:11px}.workspace-import-notice button{flex:none;min-height:35px;padding:0 12px;border:1px solid #328a7d;border-radius:8px;background:#fff;color:#176557;font:800 11px Inter,sans-serif;cursor:pointer}.workspace-import-notice button:disabled{opacity:.6;cursor:wait}@media(max-width:720px){.workspace-import-notice{align-items:flex-start;flex-direction:column;margin:9px 0 -4px}.workspace-import-notice button{width:100%}}
 
-/* Keep the Workspace controls in one visual header row: location, language,
-   then the account action. Fixed controls reserve the widest signed-in account
-   area, so they never cover an account name, sign-out button, or Google login. */
+/* Keep the Workspace controls beside the brand on the left.  The account
+   identity and its actions stay clear on the right, where they have enough
+   room to remain readable. */
 @media (min-width:721px){
   .workspace-page .workspace-header{padding-right:0}
-  main.workspace-page~.location-search{top:12px;right:450px;bottom:auto;left:auto}
-  main.workspace-page~.language-toggle{top:12px;right:340px;bottom:auto}
+  main.workspace-page~.location-search{top:12px;right:auto;bottom:auto;left:136px}
+  main.workspace-page~.location-search .location-search-panel{right:auto;left:0}
+  main.workspace-page~.language-toggle{top:12px;right:auto;bottom:auto;left:247px}
   .workspace-page .workspace-account{min-width:0}
 }
 @media (min-width:721px) and (max-width:1080px){.workspace-page .workspace-account>span:not(.account-avatar){max-width:120px}}
