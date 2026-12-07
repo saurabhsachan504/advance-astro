@@ -214,8 +214,6 @@ export default function WorkspacePage() {
   const [profileSaving, setProfileSaving] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [privacyBusy, setPrivacyBusy] = useState(false);
-  const [deleteEmail, setDeleteEmail] = useState("");
-  const [deleteConfirmation, setDeleteConfirmation] = useState("");
   const [privacyError, setPrivacyError] = useState("");
   const [draft, setDraft] = useState(emptyDraft());
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -349,8 +347,6 @@ export default function WorkspacePage() {
   }
 
   function openPrivacyControls() {
-    setDeleteEmail("");
-    setDeleteConfirmation("");
     setPrivacyError("");
     setPrivacyOpen(true);
   }
@@ -371,18 +367,11 @@ export default function WorkspacePage() {
 
   async function permanentlyDeleteAccount() {
     if (!account || privacyBusy) return;
-    if (deleteConfirmation !== "DELETE") {
-      setPrivacyError('Type DELETE exactly before permanently deleting your account.');
-      return;
-    }
-    if (deleteEmail.trim().toLowerCase() !== account.email.toLowerCase()) {
-      setPrivacyError("Enter the signed-in email exactly before permanently deleting your account.");
-      return;
-    }
+    if (!window.confirm("Permanently delete your account and all saved profiles? This cannot be undone.")) return;
     setPrivacyBusy(true);
     setPrivacyError("");
     try {
-      await deleteAccountPermanently(deleteEmail.trim());
+      await deleteAccountPermanently(account.email);
       window.localStorage.removeItem(PROFILE_STORAGE_KEY);
       window.localStorage.removeItem(ACTIVE_PROFILE_KEY);
       setLegacyProfiles([]);
@@ -1271,9 +1260,7 @@ export default function WorkspacePage() {
               </section>
               <section className="privacy-danger-card">
                 <div><b>Delete your account</b><span>This permanently removes your Google-linked account, all active sessions, encrypted saved profiles, related forecast feedback and calculated evidence. Browser-only profiles on this device will also be cleared. This cannot be undone.</span></div>
-                <label>Signed-in email<input value={deleteEmail} onChange={(event) => setDeleteEmail(event.target.value)} placeholder={account.email} inputMode="email" autoComplete="off" disabled={privacyBusy}/></label>
-                <label>Type <strong>DELETE</strong> to confirm<input value={deleteConfirmation} onChange={(event) => setDeleteConfirmation(event.target.value)} placeholder="DELETE" autoComplete="off" disabled={privacyBusy}/></label>
-                <button type="button" onClick={permanentlyDeleteAccount} disabled={privacyBusy || deleteConfirmation !== "DELETE" || deleteEmail.trim().toLowerCase() !== account.email.toLowerCase()}>{privacyBusy ? "Deleting…" : "Delete my account permanently"}</button>
+                <button type="button" onClick={permanentlyDeleteAccount} disabled={privacyBusy}>{privacyBusy ? "Deleting…" : "Delete my account permanently"}</button>
               </section>
               {privacyError ? <p className="privacy-error" role="alert">{privacyError}</p> : null}
             </div>
