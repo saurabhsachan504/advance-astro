@@ -96,9 +96,9 @@ main.workspace-page.workspace-booting,main.workspace-page.workspace-booting~.loc
    room to remain readable. */
 @media (min-width:721px){
   .workspace-page .workspace-header{padding-right:0}
-  main.workspace-page~.location-search{top:12px;right:auto;bottom:auto;left:136px}
+  main.workspace-page~.location-search{top:12px;right:auto;bottom:auto;left:175px}
   main.workspace-page~.location-search .location-search-panel{right:auto;left:0}
-  main.workspace-page~.language-toggle{top:12px;right:auto;bottom:auto;left:247px}
+  main.workspace-page~.language-toggle{top:12px;right:auto;bottom:auto;left:310px}
   .workspace-page .workspace-account{min-width:0}
 }
 @media (min-width:721px) and (max-width:1080px){.workspace-page .workspace-account>span:not(.account-avatar){max-width:120px}}
