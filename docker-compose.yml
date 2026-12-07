@@ -39,6 +39,19 @@ services:
       timeout: 5s
       retries: 20
 
+  # Private database viewer for the VEDA Astro PostgreSQL instance only.
+  # Reach it through an SSH tunnel; do not add a public reverse-proxy route.
+  adminer:
+    image: adminer:4.8.1-standalone
+    restart: unless-stopped
+    environment:
+      ADMINER_DEFAULT_SERVER: postgres
+    ports:
+      - "127.0.0.1:8082:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   redis:
     image: redis:7-alpine
     command: ["redis-server", "--appendonly", "yes"]

@@ -201,3 +201,25 @@ python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().d
 
 Profile export and account deletion remain the next privacy-controls phase.
 
+## Private PostgreSQL viewer (Adminer)
+
+Adminer is included only for an operator to inspect the VEDA Astro database.
+It binds to `127.0.0.1:8082`, never to the public network. Start it only when
+needed:
+
+```bash
+docker compose up -d adminer
+```
+
+From a trusted computer, create an SSH tunnel before opening
+`http://localhost:8082` in a browser:
+
+```bash
+ssh -L 8082:127.0.0.1:8082 USER@SERVER_IP
+```
+
+On the Adminer login screen use `PostgreSQL`, server `postgres`, and the
+`POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB` values from the
+server's `.env`. Do not expose Adminer through aaPanel/Caddy/Nginx or a public
+port. Profile birth data is intentionally stored as encrypted payloads.
+
