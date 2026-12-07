@@ -37,5 +37,14 @@ def test_google_configuration_requires_all_secrets():
     assert Settings(auth_session_secret="s" * 40).google_auth_configured is False
 
 
+def test_admin_email_allow_list_is_server_side_and_normalised():
+    settings = Settings(admin_google_emails=" Owner@Example.com, second@example.com ,")
+
+    assert settings.is_admin_email("owner@example.com") is True
+    assert settings.is_admin_email("SECOND@EXAMPLE.COM") is True
+    assert settings.is_admin_email("visitor@example.com") is False
+    assert Settings().is_admin_email("owner@example.com") is False
+
+
 def test_auth_result_preserves_the_existing_workspace_query():
     assert with_auth_result("/workspace?view=profiles", "auth", "google") == "/workspace?view=profiles&auth=google"

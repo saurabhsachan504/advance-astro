@@ -66,6 +66,7 @@ type AuthUser = {
   name: string;
   picture?: string | null;
   provider: "google";
+  is_admin?: boolean;
 };
 
 const emptyDraft = (): Omit<Profile, "id" | "updated_at"> => ({
@@ -732,6 +733,7 @@ export default function WorkspacePage() {
             <>
               {account.picture ? <img src={account.picture} alt="" referrerPolicy="no-referrer" /> : <span className="account-avatar">{initials(account.name)}</span>}
               <span><b>{account.name}</b><small>{account.email}</small></span>
+              {account.is_admin ? <a className="workspace-admin-link" href="/admin">Admin</a> : null}
               <button type="button" onClick={signOut}>Sign out</button>
             </>
           ) : authReady && googleEnabled ? (

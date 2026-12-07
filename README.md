@@ -201,6 +201,24 @@ python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().d
 
 Profile export and account deletion remain the next privacy-controls phase.
 
+## Restricted admin dashboard
+
+`/admin` is a support-only dashboard. It can reveal encrypted birth-profile
+fields only after the visitor has authenticated with Google **and** their
+verified email exactly matches the server-only `ADMIN_GOOGLE_EMAILS` allow-list.
+There is no UI toggle or database role that can grant this access. Every user
+directory view and decrypted profile view is written to `admin_audit_logs`
+without copying birth details into the audit record.
+
+Before deploying, add only the operator accounts you trust to the server `.env`:
+
+```env
+ADMIN_GOOGLE_EMAILS=you@example.com,second-authorised-admin@example.com
+```
+
+Keep this list private. Admin access should be used only for support, security,
+or a user-approved service request; birth information is sensitive personal data.
+
 ## Private PostgreSQL viewer (Adminer)
 
 Adminer is included only for an operator to inspect the VEDA Astro database.

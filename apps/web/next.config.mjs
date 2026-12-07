@@ -10,6 +10,10 @@ const nextConfig = {
         source: "/workspace/:path*",
         headers: [{ key: "Cache-Control", value: "private, no-store, no-cache, max-age=0, must-revalidate" }],
       },
+      {
+        source: "/admin/:path*",
+        headers: [{ key: "Cache-Control", value: "private, no-store, no-cache, max-age=0, must-revalidate" }],
+      },
     ];
   }
 };

@@ -34,6 +34,7 @@ import "./sacred-om.css";
 import "./tubenotes-theme.css";
 import "./daily-astro-polish.css";
 import "./match-evidence.css";
+import "./admin/admin.css";
 import LanguageToggle from "./language-toggle";
 import LocationSearch from "./location-search";
 

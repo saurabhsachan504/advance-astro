@@ -4,6 +4,7 @@ from fastapi import FastAPI, File, Form, Header, HTTPException, Query, Request, 
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
 from .advanced import gochar, gochar_dashboard, jaimini, kp_studio, kundli, matchmaking, muhurat, panchang, panchang_month, prashna, strengths, varshaphal, vimshottari_dasha
+from .admin_access import dashboard_overview, decrypted_profiles_for_user, list_users, require_admin
 from .auth import (
     OAUTH_STATE_COOKIE,
     clear_oauth_state_cookie,
@@ -100,6 +101,10 @@ async def google_auth_callback(request: Request, code: str | None = None, state:
 @app.get("/v1/auth/me")
 def auth_me(request: Request) -> dict:
     user = current_user(request)
+    if user:
+        # The API endpoints independently enforce this allow-list.  This is
+        # only a small convenience flag for the current account's navigation.
+        user = {**user, "is_admin": settings.is_admin_email(user.get("email"))}
     return {"authenticated": bool(user), "user": user}
 
 
@@ -116,6 +121,27 @@ def account_user_id(request: Request) -> str:
     if not user:
         raise HTTPException(status_code=401, detail="Sign in with Google before managing profiles")
     return str(user["id"])
+
+
+@app.get("/v1/admin/overview")
+def admin_overview(request: Request, response: Response) -> dict:
+    admin = require_admin(request, settings)
+    response.headers["Cache-Control"] = "no-store, private"
+    return {"admin": {"email": admin["email"], "name": admin["name"]}, **dashboard_overview(str(admin["id"]))}
+
+
+@app.get("/v1/admin/users")
+def admin_users(request: Request, response: Response, query: str = Query(default="", max_length=120)) -> dict:
+    admin = require_admin(request, settings)
+    response.headers["Cache-Control"] = "no-store, private"
+    return {"users": list_users(str(admin["id"]), query=query)}
+
+
+@app.get("/v1/admin/users/{user_id}/profiles")
+def admin_user_profiles(user_id: str, request: Request, response: Response) -> dict:
+    admin = require_admin(request, settings)
+    response.headers["Cache-Control"] = "no-store, private"
+    return decrypted_profiles_for_user(str(admin["id"]), user_id, settings)
 
 
 @app.get("/v1/profiles")

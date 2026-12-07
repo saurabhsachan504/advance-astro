@@ -88,3 +88,20 @@ class AccountProfile(Base):
     encrypted_payload: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class AdminAuditLog(Base):
+    """A non-sensitive audit trail for privileged profile access.
+
+    Do not put decrypted birth details in this table.  It records only who
+    accessed which account/profile and when.
+    """
+
+    __tablename__ = "admin_audit_logs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    admin_user_id: Mapped[str] = mapped_column(String(36), ForeignKey("account_users.id", ondelete="CASCADE"), index=True)
+    action: Mapped[str] = mapped_column(String(80), index=True)
+    target_user_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("account_users.id", ondelete="SET NULL"), nullable=True, index=True)
+    target_profile_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("account_profiles.id", ondelete="SET NULL"), nullable=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, index=True)

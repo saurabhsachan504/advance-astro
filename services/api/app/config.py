@@ -53,6 +53,10 @@ class Settings(BaseSettings):
     auth_cookie_name: str = "veda_session"
     auth_cookie_secure: bool = True
     auth_session_days: int = Field(default=30, ge=1, le=90)
+    # A comma-separated, server-only allow-list.  There is deliberately no
+    # database-editable "admin" flag: access to decrypted birth information
+    # must require a production environment change as well as a Google login.
+    admin_google_emails: str = ""
 
     @property
     def cors_origins(self) -> list[str]:
@@ -71,6 +75,17 @@ class Settings(BaseSettings):
     @property
     def effective_auth_secret(self) -> str | None:
         return self.auth_session_secret or self.jwt_secret
+
+    @property
+    def admin_emails(self) -> set[str]:
+        return {
+            email.strip().lower()
+            for email in self.admin_google_emails.split(",")
+            if email.strip()
+        }
+
+    def is_admin_email(self, email: str | None) -> bool:
+        return bool(email and email.strip().lower() in self.admin_emails)
 
 @lru_cache
 def get_settings() -> Settings:
