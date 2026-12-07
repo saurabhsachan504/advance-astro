@@ -35,6 +35,14 @@ export default function AdminPage() {
   const [state, setState] = useState<"loading" | "signed_out" | "forbidden" | "ready" | "error">("loading");
   const [message, setMessage] = useState("");
 
+  useEffect(() => {
+    const previousTheme = document.documentElement.dataset.theme;
+    document.documentElement.dataset.theme = "light";
+    return () => {
+      document.documentElement.dataset.theme = previousTheme || "dark";
+    };
+  }, []);
+
   async function loadUsers(query: string) {
     const result = await api<{ users: AdminUser[] }>(`/admin/users?query=${encodeURIComponent(query)}`);
     setUsers(result.users);
