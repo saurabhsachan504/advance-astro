@@ -17,6 +17,7 @@ import {
   importSavedProfiles,
   updateSavedProfile,
 } from "../profile-client";
+import { deleteAccountPermanently, downloadAccountExport } from "../account-client";
 
 const PROFILE_STORAGE_KEY = "veda-saved-profiles";
 const ACTIVE_PROFILE_KEY = "veda-active-profile";
@@ -211,6 +212,11 @@ export default function WorkspacePage() {
   const [account, setAccount] = useState<AuthUser | null>(null);
   const [authNotice, setAuthNotice] = useState("");
   const [profileSaving, setProfileSaving] = useState(false);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [privacyBusy, setPrivacyBusy] = useState(false);
+  const [deleteEmail, setDeleteEmail] = useState("");
+  const [deleteConfirmation, setDeleteConfirmation] = useState("");
+  const [privacyError, setPrivacyError] = useState("");
   const [draft, setDraft] = useState(emptyDraft());
   const [editingId, setEditingId] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
@@ -339,6 +345,57 @@ export default function WorkspacePage() {
       setProfiles([]);
       setSelectedId("");
       setAuthNotice("Signed out of Google account.");
+    }
+  }
+
+  function openPrivacyControls() {
+    setDeleteEmail("");
+    setDeleteConfirmation("");
+    setPrivacyError("");
+    setPrivacyOpen(true);
+  }
+
+  async function exportAccountData() {
+    if (!account || privacyBusy) return;
+    setPrivacyBusy(true);
+    setPrivacyError("");
+    try {
+      await downloadAccountExport();
+      setAuthNotice("Your private data export has downloaded.");
+    } catch (error) {
+      setPrivacyError(error instanceof Error ? error.message : "Your data export could not be prepared.");
+    } finally {
+      setPrivacyBusy(false);
+    }
+  }
+
+  async function permanentlyDeleteAccount() {
+    if (!account || privacyBusy) return;
+    if (deleteConfirmation !== "DELETE") {
+      setPrivacyError('Type DELETE exactly before permanently deleting your account.');
+      return;
+    }
+    if (deleteEmail.trim().toLowerCase() !== account.email.toLowerCase()) {
+      setPrivacyError("Enter the signed-in email exactly before permanently deleting your account.");
+      return;
+    }
+    setPrivacyBusy(true);
+    setPrivacyError("");
+    try {
+      await deleteAccountPermanently(deleteEmail.trim());
+      window.localStorage.removeItem(PROFILE_STORAGE_KEY);
+      window.localStorage.removeItem(ACTIVE_PROFILE_KEY);
+      setLegacyProfiles([]);
+      setProfiles([]);
+      setSelectedId("");
+      setConversations({});
+      setAccount(null);
+      setPrivacyOpen(false);
+      setAuthNotice("Your account and saved data were permanently deleted.");
+    } catch (error) {
+      setPrivacyError(error instanceof Error ? error.message : "Your account could not be deleted.");
+    } finally {
+      setPrivacyBusy(false);
     }
   }
 
@@ -734,6 +791,7 @@ export default function WorkspacePage() {
               {account.picture ? <img src={account.picture} alt="" referrerPolicy="no-referrer" /> : <span className="account-avatar">{initials(account.name)}</span>}
               <span><b>{account.name}</b><small>{account.email}</small></span>
               {account.is_admin ? <a className="workspace-admin-link" href="/admin">Admin</a> : null}
+              <button className="workspace-privacy-button" type="button" onClick={openPrivacyControls}>Privacy</button>
               <button type="button" onClick={signOut}>Sign out</button>
             </>
           ) : authReady && googleEnabled ? (
@@ -1194,6 +1252,30 @@ export default function WorkspacePage() {
               >
                 I Agree
               </button>
+            </div>
+          </section>
+        </div>
+      )}
+      {privacyOpen && account && (
+        <div className="privacy-modal-backdrop" role="presentation">
+          <section className="privacy-modal" role="dialog" aria-modal="true" aria-labelledby="privacy-modal-title">
+            <header>
+              <div><p>ACCOUNT / PRIVACY</p><h2 id="privacy-modal-title">Your data, your control.</h2></div>
+              <button type="button" onClick={() => setPrivacyOpen(false)} disabled={privacyBusy} aria-label="Close privacy controls">×</button>
+            </header>
+            <div className="privacy-modal-body">
+              <p className="privacy-intro">Your birth profiles are encrypted in storage. You can download your account-owned data or permanently erase it.</p>
+              <section className="privacy-action-card">
+                <div><b>Download your data</b><span>Get a JSON copy of your account, saved profiles, voluntary forecast feedback and calculated evidence. Session credentials and internal audit records are excluded.</span></div>
+                <button type="button" onClick={exportAccountData} disabled={privacyBusy}>{privacyBusy ? "Preparing…" : "Download JSON"}</button>
+              </section>
+              <section className="privacy-danger-card">
+                <div><b>Delete your account</b><span>This permanently removes your Google-linked account, all active sessions, encrypted saved profiles, related forecast feedback and calculated evidence. Browser-only profiles on this device will also be cleared. This cannot be undone.</span></div>
+                <label>Signed-in email<input value={deleteEmail} onChange={(event) => setDeleteEmail(event.target.value)} placeholder={account.email} inputMode="email" autoComplete="off" disabled={privacyBusy}/></label>
+                <label>Type <strong>DELETE</strong> to confirm<input value={deleteConfirmation} onChange={(event) => setDeleteConfirmation(event.target.value)} placeholder="DELETE" autoComplete="off" disabled={privacyBusy}/></label>
+                <button type="button" onClick={permanentlyDeleteAccount} disabled={privacyBusy || deleteConfirmation !== "DELETE" || deleteEmail.trim().toLowerCase() !== account.email.toLowerCase()}>{privacyBusy ? "Deleting…" : "Delete my account permanently"}</button>
+              </section>
+              {privacyError ? <p className="privacy-error" role="alert">{privacyError}</p> : null}
             </div>
           </section>
         </div>

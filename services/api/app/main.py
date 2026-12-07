@@ -37,7 +37,8 @@ from .knowledge_seed import (
 from .rag import ingest_chunk, ingest_curated_records, retrieve
 from .reports import chart_report, premium_report
 from .profile_storage import create_profile, delete_profile, ensure_profile_owner, import_profiles, list_profiles, update_profile
-from .schemas import AccountProfileImportRequest, AccountProfileInput, AstroChatRequest, AstroChatResponse, AstrocartographyRequest, CalendarMonthRequest, CalendarRequest, ChartRequest, ChartResponse, DashaRequest, FeedbackCreate, ForecastCreate, ForecastResponse, GocharDashboardRequest, JaiminiRequest, KPRequest, KnowledgeChunkCreate, KnowledgeSearch, KundliRequest, MatchmakingRequest, MuhuratRequest, NakshatraRequest, NumerologyRequest, PrashnaRequest, PremiumReportRequest, ReportRequest, TimelineRequest, TransitRequest, UploadIntentRequest, VarshaphalRequest, YogaDoshaRequest
+from .privacy_controls import delete_account_data, export_account_data
+from .schemas import AccountDeletionRequest, AccountProfileImportRequest, AccountProfileInput, AstroChatRequest, AstroChatResponse, AstrocartographyRequest, CalendarMonthRequest, CalendarRequest, ChartRequest, ChartResponse, DashaRequest, FeedbackCreate, ForecastCreate, ForecastResponse, GocharDashboardRequest, JaiminiRequest, KPRequest, KnowledgeChunkCreate, KnowledgeSearch, KundliRequest, MatchmakingRequest, MuhuratRequest, NakshatraRequest, NumerologyRequest, PrashnaRequest, PremiumReportRequest, ReportRequest, TimelineRequest, TransitRequest, UploadIntentRequest, VarshaphalRequest, YogaDoshaRequest
 from .studios import astrocartography, numerology
 from .timeline import dasha_gochar_timeline
 from .vision import interpret_symbolic_image, visual_context_for_chart
@@ -107,6 +108,29 @@ def auth_me(request: Request) -> dict:
 def auth_logout(request: Request) -> JSONResponse:
     revoke_current_session(request)
     response = JSONResponse({"authenticated": False})
+    clear_session_cookie(response, settings)
+    return response
+
+
+@app.get("/v1/account/export")
+def account_export(request: Request) -> JSONResponse:
+    """Download a portable copy of the authenticated account's saved data."""
+    payload = export_account_data(account_user_id(request), settings)
+    export_date = datetime.now().strftime("%Y%m%d")
+    return JSONResponse(
+        payload,
+        headers={
+            "Cache-Control": "no-store, private",
+            "Content-Disposition": f'attachment; filename="veda-account-export-{export_date}.json"',
+        },
+    )
+
+
+@app.delete("/v1/account")
+def account_delete(request: Request, payload: AccountDeletionRequest) -> JSONResponse:
+    """Irreversibly remove the caller's account-owned server data."""
+    delete_account_data(account_user_id(request), payload.email)
+    response = JSONResponse({"deleted": True})
     clear_session_cookie(response, settings)
     return response
 

@@ -226,7 +226,21 @@ Fernet key before deployment, for example:
 python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 ```
 
-Profile export and account deletion remain the next privacy-controls phase.
+### User data export and account deletion
+
+Every signed-in user can open **Privacy** in the workspace header to download a
+portable JSON export or permanently delete their account. The export includes
+the account's display details, decrypted profiles, voluntary forecast feedback,
+and calculated profile evidence. It intentionally excludes Google subject IDs,
+session credentials/token digests, encrypted database ciphertext, and internal
+admin audit records.
+
+Deletion requires both the exact signed-in email and the word `DELETE`. It
+removes the account, all active sessions, encrypted profiles, related forecast
+feedback, and profile evidence in one server-side transaction, then clears the
+current browser's local profile cache. This action cannot be undone. Existing
+admin audit events never contain birth data; references to the removed target
+account/profile are anonymised.
 
 ## Restricted admin dashboard
 

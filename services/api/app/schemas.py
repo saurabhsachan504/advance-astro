@@ -156,6 +156,13 @@ class AccountProfileImportRequest(BaseModel):
     profiles: list[AccountProfileImportItem] = Field(min_length=1, max_length=50)
 
 
+class AccountDeletionRequest(BaseModel):
+    """Typed, account-bound confirmation for an irreversible deletion."""
+
+    confirmation: Literal["DELETE"]
+    email: str = Field(min_length=3, max_length=320)
+
+
 class DashaRequest(ChartRequest):
     years: int = Field(default=20, ge=1, le=120)
 
