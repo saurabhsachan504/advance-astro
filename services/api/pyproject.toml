@@ -15,6 +15,10 @@ dependencies = [
 ]
 [project.optional-dependencies]
 dev = ["pytest>=8.3", "ruff>=0.6"]
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
