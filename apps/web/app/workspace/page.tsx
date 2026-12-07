@@ -292,7 +292,7 @@ export default function WorkspacePage() {
   useEffect(() => {
     let active = true;
     const query = new URLSearchParams(window.location.search);
-    if (query.get("auth") === "google") setAuthNotice("Google account connected.");
+    if (query.get("auth") === "google") setAuthNotice("Signed in with Google. New profiles are encrypted and saved to your VEDA Astro account.");
     if (query.get("auth_error")) setAuthNotice("Google sign-in could not be completed. Please try again.");
     Promise.all([
       fetch("/api/v1/auth/config").then((response) => response.json()),
@@ -342,7 +342,7 @@ export default function WorkspacePage() {
       setAccount(null);
       setProfiles([]);
       setSelectedId("");
-      setAuthNotice("Signed out of Google account.");
+      setAuthNotice("Signed out. Your saved profiles remain available when you sign in again.");
     }
   }
 
@@ -357,7 +357,7 @@ export default function WorkspacePage() {
     setPrivacyError("");
     try {
       await downloadAccountExport();
-      setAuthNotice("Your private data export has downloaded.");
+      setAuthNotice("Your account data export has downloaded.");
     } catch (error) {
       setPrivacyError(error instanceof Error ? error.message : "Your data export could not be prepared.");
     } finally {
@@ -367,7 +367,7 @@ export default function WorkspacePage() {
 
   async function permanentlyDeleteAccount() {
     if (!account || privacyBusy) return;
-    if (!window.confirm("Permanently delete your account and all saved profiles? This cannot be undone.")) return;
+    if (!window.confirm("Permanently delete your VEDA Astro account, encrypted profiles, and saved account data? This does not delete your Google account and cannot be undone.")) return;
     setPrivacyBusy(true);
     setPrivacyError("");
     try {
@@ -380,7 +380,7 @@ export default function WorkspacePage() {
       setConversations({});
       setAccount(null);
       setPrivacyOpen(false);
-      setAuthNotice("Your account and saved data were permanently deleted.");
+      setAuthNotice("Your VEDA Astro account, encrypted profiles, and saved data were permanently deleted.");
     } catch (error) {
       setPrivacyError(error instanceof Error ? error.message : "Your account could not be deleted.");
     } finally {
@@ -448,7 +448,7 @@ export default function WorkspacePage() {
   async function removeProfile() {
     if (
       !selected ||
-      !window.confirm(`Remove ${selected.name} from this browser?`)
+      !window.confirm(`Remove ${selected.name} from your VEDA Astro account? This removes their saved birth profile and cannot be undone.`)
     )
       return;
     setProfileSaving(true);
@@ -471,7 +471,7 @@ export default function WorkspacePage() {
       window.localStorage.removeItem(PROFILE_STORAGE_KEY);
       setLegacyProfiles([]);
       await loadAccountProfiles();
-      setAuthNotice("Your browser-local profiles were securely imported to this account.");
+      setAuthNotice("Your browser-only profiles were encrypted and imported to your VEDA Astro account.");
     } catch (error) {
       setAuthNotice(error instanceof Error ? error.message : "Profiles could not be imported.");
     } finally {
@@ -795,7 +795,7 @@ export default function WorkspacePage() {
 
       {account && legacyProfiles.length ? (
         <section className="workspace-import-notice">
-          <div><b>{legacyProfiles.length} local profile{legacyProfiles.length === 1 ? "" : "s"} found</b><span>Import them to this Google account. Nothing is uploaded unless you choose this.</span></div>
+          <div><b>{legacyProfiles.length} browser-only profile{legacyProfiles.length === 1 ? "" : "s"} found</b><span>Import them to your VEDA Astro account. Nothing is uploaded unless you choose this.</span></div>
           <button type="button" onClick={importLegacyProfiles} disabled={profileSaving}>Import securely</button>
         </section>
       ) : null}
@@ -812,7 +812,7 @@ export default function WorkspacePage() {
             </button>
           </div>
           <p className="profiles-note">
-            {account ? "Saved securely to this Google account." : "Sign in with Google before adding a private birth profile."}
+            {account ? "Encrypted and saved to your VEDA Astro account." : "Sign in with Google before adding a private birth profile."}
           </p>
           <div className="profile-list">
             {profiles.length ? (
@@ -837,7 +837,7 @@ export default function WorkspacePage() {
               <div className="profiles-empty">
                 <b>{account ? "Your family workspace is ready." : "Sign in to create profiles."}</b>
                 <span>
-                  {account ? "Add yourself, family members, partner or friends to start." : "Profiles can only be added after Google sign-in."}
+                  {account ? "Add yourself, family members, partner, or friends. Each profile stays private to this account." : "Profiles can only be added after Google sign-in."}
                 </span>
               </div>
             )}
@@ -1253,13 +1253,13 @@ export default function WorkspacePage() {
               <button type="button" onClick={() => setPrivacyOpen(false)} disabled={privacyBusy} aria-label="Close privacy controls">×</button>
             </header>
             <div className="privacy-modal-body">
-              <p className="privacy-intro">Your birth profiles are encrypted in storage. You can download your account-owned data or permanently erase it.</p>
+              <p className="privacy-intro">Google is used only to sign you in. Your birth profiles are encrypted in VEDA Astro storage. You can download your account data or permanently erase it.</p>
               <section className="privacy-action-card">
-                <div><b>Download your data</b><span>Get a JSON copy of your account, saved profiles, voluntary forecast feedback and calculated evidence. Session credentials and internal audit records are excluded.</span></div>
+                <div><b>Download your data</b><span>Get a JSON copy of your account, saved profiles, voluntary forecast feedback, and calculated evidence. Google sign-in identifiers, session credentials, and internal audit records are excluded.</span></div>
                 <button type="button" onClick={exportAccountData} disabled={privacyBusy}>{privacyBusy ? "Preparing…" : "Download JSON"}</button>
               </section>
               <section className="privacy-danger-card">
-                <div><b>Delete your account</b><span>This permanently removes your Google-linked account, all active sessions, encrypted saved profiles, related forecast feedback and calculated evidence. Browser-only profiles on this device will also be cleared. This cannot be undone.</span></div>
+                <div><b>Delete your VEDA Astro account</b><span>This permanently removes your VEDA Astro account, active sessions, encrypted saved profiles, related forecast feedback, and calculated evidence. Browser-only profiles on this device are also cleared. Your Google account is not deleted. This cannot be undone.</span></div>
                 <button type="button" onClick={permanentlyDeleteAccount} disabled={privacyBusy}>{privacyBusy ? "Deleting…" : "Delete my account permanently"}</button>
               </section>
               {privacyError ? <p className="privacy-error" role="alert">{privacyError}</p> : null}

@@ -21,6 +21,16 @@ const HINDI: Record<string, string> = {
   "Advanced observatory": "उन्नत वेधशाला", "LOCAL ASTROLOGY TOOLKIT": "लोकल ज्योतिष टूलकिट", "Time, pattern": "समय, पैटर्न", "& compatibility.": "और अनुकूलता।", "All calculations run through your private Swiss Ephemeris backend. No cloud AI is required.": "सभी गणनाएँ आपके निजी Swiss Ephemeris बैकएंड से होती हैं। किसी क्लाउड AI की आवश्यकता नहीं है।", "YOUR REFERENCE PROFILE": "आपका संदर्भ प्रोफाइल", "Start with birth facts.": "जन्म विवरण से शुरू करें।", "deterministic math": "निश्चित गणित", "Vimshottari Dasha": "विम्शोत्तरी दशा", "Maha + Antardasha timeline": "महादशा + अंतर्दशा समयरेखा", "Interactive Kundli": "इंटरैक्टिव कुंडली", "D1 houses, D9 & D10 divisions": "D1 भाव, D9 और D10 विभाजन", "Astro calendar": "ज्योतिष कैलेंडर", "Panchang, Rahu Kaal, Choghadiya": "पंचांग, राहु काल, चौघड़िया", "Local favourable time windows": "स्थानीय शुभ समय-खंड", "Compare charts": "कुंडलियों की तुलना करें", "CALCULATION OUTPUT": "गणना परिणाम", "Choose a tool.": "कोई टूल चुनें।", "Calculating...": "गणना हो रही है...", "Transparent rules, not guaranteed outcomes.": "पारदर्शी नियम, परिणाम की गारंटी नहीं।", "Select any calculation above to reveal its local, traceable result.": "स्थानीय, पारदर्शी परिणाम देखने के लिए ऊपर कोई गणना चुनें।",
   "Toggle colour theme": "रंग थीम बदलें", "Profile": "प्रोफाइल", "Choose palm photo": "हथेली की फोटो चुनें", "Choose face photo": "चेहरे की फोटो चुनें", "Example: Career momentum may increase over the next month...": "उदाहरण: अगले महीने करियर की गति बढ़ सकती है...", "Interpretive forecast": "व्याख्यात्मक पूर्वानुमान", "Rule label": "नियम नाम", "Review date": "समीक्षा तिथि", "Save for feedback": "फीडबैक के लिए सहेजें", "Location search": "स्थान खोज", "Birth location": "जन्म स्थान", "City fills coordinates & timezone": "शहर से निर्देशांक और समय क्षेत्र भरें", "Close location": "स्थान खोज बंद करें", "Search city, e.g. Delhi, India": "शहर खोजें, जैसे दिल्ली, भारत", "Search": "खोजें", "Searching...": "खोजा जा रहा है...", "Set location": "स्थान सेट करें", "Enter at least 2 characters.": "कम से कम 2 अक्षर लिखें।", "No matching city found. Try city, state or country.": "कोई शहर नहीं मिला। शहर, राज्य या देश के साथ खोजें।", "Location search is unavailable.": "स्थान खोज अभी उपलब्ध नहीं है।", "Your typed city is used only for this lookup. Profiles remain in your browser.": "आपका शहर केवल इस खोज के लिए उपयोग होता है। प्रोफाइल आपके ब्राउज़र में रहते हैं।"
 };
+
+const ACCOUNT_PRIVACY_HINDI: Record<string, string> = {
+  "Save encrypted birth profiles.": "एन्क्रिप्टेड जन्म प्रोफाइल सहेजें।",
+  "Sign in with Google in Workspace to save profiles to your VEDA Astro account.": "वर्कस्पेस में Google से साइन इन करके प्रोफाइल अपने VEDA Astro खाते में सहेजें।",
+  "Encrypted and saved to your VEDA Astro account.": "एन्क्रिप्ट करके आपके VEDA Astro खाते में सहेजा गया है।",
+  "Your typed city is used only for this lookup. Signed-in profiles are encrypted and saved to your VEDA Astro account.": "आपका लिखा हुआ शहर केवल इस खोज के लिए उपयोग होता है। साइन-इन किए गए प्रोफाइल एन्क्रिप्ट होकर आपके VEDA Astro खाते में सहेजे जाते हैं।",
+  "Google is used only to sign you in.": "Google का उपयोग केवल साइन इन के लिए होता है।",
+  "Your Google account is not deleted.": "आपका Google खाता हटाया नहीं जाता है।",
+};
+
 // Calculation output is generated after the page has rendered, so these terms
 // are kept separately and applied to both the static interface and result cards.
 const CALCULATION_HINDI: Record<string, string> = {
@@ -57,7 +67,7 @@ const CALCULATION_HINDI: Record<string, string> = {
   "Calculation unavailable": "गणना उपलब्ध नहीं है", "Calculation returned an invalid response. Please try again.": "गणना से अमान्य उत्तर मिला। कृपया फिर प्रयास करें।", "This result could not be rendered. Please run the tool again.": "यह परिणाम दिखाया नहीं जा सका। कृपया टूल फिर चलाएँ।", "Premium PDF report is unavailable.": "प्रीमियम PDF रिपोर्ट उपलब्ध नहीं है।",
   "No AI inference or guaranteed outcomes.": "कोई AI अनुमान या परिणाम की गारंटी नहीं है।"
 };
-const ALL_HINDI: Record<string, string> = { ...HINDI, ...CALCULATION_HINDI };
+const ALL_HINDI: Record<string, string> = { ...HINDI, ...ACCOUNT_PRIVACY_HINDI, ...CALCULATION_HINDI };
 const ENGLISH = Object.fromEntries(Object.entries(ALL_HINDI).map(([english, hindi]) => [hindi, english]));
 
 function translate(value: string, language: Language) {

@@ -253,12 +253,14 @@ and calculated profile evidence. It intentionally excludes Google subject IDs,
 session credentials/token digests, encrypted database ciphertext, and internal
 admin audit records.
 
-Deletion requires both the exact signed-in email and the word `DELETE`. It
-removes the account, all active sessions, encrypted profiles, related forecast
-feedback, and profile evidence in one server-side transaction, then clears the
-current browser's local profile cache. This action cannot be undone. Existing
-admin audit events never contain birth data; references to the removed target
-account/profile are anonymised.
+Deletion requires a final browser confirmation. The client sends the signed-in
+account identity and a fixed server-side confirmation value; users do not need
+to type either value manually. It removes the VEDA Astro account, all active
+sessions, encrypted profiles, related forecast feedback, and profile evidence
+in one server-side transaction, then clears the current browser's local profile
+cache. It does not delete the user's Google account. This action cannot be
+undone. Existing admin audit events never contain birth data; references to the
+removed target account/profile are anonymised.
 
 ## Restricted admin dashboard
 

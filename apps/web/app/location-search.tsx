@@ -58,7 +58,7 @@ export default function LocationSearch() {
       <div className="location-search-input"><input value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); search(); } }} placeholder="Search city, e.g. Delhi, India" /><button type="button" onClick={search} disabled={loading}>{loading ? "Searching..." : "Search"}</button></div>
       {results.length > 0 && <div className="location-results">{results.map((location) => <button type="button" key={`${location.latitude}-${location.longitude}-${location.timezone}`} onClick={() => applyLocation(location)}><b>{location.label}</b><span>{location.latitude.toFixed(4)}, {location.longitude.toFixed(4)} · {location.timezone}</span></button>)}</div>}
       {status && <p className="location-status" role="status">{status}</p>}
-      <small>Your typed city is used only for this lookup. Profiles remain in your browser.</small>
+      <small>Your typed city is used only for this lookup. Signed-in profiles are encrypted and saved to your VEDA Astro account.</small>
     </div>}
     <button className="location-search-trigger" type="button" onClick={() => setOpen((value) => !value)} aria-expanded={open}><span aria-hidden="true">⌖</span>{open ? "Close location" : "Set location"}</button>
   </aside>;

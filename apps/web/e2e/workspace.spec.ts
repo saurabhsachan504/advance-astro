@@ -81,6 +81,7 @@ test("signed-in user can save a profile and reaches privacy controls", async ({ 
 
   await page.getByRole("button", { name: "Privacy" }).click();
   await expect(page.getByRole("dialog", { name: "Your data, your control." })).toBeVisible();
+  await expect(page.getByText("Your Google account is not deleted.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Download JSON" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Delete my account permanently" })).toBeEnabled();
   const downloadReady = page.waitForEvent("download");
@@ -99,7 +100,7 @@ test("account deletion requires the final browser confirmation", async ({ page }
 
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Delete my account permanently" }).click();
-  await expect(page.getByText("Your account and saved data were permanently deleted.")).toBeVisible();
+  await expect(page.getByText("Your VEDA Astro account, encrypted profiles, and saved data were permanently deleted.")).toBeVisible();
 });
 
 test("regular signed-in users are blocked from the admin dashboard", async ({ page }) => {

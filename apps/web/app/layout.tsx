@@ -40,7 +40,7 @@ import LocationSearch from "./location-search";
 
 export const metadata: Metadata = {
   title: "Advance Astro",
-  description: "Private, local-first astrology insights."
+  description: "Private astrology insights with encrypted, account-controlled birth profiles."
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
