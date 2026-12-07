@@ -135,6 +135,15 @@ The `Advanced` navbar control opens `/advanced/pro`, which additionally exposes:
 - `POST /v1/prashna/calculate` for question-time chart facts and Panchang context.
 - `POST /v1/reports/chart.pdf` for a private, factual PDF of chart positions. It contains no AI interpretation.
 
+### Advanced explanatory packs
+
+The Kundli, KP, Jaimini, Ashtakavarga, and Muhurat responses include an
+`explanatory_pack` (or `explanatory_packs` for the D-charts). These are
+original bilingual VEDA Astro editorial guides: they state the intended scope,
+reading order, calculated context, birth-time sensitivity, excluded rules, and
+limitations. They explain deterministic facts without copying a translation,
+creating event dates, or claiming guaranteed outcomes.
+
 ## Private RAG knowledge base
 
 RAG is included as a private Qdrant-backed retrieval layer. It requires a local OpenAI-compatible embedding server; it never needs a public AI API.

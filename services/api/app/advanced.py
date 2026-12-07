@@ -25,6 +25,7 @@ from .astrology import (
     _utc_and_jd,
 )
 from .config import Settings
+from .explanatory_packs import ashtakavarga_pack, divisional_pack, jaimini_pack, kp_pack, muhurat_pack
 from .matchmaking_rules import evaluate_classical_ashtakoota
 from .rule_engine import evaluate_rule_engine
 from .schemas import CalendarMonthRequest, CalendarRequest, ChartRequest, DashaRequest, GocharDashboardRequest, JaiminiRequest, KPRequest, KundliRequest, MatchmakingRequest, MuhuratRequest, PrashnaRequest, TransitRequest, VarshaphalRequest
@@ -292,6 +293,7 @@ def jaimini(request: JaiminiRequest, settings: Settings) -> dict:
         "jaimini_aspects": aspects,
         "chara_dasha_periods": periods,
         "rule_pack": {"chara_karakas": "Seven-karaka system; Rahu is excluded.", "jaimini_aspects": "Movable signs aspect non-adjacent fixed signs; fixed signs aspect non-adjacent movable signs; dual signs aspect other dual signs.", "chara_dasha": "Baseline sign-dasha sequence starts from Lagna. Odd-sign Lagnas progress zodiacally and even-sign Lagnas reverse; each sign duration is the directional distance to its classical sign lord (same-sign lord = 12 years)."},
+        "explanatory_pack": jaimini_pack(),
         "notice": "Jaimini systems have lineage-specific variants. This factual rule pack displays its selected rules and should be reviewed against the user's tradition before professional use.",
     }
 
@@ -762,7 +764,7 @@ def kp_studio(request: KPRequest, settings: Settings) -> dict:
         {"title": "Cusp decision chain", "detail": "; ".join(f"H{cusp['house']}: {cusp['sub_lord']} > {cusp['star_lord']} > {cusp['sign_lord']}" for cusp in event_cusps), "rule": "Configured review priority is sub-lord, then star-lord, then sign-lord."},
         {"title": "Ranked significators", "detail": ", ".join(f"{item['planet']} ({item['event_score']})" for item in supporting) or "No planet matched this event baseline.", "rule": "Scores rank transparent rule hits for review; they do not prove an event or create a date."},
     ]
-    return {"method": "KP sidereal Placidus cusps with Vimshottari star and sub-lords", "event": request.event, "cusps": cusps, "points": points, "significators": significators, "ruling_planets": ruling_planets, "event_timing": {"target_houses": list(target_houses), "cusp_sub_lords": event_cusps, "cusp_decision_chains": cusp_decision_chains, "candidate_significators": supporting, "ranked_significators": ranked_significators, "hierarchy_weights": hierarchy_weights, "cards": cards}, "notice": "KP Studio presents calculation inputs and a declared significator hierarchy for review. It does not make guaranteed predictions or replace a full practitioner-led significator analysis."}
+    return {"method": "KP sidereal Placidus cusps with Vimshottari star and sub-lords", "event": request.event, "cusps": cusps, "points": points, "significators": significators, "ruling_planets": ruling_planets, "event_timing": {"target_houses": list(target_houses), "cusp_sub_lords": event_cusps, "cusp_decision_chains": cusp_decision_chains, "candidate_significators": supporting, "ranked_significators": ranked_significators, "hierarchy_weights": hierarchy_weights, "cards": cards}, "explanatory_pack": kp_pack(request.event, list(target_houses)), "notice": "KP Studio presents calculation inputs and a declared significator hierarchy for review. It does not make guaranteed predictions or replace a full practitioner-led significator analysis."}
 
 
 EXALTATION = {"Sun": 10, "Moon": 33, "Mars": 298, "Mercury": 165, "Jupiter": 95, "Venus": 357, "Saturn": 200}
@@ -833,7 +835,7 @@ def strengths(request: ChartRequest, settings: Settings) -> dict:
         raise RuntimeError("Bhinna-Ashtakavarga table checksum validation failed")
     houses = [{"house": number, "sign": SIGNS[(int(asc // 30) + number - 1) % 12], "bindus": sarva[(int(asc // 30) + number - 1) % 12]} for number in range(1, 13)]
     chart = kundli(KundliRequest(**request.model_dump()), settings)
-    return {"shadbala_components": rows, "bhinna_ashtakavarga": bav, "sarvashtakavarga": {"sign_bindus": sarva, "total": sum(sarva), "houses_from_lagna": houses}, "vimshopaka_bala": chart["vimshopaka_bala"], "checksums": {"valid": table_valid, "bhinna_expected_totals": BAV_EXPECTED_TOTALS, "sarvashtakavarga_expected_total": SARVASHTAKAVARGA_EXPECTED_TOTAL}, "notice": "Bhinna and Sarvashtakavarga bindu tables are deterministic and checksum-validated. Vimshopaka Bala separately provides a declared 16-varga dignity score. These are calculation inputs, not outcome guarantees; remaining Shadbala components and ayanamsa variants require a selectable rule pack."}
+    return {"shadbala_components": rows, "bhinna_ashtakavarga": bav, "sarvashtakavarga": {"sign_bindus": sarva, "total": sum(sarva), "houses_from_lagna": houses}, "vimshopaka_bala": chart["vimshopaka_bala"], "checksums": {"valid": table_valid, "bhinna_expected_totals": BAV_EXPECTED_TOTALS, "sarvashtakavarga_expected_total": SARVASHTAKAVARGA_EXPECTED_TOTAL}, "explanatory_pack": ashtakavarga_pack(houses), "notice": "Bhinna and Sarvashtakavarga bindu tables are deterministic and checksum-validated. Vimshopaka Bala separately provides a declared 16-varga dignity score. These are calculation inputs, not outcome guarantees; remaining Shadbala components and ayanamsa variants require a selectable rule pack."}
 
 
 def prashna(request: PrashnaRequest, settings: Settings) -> dict:
@@ -988,6 +990,15 @@ def kundli(request: KundliRequest, settings: Settings) -> dict:
     for key, (divisor, sign_rule) in varga_rules.items():
         divisional_ascendants[key], divisional_charts[key] = varga(divisor, sign_rule)
     vimshopaka_bala = _vimshopaka_bala(divisional_charts)
+    explanatory_packs = {
+        key: divisional_pack(
+            key,
+            (divisional_ascendants.get(key) or {"sign": bodies[0]["sign"]})["sign"],
+            divisional_charts[key],
+            DIVISIONAL_CHART_META[key],
+        )
+        for key in DIVISIONAL_CHART_META
+    }
     return {
         "layout": request.layout,
         "utc_iso": utc.isoformat(),
@@ -997,6 +1008,7 @@ def kundli(request: KundliRequest, settings: Settings) -> dict:
         "divisional_ascendants": divisional_ascendants,
         "divisional_charts": divisional_charts,
         "divisional_chart_meta": DIVISIONAL_CHART_META,
+        "explanatory_packs": explanatory_packs,
         "vimshopaka_bala": vimshopaka_bala,
         "notice": "D2 through D60 use explicit declared Parashari division rules with whole-sign houses. D20, D27, D40, D45 and especially D60 are detailed cross-checks, not standalone outcome guarantees; they require an accurate birth time.",
     }
@@ -1419,4 +1431,4 @@ def muhurat(request: MuhuratRequest) -> dict:
             if window["end"] <= rahu["start"] or window["start"] >= rahu["end"]:
                 results.append({"start": window["start"], "end": window["end"], "choghadiya": window["name"], "tithi": calendar["tithi"], "nakshatra": calendar["nakshatra"], "rules": ["event-favourable choghadiya", "outside Rahu Kaal"]})
         day += timedelta(days=1)
-    return {"event": request.event, "timezone": request.timezone, "windows": results[:60], "notice": "Baseline planning rules exclude Rahu Kaal and select event-favourable Choghadiya. Regional Panchang and family tradition rules are not yet included."}
+    return {"event": request.event, "timezone": request.timezone, "windows": results[:60], "explanatory_pack": muhurat_pack(request.event), "notice": "Baseline planning rules exclude Rahu Kaal and select event-favourable Choghadiya. Regional Panchang and family tradition rules are not yet included."}

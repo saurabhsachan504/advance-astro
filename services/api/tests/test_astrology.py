@@ -1,6 +1,7 @@
 from datetime import date, datetime
 from app.astrology import PLANETS, calculate_chart, calculate_multi_system
 from app.advanced import BAV_EXPECTED_TOTALS, _akshavedamsha_sign, _bhamsa_sign, _chaturthamsha_sign, _drekkana_sign, _hora_sign, _khavedamsha_sign, _shashtiamsha_sign, _siddhamsha_sign, _trimshamsha_sign, _vimshopaka_relationship, _vimshamsha_sign, _whole_sign_house, gochar, gochar_dashboard, jaimini, kp_studio, kundli, matchmaking, panchang_month, prashna, strengths, varshaphal, vimshottari_dasha
+from app.advanced import muhurat
 from app.studios import astrocartography, numerology
 from app.nakshatra import nakshatra_studio
 from app.yoga import yoga_dosha_analyzer
@@ -9,6 +10,7 @@ from app.config import Settings
 from app.reports import premium_report
 from app.locations import normalise_locations
 from app.schemas import AstrocartographyRequest, CalendarMonthRequest, ChartRequest, DashaRequest, GocharDashboardRequest, JaiminiRequest, KPRequest, KundliRequest, MatchmakingRequest, NakshatraRequest, NumerologyRequest, PremiumReportRequest, PrashnaRequest, TransitRequest, VarshaphalRequest, YogaDoshaRequest
+from app.schemas import MuhuratRequest
 
 def test_chart_has_all_v1_bodies_and_valid_longitudes(tmp_path):
     request = ChartRequest(birth_datetime=datetime(1995, 8, 15, 10, 30), timezone="Asia/Kolkata", latitude=28.6139, longitude=77.2090)
@@ -179,6 +181,10 @@ def test_gochar_strengths_and_prashna_return_facts(tmp_path):
     assert {planet: values["total"] for planet, values in strength["bhinna_ashtakavarga"].items()} == BAV_EXPECTED_TOTALS
     assert strength["sarvashtakavarga"]["total"] == 337
     assert strength["checksums"]["valid"] is True
+    ashta_pack = strength["explanatory_pack"]
+    assert ashta_pack["source"]["license_status"] == "original"
+    assert len(ashta_pack["highest_bindu_houses"]) == 3
+    assert len(ashta_pack["lowest_bindu_houses"]) == 3
     assert any(row["components"]["cheshta_motion_index"] > 0 for row in strength["shadbala_components"])
     vimshopaka = strength["vimshopaka_bala"]
     assert vimshopaka["rule_pack"]["scheme"] == "shodashavarga"
@@ -200,6 +206,8 @@ def test_jaimini_engine_returns_transparent_rule_pack(tmp_path):
     assert result["jaimini_aspects"]
     assert result["chara_dasha_periods"]
     assert "Seven-karaka" in result["rule_pack"]["chara_karakas"]
+    assert result["explanatory_pack"]["title"] == "Jaimini review pack"
+    assert result["explanatory_pack"]["source"]["license_status"] == "original"
 
 
 def test_varshaphal_returns_solar_return_tajika_and_mudda_timeline(tmp_path):
@@ -245,6 +253,26 @@ def test_panchang_month_returns_daily_calendar_and_muhurat_windows():
     assert all("muhurat_windows" in day for day in result["days"])
 
 
+def test_muhurat_exposes_its_planning_scope():
+    result = muhurat(MuhuratRequest(date=date(2026, 2, 1), timezone="Asia/Kolkata", latitude=28.6139, longitude=77.2090, event="marriage"))
+    assert result["explanatory_pack"]["title_hi"] == "मुहूर्त योजना पैक"
+    assert "regional Panchang differences" in result["explanatory_pack"]["not_included"]
+
+
+def test_kundli_exposes_bilingual_divisional_explanatory_packs(tmp_path):
+    request = KundliRequest(
+        birth_datetime=datetime(1995, 8, 15, 10, 30), timezone="Asia/Kolkata", latitude=28.6139, longitude=77.2090,
+    )
+    result = kundli(request, Settings(ephemeris_path=tmp_path))
+    packs = result["explanatory_packs"]
+    assert set(packs) == set(result["divisional_chart_meta"])
+    assert packs["D10_dashamsa"]["label_hi"] == "D10 दशांश"
+    assert packs["D60_shashtiamsha"]["birth_time_sensitivity"] == "extreme"
+    assert "not a job" in packs["D10_dashamsa"]["caution"]
+    assert packs["D9_navamsa"]["calculated_facts"]["ascendant_sign"]
+    assert packs["D60_shashtiamsha"]["source"]["type"] == "original_editorial"
+
+
 def test_kp_studio_returns_cusps_significators_and_event_rules(tmp_path):
     request = KPRequest(
         birth_datetime=datetime(1995, 8, 15, 10, 30), timezone="Asia/Kolkata", latitude=28.6139, longitude=77.2090,
@@ -261,6 +289,8 @@ def test_kp_studio_returns_cusps_significators_and_event_rules(tmp_path):
     assert result["event_timing"]["ranked_significators"]
     assert result["event_timing"]["hierarchy_weights"]["cusp_sub_lord"] > result["event_timing"]["hierarchy_weights"]["sign_lordship"]
     assert all({"rank", "event_score", "hierarchy"}.issubset(item) for item in result["event_timing"]["ranked_significators"])
+    assert result["explanatory_pack"]["source"]["license_status"] == "original"
+    assert result["explanatory_pack"]["title_hi"] == "KP साक्ष्य समीक्षा पैक"
 
 
 def test_kp_studio_supports_children_event_houses(tmp_path):

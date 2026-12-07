@@ -86,6 +86,10 @@ class ResultBoundary extends Component<{ children: ReactNode }, { failed: boolea
 }
 
 function Result({ result, active }: { result: Data; active: string }) {
+  if (active === "strengths") return <StrengthsStudy result={result}/>;
+  if (active === "jaimini") return <JaiminiStudy result={result}/>;
+  if (active === "kp") return <><KPStudio result={result}/><MethodGuide pack={record(result.explanatory_pack)}/></>;
+  if (active === "muhurat") return <MuhuratStudy result={result}/>;
   if (active === "gochar") { const current = record(result.current); const sade = record(current.sade_sati); const planets = records(current.planets); const retrogrades = records(result.retrograde_planets); const days = records(result.daily_overview); const ingresses = records(result.upcoming_ingresses); const contacts = records(current.major_contacts); const range = text(result.range_days, "7"); return <div className="gochar-dashboard"><div className="gochar-summary"><article><b>Sade Sati</b><strong>{text(sade.phase)}</strong><span>Natal Moon {text(sade.natal_moon_sign)} · Saturn {text(sade.transit_saturn_sign)}</span></article><article><b>Retrogrades now</b><strong>{retrogrades.length}</strong><span>{retrogrades.length ? retrogrades.map((planet) => text(planet.name)).join(" · ") : "No configured retrograde planets"}</span></article><article><b>Active contacts</b><strong>{contacts.length}</strong><span>Configured natal-transit geometry</span></article></div><section className="gochar-panel gochar-days"><header><b>Daily transit view</b><span>Next {range} local days</span></header>{days.map((day, index) => <article key={`${text(day.date)}-${index}`}><b>{new Date(`${text(day.date)}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })}</b><span>Moon in {text(day.moon_sign)} · house {text(day.moon_house_from_lagna)}</span><i>Saturn {text(day.saturn_sign)} · {text(day.sade_sati_phase)}</i></article>)}</section><section className="gochar-panel gochar-ingresses"><header><b>Upcoming sign changes</b><span>Six-hour scan window</span></header>{ingresses.length ? ingresses.map((event, index) => <article key={`${text(event.planet)}-${text(event.detected_local_datetime)}-${index}`}><b>{text(event.planet)}</b><span>{text(event.from_sign)} → {text(event.to_sign)}</span><i>{new Date(text(event.detected_local_datetime)).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</i></article>) : <p className="pro-empty">No sign changes detected in this range.</p>}</section><section className="gochar-panel gochar-planets"><header><b>Current transits</b><span>Sidereal Lahiri positions</span></header>{planets.map((planet, index) => <article key={`${text(planet.name, "planet")}-${index}`}><b>{text(planet.name)}</b><span>{text(planet.sign)} · house {text(planet.house_from_lagna)}</span><i>{planet.retrograde === true ? "Retrograde" : "Direct"}</i></article>)}</section></div>; }
   if (active === "strengths") { const rows = records(result.shadbala_components); const sarva = record(result.sarvashtakavarga); const houses = records(sarva.houses_from_lagna); return <><div className="pro-strengths">{rows.map((row, index) => { const components = record(row.components); return <article key={`${text(row.planet, "planet")}-${index}`}><b>{text(row.planet)}</b><strong>{text(row.component_score)}</strong><span>Uchcha {text(components.uchcha_bala)} / Dig {text(components.dig_bala)}</span></article>; })}</div><div className="ashta-strip"><b>Sarvashtakavarga</b><span>{houses.map((house, index) => <i key={`${text(house.house)}-${index}`}>H{text(house.house)}: {text(house.bindus)}</i>)}</span><strong>Total {text(sarva.total)}</strong></div></>; }
   if (active === "prashna") { const lagna = record(result.lagna); const moon = record(result.moon); const panchang = record(result.panchang); return <div className="pro-facts"><article><b>Lagna</b><strong>{text(lagna.sign)}</strong><span>House {text(lagna.house)}</span></article><article><b>Moon</b><strong>{text(moon.sign)}</strong><span>{text(moon.nakshatra)}</span></article><article><b>Moment Nakshatra</b><strong>{text(panchang.nakshatra)}</strong><span>Question-time chart facts</span></article></div>; }
@@ -98,9 +102,51 @@ function Result({ result, active }: { result: Data; active: string }) {
   if (active === "nakshatra") return <Nakshatra result={result}/>;
   if (active === "yoga") return <YogaDosha result={result}/>;
   if (active === "calendar") return <PanchangCalendar initial={result}/>;
-  if (active === "kundli") return <VisualKundli result={result}/>;
+  if (active === "kundli") return <><VisualKundli result={result}/><DivisionalStudyExplorer result={result}/></>;
   if (active === "match") return <MatchmakingEvidence result={result}/>;
   return <pre className="pro-json">{JSON.stringify(result, null, 2)}</pre>;
+}
+
+function DivisionalStudyExplorer({ result }: { result: Data }) {
+  const packs = record(result.explanatory_packs);
+  const [selected, setSelected] = useState("D1_rashi");
+  const pack = record(packs[selected]);
+  const facts = record(pack.calculated_facts);
+  const reviewOrder = Array.isArray(pack.review_order) ? pack.review_order.map((item) => text(item)) : [];
+  const chartKeys = Object.keys(packs);
+  if (!chartKeys.length) return null;
+  const current = packs[selected] ? selected : chartKeys[0];
+  const currentPack = current === selected ? pack : record(packs[current]);
+  const currentFacts = current === selected ? facts : record(currentPack.calculated_facts);
+  const currentOrder = current === selected ? reviewOrder : (Array.isArray(currentPack.review_order) ? currentPack.review_order.map((item) => text(item)) : []);
+  const houses = Array.isArray(currentFacts.occupied_houses) ? currentFacts.occupied_houses.map((house) => `H${text(house)}`).join(" · ") : "—";
+  return <section className="divisional-study" aria-label="Divisional chart explanation pack">
+    <header><div><p>ORIGINAL EDITORIAL / D-CHART GUIDE</p><h3>Divisional chart study guide</h3><span>Select a chart to see its calculated context, intended scope and safety limit.</span></div><small>Birth-time sensitivity is always shown.</small></header>
+    <div className="divisional-study-tabs" role="tablist" aria-label="Divisional charts">{chartKeys.map((key) => { const item = record(packs[key]); return <button type="button" role="tab" aria-selected={current === key} className={current === key ? "active" : ""} onClick={() => setSelected(key)} key={key}>{text(item.label, key).split(" ")[0]}</button>; })}</div>
+    <div className="divisional-study-detail"><article><b>{text(currentPack.label, current)}</b><strong>{text(currentPack.label_hi)}</strong><span>{text(currentPack.purpose)}</span><i>{text(currentPack.purpose_hi)}</i></article><article><b>Calculated context</b><strong>Ascendant: {text(currentFacts.ascendant_sign)}</strong><span>Occupied houses: {houses}</span><i>Birth-time sensitivity: {text(currentPack.birth_time_sensitivity)}</i></article><article><b>Best used for</b><strong>{text(currentPack.best_for)}</strong><span>{text(currentPack.caution)}</span><i>Original VEDA Astro editorial guide · not a prediction source</i></article></div>
+    <ol>{currentOrder.map((step, index) => <li key={`${index}-${step}`}>{step}</li>)}</ol>
+  </section>;
+}
+
+function MethodGuide({ pack }: { pack: Data }) {
+  const steps = Array.isArray(pack.reading_order) ? pack.reading_order.map((item) => text(item)) : [];
+  if (!Object.keys(pack).length) return null;
+  return <section className="method-guide"><header><div><p>ORIGINAL EDITORIAL / METHOD GUIDE</p><h3>{text(pack.title)}</h3><span>{text(pack.title_hi)}</span></div><small>Transparent calculation context · not an outcome guarantee</small></header>{steps.length ? <ol>{steps.map((step, index) => <li key={`${index}-${step}`}>{step}</li>)}</ol> : null}{Array.isArray(pack.included) || Array.isArray(pack.not_included) ? <div className="method-guide-scope"><article><b>Included</b><span>{Array.isArray(pack.included) ? pack.included.map((item) => text(item)).join(" · ") : "Declared calculation inputs"}</span></article><article><b>Not included</b><span>{Array.isArray(pack.not_included) ? pack.not_included.map((item) => text(item)).join(" · ") : "See selected rule pack"}</span></article></div> : null}<p>{text(pack.limitations)}</p></section>;
+}
+
+function StrengthsStudy({ result }: { result: Data }) {
+  const rows = records(result.shadbala_components); const sarva = record(result.sarvashtakavarga); const houses = records(sarva.houses_from_lagna); const pack = record(result.explanatory_pack); const high = records(pack.highest_bindu_houses); const low = records(pack.lowest_bindu_houses);
+  return <><div className="pro-strengths">{rows.map((row, index) => { const components = record(row.components); return <article key={`${text(row.planet, "planet")}-${index}`}><b>{text(row.planet)}</b><strong>{text(row.component_score)}</strong><span>Uchcha {text(components.uchcha_bala)} / Dig {text(components.dig_bala)}</span></article>; })}</div><section className="ashta-study"><article><b>Sarvashtakavarga distribution</b><span>{houses.map((house) => `H${text(house.house)} ${text(house.bindus)}`).join(" · ")}</span><i>Checksum-validated total: {text(sarva.total)}</i></article><article><b>Highest displayed bindus</b><span>{high.map((item) => `H${text(item.house)} ${text(item.sign)} (${text(item.bindus)})`).join(" · ")}</span><i>Relative comparison only—not a gain promise.</i></article><article><b>Lowest displayed bindus</b><span>{low.map((item) => `H${text(item.house)} ${text(item.sign)} (${text(item.bindus)})`).join(" · ")}</span><i>Relative comparison only—not a loss warning.</i></article></section><MethodGuide pack={pack}/></>;
+}
+
+function JaiminiStudy({ result }: { result: Data }) {
+  const karakas = records(result.chara_karakas); const karakamsha = record(result.karakamsha); const arudha = record(result.arudha_lagna); const dashas = records(result.chara_dasha_periods);
+  return <><div className="jaimini-summary"><article><b>Karakamsha</b><strong>{text(karakamsha.sign)}</strong><span>{text(karakamsha.atmakaraka)} · D9 part {text(karakamsha.navamsa_part)}</span></article><article><b>Arudha Lagna</b><strong>{text(arudha.sign)}</strong><span>{text(arudha.lord)} in {text(arudha.lord_sign)}</span></article></div><section className="jaimini-karakas"><header><b>Chara Karakas</b><span>Seven-karaka declared rule pack</span></header>{karakas.map((item, index) => <article key={`${text(item.karaka)}-${index}`}><b>{text(item.karaka)}</b><strong>{text(item.planet)}</strong><span>{text(item.sign)} · {text(item.degrees_in_sign)}°</span></article>)}</section><section className="jaimini-dashas"><header><b>Chara Dasha timeline</b><span>Calculated sign-lord duration baseline</span></header>{dashas.map((period, index) => <article key={`${text(period.sign)}-${text(period.start)}-${index}`}><b>{text(period.sign)}</b><span>{text(period.lord)} lord · {text(period.years)} years</span><i>{new Date(text(period.start)).toLocaleDateString()} — {new Date(text(period.end)).toLocaleDateString()}</i></article>)}</section><MethodGuide pack={record(result.explanatory_pack)}/></>;
+}
+
+function MuhuratStudy({ result }: { result: Data }) {
+  const windows = records(result.windows); const pack = record(result.explanatory_pack);
+  return <><section className="muhurat-study"><header><div><b>{text(result.event).replace(/_/g, " ")} planning windows</b><span>{text(result.timezone)} · baseline Choghadiya outside Rahu Kaal</span></div><strong>{windows.length} listed</strong></header>{windows.length ? <div>{windows.map((window, index) => <article key={`${text(window.start)}-${index}`}><b>{text(window.choghadiya)}</b><strong>{new Date(text(window.start)).toLocaleString()} — {new Date(text(window.end)).toLocaleTimeString()}</strong><span>{text(record(window.tithi).name)} · {text(window.nakshatra)}</span></article>)}</div> : <p>No configured baseline windows were found in this range.</p>}</section><MethodGuide pack={pack}/></>;
 }
 
 function MatchmakingEvidence({ result }: { result: Data }) {
