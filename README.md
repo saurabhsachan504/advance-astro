@@ -45,6 +45,24 @@ pip install -e ".[dev]"
 pytest
 ```
 
+## Continuous integration and browser checks
+
+Every push and pull request to `main` runs the GitHub Actions workflow in
+`.github/workflows/ci.yml`. It runs the FastAPI test suite (including the
+Alembic migration check), the Next.js typecheck and production build, then a
+small Chromium E2E suite. Browser tests mock the same-origin API responses;
+they never use a real Google account or production birth-profile data.
+
+To run the frontend checks locally:
+
+```powershell
+cd apps/web
+npm ci
+npx playwright install chromium
+npm run typecheck
+npm run e2e
+```
+
 ## Database migrations
 
 The API-owned PostgreSQL schema is versioned with Alembic. This covers the

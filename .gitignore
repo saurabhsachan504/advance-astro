@@ -3,6 +3,8 @@
 !.env.example
 node_modules/
 .next/
+apps/web/playwright-report/
+apps/web/test-results/
 dist/
 *.tsbuildinfo
 __pycache__/
