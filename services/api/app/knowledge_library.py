@@ -25,7 +25,7 @@ from sqlalchemy import delete, select
 from .config import Settings
 from .database import SessionLocal
 from .models import KnowledgeSource, KnowledgeSourceChunk
-from .rag import ingest_chunk
+from .rag import infer_topics, ingest_chunk
 
 
 logger = logging.getLogger(__name__)
@@ -342,6 +342,39 @@ def chunk_quality_status(text: str) -> str:
     return "passed"
 
 
+def _automatic_approval_hold_reason(chunk: KnowledgeSourceChunk) -> str | None:
+    """Return a reason when a page is too uncertain for unattended publishing.
+
+    This is deliberately conservative.  It does not attempt to invent a word
+    when an old scan is ambiguous: a page either has a readable, substantive
+    clean OCR result or it stays out of retrieval altogether.
+    """
+    text = chunk.text.strip()
+    words = re.findall(r"[A-Za-z]{2,}", text)
+    letters = sum(character.isalpha() for character in text)
+    printable = sum(character.isprintable() for character in text)
+    if chunk.quality_status != "passed":
+        return "the automated text-quality check did not pass"
+    if len(words) < 45:
+        return "the page has too little substantive English text"
+    if letters / max(len(text), 1) < 0.55 or printable / max(len(text), 1) < 0.98:
+        return "the page contains too much non-text scan noise"
+    if not re.search(r"[.!?;:]", text):
+        return "the page has no readable sentence punctuation"
+    if _auto_rejection_reason_for_text(text):
+        return "the page appears to be non-retrieval material"
+    return None
+
+
+def _auto_rejection_reason_for_text(text: str) -> bool:
+    """A second, source-agnostic backstop for trailing indexes and glossaries."""
+    opening = text[:600].casefold()
+    return re.search(
+        r"(?:^|\n)\s*(?:table of contents|contents|index|glossary|errata|copyright)\b",
+        opening,
+    ) is not None
+
+
 def _auto_rejection_reason(source: KnowledgeSource, page_number: int, text: str) -> str | None:
     """Keep non-retrieval front matter out of an approved RAG corpus."""
     if source.slug == BRIHAT_JATAKA_SOURCE["slug"] and page_number <= 40:
@@ -646,6 +679,94 @@ def prepare_clean_review(source_id: str) -> dict:
         db.commit()
         db.refresh(source)
         return _serialize_source(source)
+
+
+def begin_automatic_clean_review_and_index(source_id: str, reviewer: str) -> dict:
+    """Approve only clean, substantive OCR pages and reserve them for indexing.
+
+    The action is intentionally one-way for this source revision: it never
+    edits raw OCR, never tries to guess scan errors, and leaves every uncertain
+    page as a private draft.  Publishing is delegated to the background index
+    job so a large historic book does not keep the admin browser request open.
+    """
+    with SessionLocal() as db:
+        source = db.get(KnowledgeSource, source_id)
+        if source is None:
+            raise HTTPException(status_code=404, detail="Knowledge source was not found")
+        if source.status == "indexing":
+            raise HTTPException(status_code=409, detail="Automatic indexing is already running for this source")
+        if source.status == "indexed":
+            raise HTTPException(status_code=409, detail="This source revision has already been indexed")
+        if source.text_quality_status not in {"clean_review_ready", "passed"}:
+            raise HTTPException(status_code=409, detail="Prepare clean review before automatic approval")
+
+        chunks = db.scalars(select(KnowledgeSourceChunk).where(
+            KnowledgeSourceChunk.source_id == source_id,
+            KnowledgeSourceChunk.status == "draft",
+        ).order_by(KnowledgeSourceChunk.ordinal)).all()
+        approved = 0
+        held = 0
+        chapter: str | None = None
+        for chunk in chunks:
+            heading = re.search(r"\bCH(?:APTER)?\.?\s*([IVXLCDM]+|\d+)\b", chunk.text[:500], re.IGNORECASE)
+            if heading:
+                chapter = f"Chapter {heading.group(1).upper()}"
+            hold_reason = _automatic_approval_hold_reason(chunk)
+            if hold_reason:
+                held += 1
+                chunk.review_notes = f"Automated hold: {hold_reason}. This page was not indexed."
+                chunk.updated_at = _now()
+                continue
+            chunk.status = "approved"
+            chunk.chapter = chapter
+            chunk.topic = ", ".join(infer_topics(chunk.text)) or "classical_astrology"
+            chunk.reviewer = reviewer
+            chunk.reviewed_on = _now()
+            chunk.review_notes = (
+                "Automated clean-OCR approval: substantive English text passed the "
+                "mechanical quality and non-retrieval checks. Raw OCR remains private."
+            )
+            chunk.updated_at = _now()
+            approved += 1
+
+        if not approved:
+            db.commit()
+            raise HTTPException(status_code=422, detail="No page met the conservative automatic-approval checks; nothing was indexed")
+        source.status = "indexing"
+        source.text_quality_status = "automatic_indexing"
+        source.reviewer = reviewer
+        source.reviewed_on = _now()
+        source.review_notes = (
+            f"Automatic clean review approved {approved} high-confidence chapter pages; "
+            f"{held} uncertain pages remain private and are excluded. Indexing runs in the background."
+        )
+        source.updated_at = _now()
+        db.commit()
+        db.refresh(source)
+        return {**_serialize_source(source), "automatic_approved": approved, "automatic_held": held}
+
+
+async def run_automatic_index_job(source_id: str, settings: Settings, reviewer: str) -> None:
+    """Finish the private background index and leave failures retryable."""
+    try:
+        await index_approved_chunks(source_id, settings, reviewer)
+    except HTTPException as exc:
+        logger.warning("Automatic indexing failed for source %s: %s", source_id, exc.detail)
+        failure_note = str(exc.detail)
+    except Exception:
+        logger.exception("Automatic indexing crashed for source %s", source_id)
+        failure_note = "The private index job failed unexpectedly; approved pages remain private and retryable."
+    else:
+        return
+
+    with SessionLocal() as db:
+        source = db.get(KnowledgeSource, source_id)
+        if source is not None and source.status == "indexing":
+            source.status = "review"
+            source.text_quality_status = "automatic_index_failed"
+            source.review_notes = f"Automatic indexing did not finish: {failure_note}"
+            source.updated_at = _now()
+            db.commit()
 
 
 def review_chunk(source_id: str, chunk_id: str, payload: dict) -> dict:

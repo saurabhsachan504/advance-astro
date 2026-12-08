@@ -1,10 +1,12 @@
 import pytest
 from fastapi import HTTPException
+from types import SimpleNamespace
 
 from app.knowledge_library import (
     APPROVED_DOWNLOAD_HOSTS,
     BRIHAT_JATAKA_SOURCE,
     _is_approved_download_host,
+    _automatic_approval_hold_reason,
     _split_page,
     _validate_source_urls,
     assess_text_quality,
@@ -72,3 +74,14 @@ def test_clean_ocr_text_repairs_encoding_and_line_break_hyphenation_without_gues
 
     assert cleaned == "The planet is at 20\u00b0; 'quoted' text remains reviewable."
     assert chunk_quality_status((cleaned + " This sentence is retained for a source-page quality review.") * 3) == "passed"
+
+
+def test_automatic_review_only_accepts_substantive_clean_english_pages():
+    clean_page = (
+        "Chapter I. This source page contains readable English sentences and clear punctuation. "
+        "It is long enough to be assessed as a substantive historic-text passage before indexing. "
+    ) * 4
+
+    assert _automatic_approval_hold_reason(SimpleNamespace(text=clean_page, quality_status="passed")) is None
+    assert "too little" in _automatic_approval_hold_reason(SimpleNamespace(text="A short page.", quality_status="passed"))
+    assert "quality" in _automatic_approval_hold_reason(SimpleNamespace(text=clean_page, quality_status="needs_attention"))

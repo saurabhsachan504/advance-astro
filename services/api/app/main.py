@@ -35,7 +35,7 @@ from .knowledge_seed import (
     STARTER_KNOWLEDGE_VERSION,
 )
 from .rag import ingest_chunk, ingest_curated_records, retrieve
-from .knowledge_library import begin_english_ocr, download_source, extract_source, get_source, index_approved_chunks, list_sources, prepare_clean_review, register_brihat_jataka, register_source, render_source_page, review_chunk, run_english_ocr_job
+from .knowledge_library import begin_automatic_clean_review_and_index, begin_english_ocr, download_source, extract_source, get_source, index_approved_chunks, list_sources, prepare_clean_review, register_brihat_jataka, register_source, render_source_page, review_chunk, run_automatic_index_job, run_english_ocr_job
 from .reports import chart_report, premium_report
 from .profile_storage import create_profile, delete_profile, ensure_profile_owner, import_profiles, list_profiles, update_profile
 from .privacy_controls import delete_account_data, export_account_data
@@ -220,6 +220,16 @@ def admin_prepare_clean_knowledge_review(source_id: str, request: Request) -> di
     admin = require_admin(request, settings)
     result = prepare_clean_review(source_id)
     record_admin_action(str(admin["id"]), "knowledge_source_clean_review_prepared")
+    return result
+
+
+@app.post("/v1/admin/knowledge/sources/{source_id}/automatic-review-index")
+def admin_automatic_review_and_index(source_id: str, request: Request, background_tasks: BackgroundTasks) -> dict:
+    admin = require_admin(request, settings)
+    reviewer = str(admin.get("name") or admin.get("email") or "VEDA Astro automated review")
+    result = begin_automatic_clean_review_and_index(source_id, reviewer)
+    background_tasks.add_task(run_automatic_index_job, source_id, settings, reviewer)
+    record_admin_action(str(admin["id"]), "knowledge_source_automatic_review_started")
     return result
 
 

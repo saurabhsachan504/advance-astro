@@ -132,17 +132,23 @@ export default function AdminPage() {
     setSelectedSource(source); await loadSources();
   }
 
-  async function sourceAction(source: KnowledgeSource, action: "download" | "ocr" | "extract" | "prepare" | "index") {
+  async function sourceAction(source: KnowledgeSource, action: "download" | "ocr" | "extract" | "prepare" | "auto-review-index" | "index") {
     setKnowledgeBusy(true);
     try {
       const query = action === "index" ? `?reviewer=${encodeURIComponent(reviewer())}` : "";
-      const actionPath = action === "ocr" ? "ocr/english" : action === "prepare" ? "prepare-clean-review" : action;
+      const actionPath = action === "ocr" ? "ocr/english" : action === "prepare" ? "prepare-clean-review" : action === "auto-review-index" ? "automatic-review-index" : action;
       const result = await apiWrite<KnowledgeSource>(`/admin/knowledge/sources/${encodeURIComponent(source.id)}/${actionPath}${query}`);
       await refreshSource(result.id);
-      setMessage(action === "download" ? "Private PDF download complete. The text-quality check runs before any drafts are created." : action === "ocr" ? "Private English OCR has started. It runs on the server; press Review after its status changes to ocr_ready." : action === "extract" ? "Text-quality check passed. Draft text is ready for page-by-page review." : action === "prepare" ? "Clean review is ready: front matter was rejected automatically and each remaining page has editable text plus its original page preview." : "Approved chunks were indexed with citations.");
+      setMessage(action === "download" ? "Private PDF download complete. The text-quality check runs before any drafts are created." : action === "ocr" ? "Private English OCR has started. It runs on the server; press Review after its status changes to ocr_ready." : action === "extract" ? "Text-quality check passed. Draft text is ready for page-by-page review." : action === "prepare" ? "Clean review is ready: front matter was rejected automatically and each remaining page has editable text plus its original page preview." : action === "auto-review-index" ? "Automatic clean review started. Only high-confidence chapter pages will be indexed; uncertain pages remain private." : "Approved chunks were indexed with citations.");
     } catch (error) { setMessage(error instanceof Error ? error.message : "Knowledge action could not be completed."); }
     finally { setKnowledgeBusy(false); }
   }
+
+  useEffect(() => {
+    if (selectedSource?.status !== "indexing") return;
+    const timer = window.setTimeout(() => { void refreshSource(selectedSource.id).catch((error) => setMessage(error instanceof Error ? error.message : "Index status could not be refreshed.")); }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [selectedSource?.id, selectedSource?.status]);
 
   async function reviewChunk(source: KnowledgeSource, chunk: KnowledgeChunk, status: "draft" | "approved" | "rejected") {
     setKnowledgeBusy(true);
@@ -179,8 +185,9 @@ export default function AdminPage() {
       {selectedSource ? (() => {
         const reviewable = (selectedSource.chunks || []).filter((chunk) => showRejectedChunks || chunk.status !== "rejected");
         const hasDrafts = (selectedSource.chunks || []).some((chunk) => chunk.status === "draft");
+        const canAutoReview = hasDrafts && selectedSource.text_quality_status === "clean_review_ready" && selectedSource.status !== "indexing";
         return <section className="admin-knowledge admin-clean-review">
-          <header><div><p>CLEAN REVIEW WORKSPACE · PRIVATE</p><h2>Compare, clean, then approve</h2><span>Raw OCR is preserved separately and never reaches chat.</span></div>{hasDrafts ? <button type="button" onClick={() => sourceAction(selectedSource, "prepare")} disabled={knowledgeBusy}>Prepare clean review</button> : null}</header>
+          <header><div><p>CLEAN REVIEW WORKSPACE · PRIVATE</p><h2>Compare, clean, then approve</h2><span>Raw OCR is preserved separately and never reaches chat.</span></div><div className="knowledge-actions">{hasDrafts && selectedSource.status !== "indexed" ? <button type="button" onClick={() => sourceAction(selectedSource, "prepare")} disabled={knowledgeBusy || selectedSource.status === "indexing"}>Prepare clean review</button> : null}{canAutoReview ? <button type="button" onClick={() => sourceAction(selectedSource, "auto-review-index")} disabled={knowledgeBusy}>Auto-approve eligible + index</button> : null}</div></header>
           <div className="clean-review-controls"><label><input type="checkbox" checked={showRejectedChunks} onChange={(event) => setShowRejectedChunks(event.target.checked)} /> Show auto-rejected front matter</label><span>{reviewable.length} page chunks shown</span></div>
           <div className="clean-review-chunks">{reviewable.map((chunk) => <article key={chunk.id}>
             <header><div><b>Original PDF page {chunk.page_start} · chunk {chunk.ordinal}</b><span>Text check: {chunk.quality_status || "unassessed"}</span></div><strong>{chunk.status}</strong></header>
