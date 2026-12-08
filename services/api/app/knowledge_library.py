@@ -47,6 +47,24 @@ BRIHAT_JATAKA_SOURCE = {
     "license_reference": "Creative Commons Public Domain Mark 1.0 shown on the verified Wikimedia Commons source record.",
 }
 
+# This is the English 1884 Chidambaram Iyer edition, not a Sanskrit-only
+# scan. It therefore follows the same private English OCR, quality-review,
+# and citation workflow as the existing Brihat Jataka source.
+BRIHAT_SAMHITA_SOURCE = {
+    "slug": "brihat-samhita-1884-chidambaram-iyer",
+    "work_title": "The Brihat Samhita of Varaha Mihira",
+    "author_or_editor": "Varahamihira; N. Chidambaram Iyer",
+    "translator": "N. Chidambaram Iyer",
+    "edition": "1884 South Indian Press edition",
+    "publication_year": 1884,
+    "text_language": "en",
+    "source_type": "public_domain",
+    "license_status": "public_domain_verified",
+    "source_url": "https://commons.wikimedia.org/wiki/File:The_B%E1%B9%9Bihat_sa%E1%B9%83hit%C3%A2_of_Varaha_Mihira_(IA_b29353130).pdf",
+    "download_url": "https://archive.org/download/b29353130/b29353130.pdf",
+    "license_reference": "Creative Commons Public Domain Mark 1.0 shown on the verified Wikimedia Commons source record.",
+}
+
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
@@ -129,6 +147,10 @@ def register_source(payload: dict) -> dict:
 
 def register_brihat_jataka() -> dict:
     return register_source(BRIHAT_JATAKA_SOURCE)
+
+
+def register_brihat_samhita() -> dict:
+    return register_source(BRIHAT_SAMHITA_SOURCE)
 
 
 def _validate_source_urls(source_url: str, download_url: str) -> None:

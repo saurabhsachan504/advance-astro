@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from app.knowledge_library import (
     APPROVED_DOWNLOAD_HOSTS,
     BRIHAT_JATAKA_SOURCE,
+    BRIHAT_SAMHITA_SOURCE,
     _is_approved_download_host,
     _automatic_approval_hold_reason,
     _split_page,
@@ -23,6 +24,19 @@ def test_brihat_jataka_seed_has_specific_public_domain_provenance():
     assert source["source_type"] == "public_domain"
     assert source["license_status"] == "public_domain_verified"
     assert "Public Domain Mark" in source["license_reference"]
+    _validate_source_urls(source["source_url"], source["download_url"])
+
+
+def test_brihat_samhita_seed_has_specific_public_domain_provenance():
+    source = BRIHAT_SAMHITA_SOURCE
+
+    assert source["work_title"] == "The Brihat Samhita of Varaha Mihira"
+    assert source["publication_year"] == 1884
+    assert source["text_language"] == "en"
+    assert source["source_type"] == "public_domain"
+    assert source["license_status"] == "public_domain_verified"
+    assert "Public Domain Mark" in source["license_reference"]
+    assert "b29353130" in source["download_url"]
     _validate_source_urls(source["source_url"], source["download_url"])
 
 

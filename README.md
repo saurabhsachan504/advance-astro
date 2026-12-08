@@ -178,12 +178,14 @@ but ignored by Git), and has this enforced lifecycle:
 
 `Registered → Downloaded → Text-quality check → (English OCR when required) → Draft chunks → Human-approved chunks → Indexed`
 
-The first preconfigured source is *The Brihat Jataka of Varaha Mihira*, N.
-Chidambaram Iyer, 1885 Foster Press edition. Its source record points to the
-Wikimedia Commons Public Domain Mark page and its Archive.org scan. An admin
-must still download the exact file, inspect each extracted page passage, and
-approve it before it can be searched by chat. The stored citation includes the
-edition, page, source URL, licence reference, reviewer, and review date.
+The preconfigured sources are *The Brihat Jataka of Varaha Mihira*, N.
+Chidambaram Iyer, 1885 Foster Press edition, and *The Brihat Samhita of Varaha
+Mihira*, N. Chidambaram Iyer, 1884 South Indian Press edition. Their source
+records point to the respective Wikimedia Commons Public Domain Mark pages and
+Archive.org scans. An admin must still download the exact file, inspect each
+extracted page passage, and approve it before it can be searched by chat. The
+stored citation includes the edition, page, source URL, licence reference,
+reviewer, and review date.
 
 The initial migration creates `knowledge_sources` and
 `knowledge_source_chunks`; normal API startup runs it with `alembic upgrade

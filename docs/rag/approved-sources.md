@@ -55,10 +55,12 @@ Every indexed passage has a source/edition/page/licence/reviewer citation, and
 re-indexing the same passage updates its stable Qdrant record rather than adding
 a duplicate.
 
-The initial configured record is *The Brihat Jataka of Varaha Mihira*, N.
-Chidambaram Iyer, 1885 Foster Press edition, linked to its Wikimedia Commons
-Public Domain Mark record and Archive.org scan. This is a specific edition
-record, not permission to ingest other versions or translations of the work.
+The preconfigured records are *The Brihat Jataka of Varaha Mihira*, N.
+Chidambaram Iyer, 1885 Foster Press edition, and *The Brihat Samhita of Varaha
+Mihira*, N. Chidambaram Iyer, 1884 South Indian Press edition. Each is linked
+to its own Wikimedia Commons Public Domain Mark record and Archive.org scan.
+These are specific edition records, not permission to ingest other versions or
+translations of either work.
 
 ## Rule engine and RAG boundary
 
