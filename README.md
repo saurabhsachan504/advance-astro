@@ -192,7 +192,9 @@ words or decoding errors) before it creates any review drafts. For a verified
 English source, an admin can run **English OCR**: it starts as a private
 server-side job, so browser/proxy request timeouts cannot interrupt a long
 scan. The OCR PDF is stored privately alongside, never instead of, the
-original PDF. It must pass the same quality check and still be approved page by
+original PDF. OCR uses a space-conscious optimizer and its private derivative
+has a separate 768 MiB limit (`KNOWLEDGE_MAX_OCR_BYTES`), so it does not share
+the smaller downloaded-PDF limit. It must pass the same quality check and still be approved page by
 page. Sanskrit or Marathi scans
 remain blocked at `needs_ocr` until their language-specific OCR is implemented
 and reviewed.
