@@ -3,7 +3,7 @@ WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 # DGX Spark is ARM64; pyswisseph builds its C extension from source on this platform.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends build-essential fonts-noto-core ghostscript pngquant qpdf libqpdf-dev tesseract-ocr tesseract-ocr-eng \
+    && apt-get install -y --no-install-recommends build-essential fonts-noto-core ghostscript pngquant poppler-utils qpdf libqpdf-dev tesseract-ocr tesseract-ocr-eng \
     && rm -rf /var/lib/apt/lists/*
 COPY pyproject.toml ./
 RUN pip install --no-cache-dir .

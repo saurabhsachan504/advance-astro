@@ -199,6 +199,12 @@ page. Sanskrit or Marathi scans
 remain blocked at `needs_ocr` until their language-specific OCR is implemented
 and reviewed.
 
+The admin clean-review workspace preserves the raw OCR separately, applies only
+mechanical character and line-break repairs to editable review text, and renders
+the matching original PDF page privately for comparison. It automatically rejects
+known cover/introduction/glossary/index material for the registered Brihat Jataka
+edition; only a reviewed corrected page can be approved and indexed.
+
 ### Chat quality evaluation
 
 Run the complete 36-question Hindi, Hinglish, and English suite inside the API

@@ -13,7 +13,7 @@ type Overview = {
   admin: SessionUser; users_total: number; profiles_total: number;
   recent_access: Array<{ action: string; created_at: string }>;
 };
-type KnowledgeChunk = { id: string; ordinal: number; text: string; chapter?: string | null; page_start: number; page_end: number; topic?: string | null; status: string; reviewer?: string | null };
+type KnowledgeChunk = { id: string; ordinal: number; raw_text?: string | null; text: string; quality_status?: string; chapter?: string | null; page_start: number; page_end: number; topic?: string | null; status: string; reviewer?: string | null };
 type KnowledgeSource = {
   id: string; work_title: string; edition: string; text_language: string; source_url: string;
   license_reference: string; status: string; sha256?: string | null; page_count?: number | null;
@@ -51,6 +51,8 @@ export default function AdminPage() {
   const [selected, setSelected] = useState<{ owner: SessionUser; profiles: Profile[] } | null>(null);
   const [sources, setSources] = useState<KnowledgeSource[]>([]);
   const [selectedSource, setSelectedSource] = useState<KnowledgeSource | null>(null);
+  const [editedChunkText, setEditedChunkText] = useState<Record<string, string>>({});
+  const [showRejectedChunks, setShowRejectedChunks] = useState(false);
   const [knowledgeBusy, setKnowledgeBusy] = useState(false);
   const [state, setState] = useState<"loading" | "signed_out" | "forbidden" | "ready" | "error">("loading");
   const [message, setMessage] = useState("");
@@ -130,22 +132,23 @@ export default function AdminPage() {
     setSelectedSource(source); await loadSources();
   }
 
-  async function sourceAction(source: KnowledgeSource, action: "download" | "ocr" | "extract" | "index") {
+  async function sourceAction(source: KnowledgeSource, action: "download" | "ocr" | "extract" | "prepare" | "index") {
     setKnowledgeBusy(true);
     try {
       const query = action === "index" ? `?reviewer=${encodeURIComponent(reviewer())}` : "";
-      const actionPath = action === "ocr" ? "ocr/english" : action;
+      const actionPath = action === "ocr" ? "ocr/english" : action === "prepare" ? "prepare-clean-review" : action;
       const result = await apiWrite<KnowledgeSource>(`/admin/knowledge/sources/${encodeURIComponent(source.id)}/${actionPath}${query}`);
       await refreshSource(result.id);
-      setMessage(action === "download" ? "Private PDF download complete. The text-quality check runs before any drafts are created." : action === "ocr" ? "Private English OCR has started. It runs on the server; press Review after its status changes to ocr_ready." : action === "extract" ? "Text-quality check passed. Draft text is ready for page-by-page review." : "Approved chunks were indexed with citations.");
+      setMessage(action === "download" ? "Private PDF download complete. The text-quality check runs before any drafts are created." : action === "ocr" ? "Private English OCR has started. It runs on the server; press Review after its status changes to ocr_ready." : action === "extract" ? "Text-quality check passed. Draft text is ready for page-by-page review." : action === "prepare" ? "Clean review is ready: front matter was rejected automatically and each remaining page has editable text plus its original page preview." : "Approved chunks were indexed with citations.");
     } catch (error) { setMessage(error instanceof Error ? error.message : "Knowledge action could not be completed."); }
     finally { setKnowledgeBusy(false); }
   }
 
-  async function reviewChunk(source: KnowledgeSource, chunk: KnowledgeChunk, status: "approved" | "rejected") {
+  async function reviewChunk(source: KnowledgeSource, chunk: KnowledgeChunk, status: "draft" | "approved" | "rejected") {
     setKnowledgeBusy(true);
     try {
-      await apiWrite(`/admin/knowledge/sources/${encodeURIComponent(source.id)}/chunks/${encodeURIComponent(chunk.id)}`, "PATCH", { status, reviewer: reviewer(), chapter: chunk.chapter || null, topic: chunk.topic || null });
+      await apiWrite(`/admin/knowledge/sources/${encodeURIComponent(source.id)}/chunks/${encodeURIComponent(chunk.id)}`, "PATCH", { status, reviewer: reviewer(), text: editedChunkText[chunk.id] ?? chunk.text, chapter: chunk.chapter || null, topic: chunk.topic || null });
+      setEditedChunkText((current) => { const next = { ...current }; delete next[chunk.id]; return next; });
       await refreshSource(source.id);
     } catch (error) { setMessage(error instanceof Error ? error.message : "Chunk review could not be saved."); }
     finally { setKnowledgeBusy(false); }
@@ -173,6 +176,20 @@ export default function AdminPage() {
         <div className="knowledge-source-list">{sources.map((source) => { const drafts = source.chunk_counts?.draft || 0; const approved = source.chunk_counts?.approved || 0; const canOcr = source.text_language === "en" && ["downloaded", "needs_ocr", "review", "ocr_ready"].includes(source.status) && approved === 0; const canExtract = ["downloaded", "needs_ocr", "ocr_ready"].includes(source.status) && drafts === 0; return <article key={source.id}><div><b>{source.work_title}</b><span>{source.edition} · {source.text_language.toUpperCase()} · {source.status}</span><small>{drafts} draft · {approved} approved · {source.chunk_counts?.indexed || 0} indexed{source.text_quality_status ? ` · text check: ${source.text_quality_status}` : ""}</small></div><div className="knowledge-actions"><button type="button" onClick={() => refreshSource(source.id)} disabled={knowledgeBusy}>Review</button>{source.status !== "indexed" ? <button type="button" onClick={() => sourceAction(source, "download")} disabled={knowledgeBusy}>{source.status === "registered" ? "Download PDF" : "Re-download PDF"}</button> : null}{canOcr ? <button type="button" onClick={() => sourceAction(source, "ocr")} disabled={knowledgeBusy}>{source.ocr_available ? "Re-run English OCR" : "Run English OCR"}</button> : null}{canExtract ? <button type="button" onClick={() => sourceAction(source, "extract")} disabled={knowledgeBusy}>{source.ocr_available ? "Extract OCR text" : "Extract text"}</button> : null}{approved > 0 ? <button type="button" onClick={() => sourceAction(source, "index")} disabled={knowledgeBusy}>Index approved</button> : null}</div></article>})}{!sources.length ? <p className="admin-empty">No external source is registered yet. Registration never publishes a book.</p> : null}</div>
       </section>
       {selectedSource ? <section className="admin-knowledge admin-source-review"><header><div><p>SOURCE REVIEW · PRIVATE</p><h2>{selectedSource.work_title}</h2><span>{selectedSource.edition} · {selectedSource.license_reference}</span></div><button type="button" onClick={() => setSelectedSource(null)}>Close review</button></header><div className="knowledge-source-meta"><a href={selectedSource.source_url} target="_blank" rel="noreferrer">Open licence record ↗</a><span>SHA-256: {selectedSource.sha256 || "not downloaded"}</span><span>Original pages: {selectedSource.page_count || "not extracted"}</span>{selectedSource.ocr_available ? <span>English OCR pages: {selectedSource.ocr_page_count || "validating"}</span> : null}</div>{selectedSource.review_notes ? <p className="knowledge-quality-note">{selectedSource.review_notes}</p> : null}{selectedSource.chunks?.length ? <div className="knowledge-chunks">{selectedSource.chunks.map((chunk) => <article key={chunk.id}><header><b>Pages {chunk.page_start}{chunk.page_end !== chunk.page_start ? `–${chunk.page_end}` : ""} · chunk {chunk.ordinal}</b><span>{chunk.status}</span></header><p>{chunk.text}</p><footer>{chunk.status === "draft" ? <><button type="button" onClick={() => reviewChunk(selectedSource, chunk, "approved")} disabled={knowledgeBusy}>Approve chunk</button><button type="button" onClick={() => reviewChunk(selectedSource, chunk, "rejected")} disabled={knowledgeBusy}>Reject</button></> : <span>Reviewed by {chunk.reviewer || "administrator"}</span>}</footer></article>)}</div> : <p className="admin-empty">Download the verified PDF, run English OCR if the quality check requests it, then extract draft text for page-by-page review. No source is live yet.</p>}</section> : null}
+      {selectedSource ? (() => {
+        const reviewable = (selectedSource.chunks || []).filter((chunk) => showRejectedChunks || chunk.status !== "rejected");
+        const hasDrafts = (selectedSource.chunks || []).some((chunk) => chunk.status === "draft");
+        return <section className="admin-knowledge admin-clean-review">
+          <header><div><p>CLEAN REVIEW WORKSPACE · PRIVATE</p><h2>Compare, clean, then approve</h2><span>Raw OCR is preserved separately and never reaches chat.</span></div>{hasDrafts ? <button type="button" onClick={() => sourceAction(selectedSource, "prepare")} disabled={knowledgeBusy}>Prepare clean review</button> : null}</header>
+          <div className="clean-review-controls"><label><input type="checkbox" checked={showRejectedChunks} onChange={(event) => setShowRejectedChunks(event.target.checked)} /> Show auto-rejected front matter</label><span>{reviewable.length} page chunks shown</span></div>
+          <div className="clean-review-chunks">{reviewable.map((chunk) => <article key={chunk.id}>
+            <header><div><b>Original PDF page {chunk.page_start} · chunk {chunk.ordinal}</b><span>Text check: {chunk.quality_status || "unassessed"}</span></div><strong>{chunk.status}</strong></header>
+            <details><summary>View original scanned page and raw OCR</summary><img loading="lazy" src={`/api/v1/admin/knowledge/sources/${encodeURIComponent(selectedSource.id)}/pages/${chunk.page_start}/preview`} alt={`Original source page ${chunk.page_start}`} /><pre>{chunk.raw_text || "Raw OCR will be preserved when clean review is prepared."}</pre></details>
+            <label className="clean-text-label">Cleaned review text<textarea value={editedChunkText[chunk.id] ?? chunk.text} onChange={(event) => setEditedChunkText((current) => ({ ...current, [chunk.id]: event.target.value }))} disabled={chunk.status !== "draft"} /></label>
+            <footer>{chunk.status === "draft" ? <><button type="button" onClick={() => reviewChunk(selectedSource, chunk, "draft")} disabled={knowledgeBusy}>Save cleaned text</button><button type="button" onClick={() => reviewChunk(selectedSource, chunk, "approved")} disabled={knowledgeBusy}>Approve corrected chunk</button><button type="button" onClick={() => reviewChunk(selectedSource, chunk, "rejected")} disabled={knowledgeBusy}>Reject</button></> : <span>{chunk.quality_status === "front_matter" ? "Automatically excluded from RAG." : `Reviewed by ${chunk.reviewer || "administrator"}`}</span>}</footer>
+          </article>)}</div>
+        </section>;
+      })() : null}
       {message ? <p className="admin-message">{message}</p> : null}
     </section> : null}
   </main>;

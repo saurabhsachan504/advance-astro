@@ -78,7 +78,8 @@ def _serialize_source(source: KnowledgeSource, *, include_chunks: bool = False) 
 
 def _serialize_chunk(chunk: KnowledgeSourceChunk) -> dict:
     return {
-        "id": chunk.id, "ordinal": chunk.ordinal, "text": chunk.text,
+        "id": chunk.id, "ordinal": chunk.ordinal, "raw_text": chunk.raw_text,
+        "text": chunk.text, "quality_status": chunk.quality_status,
         "chapter": chunk.chapter, "page_start": chunk.page_start, "page_end": chunk.page_end,
         "topic": chunk.topic, "language": chunk.language, "status": chunk.status,
         "reviewer": chunk.reviewer,
@@ -316,6 +317,75 @@ def _quality_failure_note(quality: dict[str, int | float | bool], method: str) -
     )
 
 
+_OCR_CHARACTER_REPAIRS = {
+    "\u00e2\u20ac\u201d": "\u2014", "\u00e2\u20ac\u201c": "\u2013",
+    "\u00e2\u20ac\u02dc": "'", "\u00e2\u20ac\u2122": "'",
+    "\u00e2\u20ac\u0153": '"', "\u00e2\u20ac\u009d": '"', "\u00e2\u20ac\u00a6": "\u2026",
+    "\u00c2\u00b0": "\u00b0", "\u00c2\u00b7": "\u00b7", "\u00c2 ": " ", "\u00c2": "",
+}
+
+
+def clean_ocr_text(text: str) -> str:
+    """Apply only mechanical OCR repairs; never guess at a source rule or number."""
+    cleaned = text
+    for broken, replacement in _OCR_CHARACTER_REPAIRS.items():
+        cleaned = cleaned.replace(broken, replacement)
+    cleaned = re.sub(r"(?<=[A-Za-z])-\s*\n\s*(?=[a-z])", "", cleaned)
+    cleaned = re.sub(r"[ \t]+\n", "\n", cleaned)
+    return re.sub(r"\n{3,}", "\n\n", cleaned).strip()
+
+
+def chunk_quality_status(text: str) -> str:
+    quality = assess_text_quality([(1, text)])
+    if "\u00c2" in text or "\u00c3" in text or "\ufffd" in text or not quality["passed"]:
+        return "needs_attention"
+    return "passed"
+
+
+def _auto_rejection_reason(source: KnowledgeSource, page_number: int, text: str) -> str | None:
+    """Keep non-retrieval front matter out of an approved RAG corpus."""
+    if source.slug == BRIHAT_JATAKA_SOURCE["slug"] and page_number <= 40:
+        return "Automated source pre-screen: cover, introduction, glossary, or index page."
+    opening = text[:600].lower()
+    markers = ("table of contents", "contents", "index", "copyright", "all rights reserved", "dedicated")
+    if any(marker in opening for marker in markers):
+        return "Automated source pre-screen: non-retrieval front-matter page."
+    return None
+
+
+def render_source_page(source_id: str, page_number: int, settings: Settings) -> bytes:
+    """Render one original PDF page for a private, no-store admin comparison."""
+    with SessionLocal() as db:
+        source = db.get(KnowledgeSource, source_id)
+        if source is None:
+            raise HTTPException(status_code=404, detail="Knowledge source was not found")
+        if not source.page_count or page_number < 1 or page_number > source.page_count:
+            raise HTTPException(status_code=404, detail="Original source page was not found")
+        source_path = _document_path(source, settings)
+        if not source_path.exists():
+            raise HTTPException(status_code=409, detail="Original source PDF is not available in private storage")
+
+    prefix = settings.knowledge_storage_dir.resolve() / f".preview-{source_id}-{page_number}-{uuid4()}"
+    output_path = prefix.with_suffix(".png")
+    try:
+        completed = subprocess.run(
+            ["pdftoppm", "-f", str(page_number), "-l", str(page_number), "-r", "144", "-png", "-singlefile", str(source_path), str(prefix)],
+            capture_output=True, text=True, timeout=45, check=False,
+        )
+        if completed.returncode != 0 or not output_path.exists():
+            logger.warning("Could not render source page %s for %s: %s", page_number, source_id, (completed.stderr or "").strip())
+            raise HTTPException(status_code=422, detail="Original source page preview could not be rendered")
+        if output_path.stat().st_size > 12 * 1024 * 1024:
+            raise HTTPException(status_code=413, detail="Original source page preview is too large")
+        return output_path.read_bytes()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail="PDF page previews are not installed in the API container") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise HTTPException(status_code=504, detail="Original source page preview timed out") from exc
+    finally:
+        output_path.unlink(missing_ok=True)
+
+
 def begin_english_ocr(source_id: str, settings: Settings) -> dict:
     """Reserve one source for a non-blocking private English OCR job."""
     with SessionLocal() as db:
@@ -468,10 +538,11 @@ def extract_source(source_id: str, settings: Settings) -> dict:
 
     try:
         reader = PdfReader(str(path))
-        pages = [(index + 1, page.extract_text() or "") for index, page in enumerate(reader.pages)]
+        raw_pages = [(index + 1, page.extract_text() or "") for index, page in enumerate(reader.pages)]
     except Exception as exc:  # pypdf uses several parser-specific exception classes.
         raise HTTPException(status_code=422, detail="PDF text extraction failed; manual OCR is required") from exc
 
+    pages = [(page_number, clean_ocr_text(text)) for page_number, text in raw_pages]
     quality = assess_text_quality(pages)
     if not quality["passed"]:
         with SessionLocal() as db:
@@ -486,25 +557,38 @@ def extract_source(source_id: str, settings: Settings) -> dict:
             db.refresh(source)
             return {**_serialize_source(source), "extracted_chunks": 0, "quality": quality}
 
-    chunks: list[tuple[int, str]] = []
+    chunks: list[tuple[int, str, str]] = []
+    raw_by_page = dict(raw_pages)
     for page_number, page_text in pages:
-        chunks.extend((page_number, text) for text in _split_page(page_text))
+        for text in _split_page(page_text):
+            # A page normally yields one chunk. Preserve the raw page text for
+            # audit even if a long page was split for RAG retrieval.
+            chunks.append((page_number, raw_by_page[page_number], text))
     with SessionLocal() as db:
         source = db.get(KnowledgeSource, source_id)
         assert source is not None
         source.page_count = len(pages)
         db.execute(delete(KnowledgeSourceChunk).where(KnowledgeSourceChunk.source_id == source_id))
-        for ordinal, (page_number, text) in enumerate(chunks, start=1):
+        auto_rejected = 0
+        for ordinal, (page_number, raw_text, text) in enumerate(chunks, start=1):
+            rejection_reason = _auto_rejection_reason(source, page_number, text)
+            if rejection_reason:
+                auto_rejected += 1
             db.add(KnowledgeSourceChunk(
-                id=str(uuid4()), source_id=source_id, ordinal=ordinal, text=text,
+                id=str(uuid4()), source_id=source_id, ordinal=ordinal, raw_text=raw_text, text=text,
                 page_start=page_number, page_end=page_number, language=source.text_language,
-                status="draft",
+                status="rejected" if rejection_reason else "draft",
+                quality_status="front_matter" if rejection_reason else chunk_quality_status(text),
+                reviewer="automated source pre-screen" if rejection_reason else None,
+                reviewed_on=_now() if rejection_reason else None,
+                review_notes=rejection_reason,
             ))
         source.status = "review" if chunks else "needs_ocr"
         source.text_quality_status = "passed" if chunks else "needs_ocr"
         source.review_notes = (
             f"{extraction_method} text passed the automated quality check. "
-            "Draft chunks still require page-by-page human approval before indexing."
+            f"{auto_rejected} non-retrieval front-matter chunks were automatically rejected; "
+            "remaining drafts require source-page comparison before approval."
             if chunks else "No substantive text was extracted. Run English OCR before review."
         )
         source.updated_at = _now()
@@ -513,17 +597,78 @@ def extract_source(source_id: str, settings: Settings) -> dict:
         return {**_serialize_source(source), "extracted_chunks": len(chunks), "quality": quality}
 
 
+def prepare_clean_review(source_id: str) -> dict:
+    """Prepare existing OCR drafts for editable, source-page review.
+
+    This also upgrades drafts created before raw-text preservation existed.
+    Already approved material is deliberately immutable.
+    """
+    with SessionLocal() as db:
+        source = db.get(KnowledgeSource, source_id)
+        if source is None:
+            raise HTTPException(status_code=404, detail="Knowledge source was not found")
+        reviewed = db.scalar(select(KnowledgeSourceChunk.id).where(
+            KnowledgeSourceChunk.source_id == source_id,
+            KnowledgeSourceChunk.status.in_(("approved", "indexed")),
+        ))
+        if reviewed:
+            raise HTTPException(status_code=409, detail="Approved chunks cannot be rewritten; register a new source revision instead")
+        chunks = db.scalars(select(KnowledgeSourceChunk).where(
+            KnowledgeSourceChunk.source_id == source_id,
+        ).order_by(KnowledgeSourceChunk.ordinal)).all()
+        if not chunks:
+            raise HTTPException(status_code=409, detail="Extract source text before preparing clean review")
+
+        auto_rejected = 0
+        for chunk in chunks:
+            raw_text = chunk.raw_text or chunk.text
+            chunk.raw_text = raw_text
+            chunk.text = clean_ocr_text(raw_text)
+            rejection_reason = _auto_rejection_reason(source, chunk.page_start, chunk.text)
+            if rejection_reason:
+                chunk.status = "rejected"
+                chunk.quality_status = "front_matter"
+                chunk.reviewer = "automated source pre-screen"
+                chunk.reviewed_on = _now()
+                chunk.review_notes = rejection_reason
+                auto_rejected += 1
+            elif chunk.status == "draft":
+                chunk.quality_status = chunk_quality_status(chunk.text)
+            chunk.updated_at = _now()
+
+        source.status = "review"
+        source.text_quality_status = "clean_review_ready"
+        source.review_notes = (
+            f"Clean review preparation finished. {auto_rejected} front-matter chunks were automatically rejected. "
+            "Each remaining draft has its raw OCR, cleaned text, and original page preview available privately."
+        )
+        source.updated_at = _now()
+        db.commit()
+        db.refresh(source)
+        return _serialize_source(source)
+
+
 def review_chunk(source_id: str, chunk_id: str, payload: dict) -> dict:
     with SessionLocal() as db:
         chunk = db.get(KnowledgeSourceChunk, chunk_id)
         if chunk is None or chunk.source_id != source_id:
             raise HTTPException(status_code=404, detail="Knowledge chunk was not found")
+        if chunk.quality_status == "front_matter" and payload["status"] != "rejected":
+            raise HTTPException(status_code=409, detail="Auto-rejected front matter cannot be approved or indexed")
+        proposed_text = payload.get("text")
+        if proposed_text is not None:
+            chunk.raw_text = chunk.raw_text or chunk.text
+            chunk.text = clean_ocr_text(proposed_text)
+            chunk.quality_status = chunk_quality_status(chunk.text)
+        if payload["status"] == "approved" and chunk.quality_status != "passed":
+            raise HTTPException(status_code=422, detail="Correct the text-quality flags before approving this source page")
         chunk.status = payload["status"]
         chunk.reviewer = payload["reviewer"]
         chunk.reviewed_on = _now()
         chunk.chapter = payload.get("chapter") or None
         chunk.topic = payload.get("topic") or None
-        chunk.review_notes = payload.get("notes") or None
+        if payload.get("notes") is not None:
+            chunk.review_notes = payload["notes"] or None
         chunk.updated_at = _now()
         db.commit()
         db.refresh(chunk)

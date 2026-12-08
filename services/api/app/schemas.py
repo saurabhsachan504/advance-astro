@@ -137,10 +137,12 @@ class KnowledgeSourceCreate(BaseModel):
 
 
 class KnowledgeChunkReviewRequest(BaseModel):
-    status: Literal["approved", "rejected"]
+    status: Literal["draft", "approved", "rejected"] = "draft"
     reviewer: str = Field(min_length=2, max_length=200)
+    text: str | None = Field(default=None, min_length=30, max_length=20_000)
     chapter: str | None = Field(default=None, max_length=300)
     topic: str | None = Field(default=None, max_length=100)
+    notes: str | None = Field(default=None, max_length=2_000)
     notes: str | None = Field(default=None, max_length=4000)
 
 

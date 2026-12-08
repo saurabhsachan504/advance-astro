@@ -35,7 +35,7 @@ from .knowledge_seed import (
     STARTER_KNOWLEDGE_VERSION,
 )
 from .rag import ingest_chunk, ingest_curated_records, retrieve
-from .knowledge_library import begin_english_ocr, download_source, extract_source, get_source, index_approved_chunks, list_sources, register_brihat_jataka, register_source, review_chunk, run_english_ocr_job
+from .knowledge_library import begin_english_ocr, download_source, extract_source, get_source, index_approved_chunks, list_sources, prepare_clean_review, register_brihat_jataka, register_source, render_source_page, review_chunk, run_english_ocr_job
 from .reports import chart_report, premium_report
 from .profile_storage import create_profile, delete_profile, ensure_profile_owner, import_profiles, list_profiles, update_profile
 from .privacy_controls import delete_account_data, export_account_data
@@ -173,6 +173,14 @@ def admin_knowledge_source(source_id: str, request: Request, response: Response)
     return get_source(source_id)
 
 
+@app.get("/v1/admin/knowledge/sources/{source_id}/pages/{page_number}/preview")
+def admin_knowledge_source_page_preview(source_id: str, page_number: int, request: Request) -> Response:
+    admin = require_admin(request, settings)
+    image = render_source_page(source_id, page_number, settings)
+    record_admin_action(str(admin["id"]), "knowledge_source_page_previewed")
+    return Response(content=image, media_type="image/png", headers={"Cache-Control": "no-store, private"})
+
+
 @app.post("/v1/admin/knowledge/sources", status_code=201)
 def admin_register_knowledge_source(payload: KnowledgeSourceCreate, request: Request) -> dict:
     admin = require_admin(request, settings)
@@ -204,6 +212,14 @@ def admin_extract_knowledge_source(source_id: str, request: Request) -> dict:
     admin = require_admin(request, settings)
     result = extract_source(source_id, settings)
     record_admin_action(str(admin["id"]), "knowledge_source_extracted")
+    return result
+
+
+@app.post("/v1/admin/knowledge/sources/{source_id}/prepare-clean-review")
+def admin_prepare_clean_knowledge_review(source_id: str, request: Request) -> dict:
+    admin = require_admin(request, settings)
+    result = prepare_clean_review(source_id)
+    record_admin_action(str(admin["id"]), "knowledge_source_clean_review_prepared")
     return result
 
 

@@ -25,4 +25,25 @@
 .knowledge-chunks article p { margin: 10px 0 13px; white-space: pre-wrap; color: #273a5c; }
 .knowledge-chunks footer { min-height: 30px; }
 .knowledge-chunks footer button { padding: 7px 10px; }
+.admin-source-review .knowledge-chunks { display: none; }
+.admin-clean-review { margin-top: 16px; }
+.clean-review-controls { display: flex; justify-content: space-between; gap: 14px; margin: 14px 0; color: #526484; font-size: .78rem; }
+.clean-review-controls label { display: flex; align-items: center; gap: 7px; font-weight: 700; }
+.clean-review-chunks { display: grid; gap: 16px; max-height: 760px; overflow: auto; padding-right: 4px; }
+.clean-review-chunks article { padding: 15px; border: 1px solid #d7c8ef; border-radius: 10px; background: #fcfbff; }
+.clean-review-chunks article > header, .clean-review-chunks footer { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+.clean-review-chunks article > header div { display: grid; gap: 3px; }
+.clean-review-chunks article > header b { color: #1b2c50; font-size: .8rem; }
+.clean-review-chunks article > header span { color: #6f6286; font-size: .72rem; }
+.clean-review-chunks article > header strong { color: #7d2ed3; font-size: .7rem; text-transform: uppercase; }
+.clean-review-chunks details { margin: 13px 0; padding: 10px; border: 1px solid #e7ddf5; border-radius: 8px; background: #fff; }
+.clean-review-chunks summary { color: #6820b3; font-size: .78rem; font-weight: 800; cursor: pointer; }
+.clean-review-chunks details img { display: block; width: min(100%, 900px); margin: 12px 0; border: 1px solid #d7c8ef; background: #f6f3fa; }
+.clean-review-chunks details pre { max-height: 220px; overflow: auto; margin: 0; white-space: pre-wrap; color: #5f6074; font: .72rem/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.clean-text-label { display: grid; gap: 6px; color: #2e4166; font-size: .76rem; font-weight: 800; }
+.clean-text-label textarea { min-height: 170px; resize: vertical; border: 1px solid #cdb9e9; border-radius: 8px; padding: 10px; color: #1e3155; background: #fff; font: .8rem/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.clean-text-label textarea:disabled { color: #68728a; background: #f5f2f8; }
+.clean-review-chunks footer { margin-top: 12px; }
+.clean-review-chunks footer button:last-child { background: #fff; color: #6e2ab9; }
 @media (max-width: 700px) { .admin-knowledge { padding: 15px; } .admin-knowledge > header, .knowledge-source-list article, .knowledge-chunks article > header, .knowledge-chunks footer { align-items: flex-start; flex-direction: column; } .knowledge-actions { justify-content: flex-start; } }
+@media (max-width: 700px) { .clean-review-controls, .clean-review-chunks article > header, .clean-review-chunks footer { align-items: flex-start; flex-direction: column; } }

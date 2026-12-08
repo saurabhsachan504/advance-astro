@@ -158,6 +158,9 @@ class KnowledgeSourceChunk(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     source_id: Mapped[str] = mapped_column(String(36), ForeignKey("knowledge_sources.id", ondelete="CASCADE"), index=True)
     ordinal: Mapped[int] = mapped_column(Integer)
+    # Keep the machine output immutable for the reviewer audit trail. `text`
+    # is the cleaned, reviewer-editable version that alone may be indexed.
+    raw_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     text: Mapped[str] = mapped_column(Text)
     chapter: Mapped[str | None] = mapped_column(String(300), nullable=True)
     page_start: Mapped[int] = mapped_column(Integer)
@@ -165,6 +168,7 @@ class KnowledgeSourceChunk(Base):
     topic: Mapped[str | None] = mapped_column(String(100), nullable=True)
     language: Mapped[str] = mapped_column(String(24))
     status: Mapped[str] = mapped_column(String(24), default="draft", index=True)
+    quality_status: Mapped[str] = mapped_column(String(32), default="unassessed", server_default="unassessed")
     reviewer: Mapped[str | None] = mapped_column(String(200), nullable=True)
     reviewed_on: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     review_notes: Mapped[str | None] = mapped_column(Text, nullable=True)

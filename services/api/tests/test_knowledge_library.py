@@ -8,6 +8,8 @@ from app.knowledge_library import (
     _split_page,
     _validate_source_urls,
     assess_text_quality,
+    chunk_quality_status,
+    clean_ocr_text,
 )
 
 
@@ -63,3 +65,10 @@ def test_text_quality_check_accepts_readable_english_pages():
 
     assert quality["passed"] is True
     assert quality["bad_pages"] == 0
+
+
+def test_clean_ocr_text_repairs_encoding_and_line_break_hyphenation_without_guessing_words():
+    cleaned = clean_ocr_text("The pla-\nnet is at 20\u00c2\u00b0; \u00e2\u20ac\u2122quoted\u00e2\u20ac\u2122 text remains reviewable.")
+
+    assert cleaned == "The planet is at 20\u00b0; 'quoted' text remains reviewable."
+    assert chunk_quality_status((cleaned + " This sentence is retained for a source-page quality review.") * 3) == "passed"
