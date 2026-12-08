@@ -155,7 +155,6 @@ async def download_source(source_id: str, settings: Settings) -> dict:
         source_payload = {"id": source.id, "download_url": source.download_url}
 
     path = settings.knowledge_storage_dir.resolve() / f"{source_payload['id']}.pdf"
-    temporary_path = path.with_suffix(".download")
     path.parent.mkdir(parents=True, exist_ok=True)
     digest = sha256()
     written = 0
@@ -168,7 +167,10 @@ async def download_source(source_id: str, settings: Settings) -> dict:
                 content_type = response.headers.get("content-type", "")
                 if "pdf" not in content_type and "octet-stream" not in content_type:
                     raise HTTPException(status_code=422, detail="Approved source download did not return a PDF")
-                with temporary_path.open("wb") as handle:
+                # Do not expose a downloaded status until this exact final file
+                # has passed the PDF parser. An interrupted retry overwrites a
+                # previous corrupt file instead of leaving it selectable.
+                with path.open("wb") as handle:
                     async for data in response.aiter_bytes():
                         written += len(data)
                         if written > settings.knowledge_max_pdf_bytes:
@@ -176,17 +178,28 @@ async def download_source(source_id: str, settings: Settings) -> dict:
                         handle.write(data)
                         digest.update(data)
     except HTTPException:
-        temporary_path.unlink(missing_ok=True)
+        path.unlink(missing_ok=True)
         raise
     except httpx.HTTPError as exc:
-        temporary_path.unlink(missing_ok=True)
+        path.unlink(missing_ok=True)
         raise HTTPException(status_code=502, detail="Approved source PDF could not be downloaded") from exc
-    with temporary_path.open("rb") as handle:
+    except OSError as exc:
+        path.unlink(missing_ok=True)
+        raise HTTPException(status_code=500, detail="Knowledge PDF could not be stored in private storage") from exc
+
+    with path.open("rb") as handle:
         signature = handle.read(5)
     if signature != b"%PDF-":
-        temporary_path.unlink(missing_ok=True)
+        path.unlink(missing_ok=True)
         raise HTTPException(status_code=422, detail="Approved source download is not a valid PDF")
-    temporary_path.replace(path)
+    try:
+        # A PDF header alone is not enough: an interrupted file may still begin
+        # with %PDF-. Parse its page tree now so extraction cannot later fail
+        # with an opaque EOF error.
+        page_count = len(PdfReader(str(path)).pages)
+    except Exception as exc:  # pypdf has parser-specific exception classes.
+        path.unlink(missing_ok=True)
+        raise HTTPException(status_code=422, detail="Approved source download is incomplete or unreadable; please retry") from exc
 
     with SessionLocal() as db:
         source = db.get(KnowledgeSource, source_id)
@@ -194,6 +207,7 @@ async def download_source(source_id: str, settings: Settings) -> dict:
         source.storage_key = path.name
         source.sha256 = digest.hexdigest()
         source.file_size_bytes = written
+        source.page_count = page_count
         source.status = "downloaded"
         source.updated_at = _now()
         db.commit()
