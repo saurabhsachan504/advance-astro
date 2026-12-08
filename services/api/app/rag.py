@@ -158,6 +158,25 @@ def _matches_topics(record: dict[str, Any], topics: tuple[str, ...]) -> bool:
     return any(any(term in payload_topic for term in _TOPIC_PAYLOAD_TERMS[topic]) for topic in topics)
 
 
+def _is_strong_external_source_match(record: dict[str, Any], threshold: float) -> bool:
+    """Allow an approved public/licensed text through only on a strong semantic hit.
+
+    Historic works are often tagged by their original chapter language rather
+    than the modern product taxonomy.  A strict tag-only filter can therefore
+    hide an otherwise excellent page for a normal visitor question.  This
+    narrow escape hatch never applies to first-party packs and still requires
+    an approved citation plus a score above the ordinary retrieval threshold.
+    """
+    citation = record.get("citation")
+    if not isinstance(citation, dict):
+        return False
+    if citation.get("source_type") not in {"public_domain", "licensed", "permission_granted"}:
+        return False
+    if citation.get("approval_status") != "approved":
+        return False
+    return float(record.get("score") or 0) >= max(threshold + 0.08, 0.35)
+
+
 def _rerank(query: str, records: list[dict[str, Any]], topics: tuple[str, ...]) -> list[dict[str, Any]]:
     """Combine semantic, multilingual lexical, language, and topic signals.
 
@@ -381,9 +400,22 @@ async def retrieve(
     ]
     resolved_topics = topics or infer_topics(query)
     topical = [record for record in records if _matches_topics(record, resolved_topics)]
+    external_matches = [record for record in records if _is_strong_external_source_match(record, threshold)]
     # An unrelated passage is worse than no passage: it makes an otherwise
     # careful answer look sourced when it is not. Generic questions with no
     # recognised domain may still use the best approved contextual passage.
-    if resolved_topics and not topical:
+    selected = topical[:]
+    for record in external_matches:
+        if record not in selected:
+            selected.append(record)
+    if resolved_topics and not selected:
         return []
-    return _rerank(query, topical or records, resolved_topics)[:limit]
+    ranked = _rerank(query, selected or records, resolved_topics)
+    # When an approved classic clears the stronger semantic gate, place it
+    # first. Otherwise a modern taxonomy bonus could hide it behind generic
+    # in-house material even though it is the most relevant original source.
+    if external_matches:
+        external_ids = {id(record) for record in external_matches}
+        external_first = sorted(external_matches, key=lambda record: float(record.get("score") or 0), reverse=True)
+        ranked = [*external_first, *(record for record in ranked if id(record) not in external_ids)]
+    return ranked[:limit]

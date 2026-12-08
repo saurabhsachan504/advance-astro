@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from fastapi import HTTPException
 
 import app.astro_chat as astro_chat
-from app.astro_chat import SYSTEM_PROMPT, _answer_shape, _apply_family_timing_sequence, _clean_chat_markdown, _completion_max_tokens, _contains_devanagari, _context_budget, _english_fallback, _estimate_prompt_tokens, _filter_references_for_question, _first_paragraph_verified_facts, _fit_messages_to_context, _format_consultation_reply, _is_partner_loyalty_question, _knowledge_context, _llm_failure_fallback, _model_chart_facts, _natural_topic_reply, _profile_life_context, _question_intent, _rank_timing_windows_with_transits, _reading_domain, _reference_category, _relationship_loyalty_reply, _requested_analysis_layers, _response_language, _retrieval_query, _specialist_hindi_reply, _timing_addendum, _timing_windows, _transit_support_for_candidate, _with_timing_addendum, answer_astro_question
+from app.astro_chat import SYSTEM_PROMPT, _answer_shape, _apply_family_timing_sequence, _clean_chat_markdown, _completion_max_tokens, _contains_devanagari, _context_budget, _english_fallback, _estimate_prompt_tokens, _filter_references_for_question, _first_paragraph_verified_facts, _fit_messages_to_context, _format_consultation_reply, _is_partner_loyalty_question, _knowledge_context, _llm_failure_fallback, _model_chart_facts, _natural_topic_reply, _profile_life_context, _question_intent, _rank_timing_windows_with_transits, _reading_domain, _reference_category, _reference_section_label, _relationship_loyalty_reply, _requested_analysis_layers, _response_language, _retrieval_query, _specialist_hindi_reply, _timing_addendum, _timing_windows, _transit_support_for_candidate, _with_timing_addendum, answer_astro_question
 from app.config import Settings
 from app.schemas import AstroChatRequest
 
@@ -209,6 +209,26 @@ def test_source_chips_support_new_family_and_health_domains_without_cross_domain
 
     assert [item["section"] for item in family] == ["Family: parents, siblings, and household dynamics"]
     assert [item["section"] for item in health] == ["Health: non-diagnostic and safety-first chart language"]
+
+
+def test_strong_approved_classic_is_shown_for_a_normal_question_with_page_citation():
+    classic = {
+        "section": "Chapter I",
+        "topic": "classical chapter wording",
+        "score": 0.61,
+        "citation": {
+            "source_type": "public_domain",
+            "approval_status": "approved",
+            "page_start": 41,
+            "page_end": 41,
+        },
+    }
+    unrelated = {"section": "Career: general guidance", "topic": "career work"}
+
+    shown = _filter_references_for_question("Mera Lagna mere nature ke baare mein kya batata hai?", [unrelated, classic])
+
+    assert shown == [classic]
+    assert _reference_section_label(classic) == "Chapter I · p. 41"
 
 
 def test_mixed_home_and_family_query_retries_its_primary_family_domain_for_sources(monkeypatch):

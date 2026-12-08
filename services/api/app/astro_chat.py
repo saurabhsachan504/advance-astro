@@ -2047,6 +2047,30 @@ def _reference_category(record: dict[str, Any]) -> str | None:
     return None
 
 
+def _is_external_classical_reference(record: dict[str, Any]) -> bool:
+    """Whether a retrieved passage is an approved public/licensed source text."""
+    citation = record.get("citation")
+    return bool(
+        isinstance(citation, dict)
+        and citation.get("approval_status") == "approved"
+        and citation.get("source_type") in {"public_domain", "licensed", "permission_granted"}
+    )
+
+
+def _reference_section_label(record: dict[str, Any]) -> str:
+    """Show the chapter and printed page for externally sourced RAG evidence."""
+    section = str(record.get("section") or "").strip()
+    citation = record.get("citation")
+    if not _is_external_classical_reference(record) or not isinstance(citation, dict):
+        return section
+    page_start = citation.get("page_start")
+    page_end = citation.get("page_end")
+    if isinstance(page_start, int):
+        page_label = f"p. {page_start}" if page_end in (None, page_start) else f"pp. {page_start}–{page_end}"
+        return f"{section} · {page_label}" if section else page_label
+    return section
+
+
 def _allowed_reference_categories(question: str) -> set[str]:
     """Return the only editorial-pack categories safe to show for a question.
 
@@ -2088,6 +2112,12 @@ def _allowed_reference_categories(question: str) -> set[str]:
 
 def _filter_references_for_question(question: str, references: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Keep only source chips whose primary pack matches the visitor's ask."""
+    # An approved external classic has already passed the stricter semantic
+    # gate in ``rag.retrieve``. Keep it visible even if its century-old
+    # chapter wording does not map cleanly to our modern product categories.
+    external = [record for record in references if _is_external_classical_reference(record)]
+    if external:
+        return external[:3]
     allowed = _allowed_reference_categories(question)
     if not allowed:
         # A source chip is evidence, not decoration.  Unknown or currently
@@ -2577,9 +2607,14 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     response_language = _response_language(request.question)
     passages = await _knowledge_context(request.question, settings)
     references = [
-        {"source": item.get("source") or "Approved astrology knowledge", "section": item.get("section") or "", "text": item.get("text") or ""}
+        {
+            "source": item.get("source") or "Approved astrology knowledge",
+            "section": _reference_section_label(item),
+            "text": item.get("text") or "",
+        }
         for item in passages
     ]
+    has_external_classical_reference = any(_is_external_classical_reference(item) for item in passages)
     history = [{"role": item.role, "content": item.content} for item in request.history[-8:]]
     reading_lens = _verified_reading_lens(request.question, chart_context)
     advanced_cross_check = _advanced_cross_check(
@@ -2610,6 +2645,12 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     )
     if direct_answer is None:
         direct_answer = _natural_topic_reply(request.question, reading_lens, response_language)
+    # A strong match from an approved classic must be answered from that
+    # passage rather than silently replaced by a generic chart template.  The
+    # source chip is returned alongside the answer; normal chat remains on
+    # its existing deterministic path when no such match exists.
+    if has_external_classical_reference:
+        direct_answer = None
     fallback_answer = direct_answer or _llm_failure_fallback(request.question, reading_lens, response_language)
     # Chart facts remain available to the model, but are woven into the
     # consultation paragraph instead of being rendered as a separate

@@ -1,5 +1,5 @@
 from app.knowledge_seed import APPROVED_STARTER_KNOWLEDGE
-from app.rag import _candidate_pool_limit, _matches_topics, _rerank, expand_query, infer_topics
+from app.rag import _candidate_pool_limit, _is_strong_external_source_match, _matches_topics, _rerank, expand_query, infer_topics
 
 
 def test_infer_topics_covers_english_hinglish_and_hindi_domains():
@@ -35,6 +35,22 @@ def test_general_timing_query_excludes_life_domain_packs():
 
     assert _matches_topics(marriage_timing, timing_topics) is False
     assert _matches_topics(gochar_method, timing_topics) is True
+
+
+def test_strong_approved_external_text_can_escape_a_modern_topic_tag_mismatch():
+    brihat_jataka = {
+        "score": 0.61,
+        "topic": "classical chapter wording",
+        "citation": {
+            "source_type": "public_domain",
+            "approval_status": "approved",
+            "work_title": "The Brihat Jataka of Varaha Mihira",
+        },
+    }
+
+    assert _matches_topics(brihat_jataka, ("lagna",)) is False
+    assert _is_strong_external_source_match(brihat_jataka, 0.25) is True
+    assert _is_strong_external_source_match({**brihat_jataka, "score": 0.29}, 0.25) is False
 
 
 def test_hindi_topics_are_detected_from_real_devanagari_terms():
