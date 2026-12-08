@@ -46,6 +46,11 @@ main.workspace-kundli-page{max-width:none!important;min-height:100vh;padding:20p
 .profile-chat-feed article.guide>b{color:#b65531;font-size:11px;letter-spacing:.45px}
 .profile-chat-feed article.guide p{color:#26354d;font-size:14px;line-height:1.7;white-space:pre-wrap}
 .profile-chat-feed article.guide mark{padding:1px 5px;border-radius:5px;background:#fae5c5;color:#a24b29;font-weight:800}
+.profile-chat-feed article.guide mark.astro-highlight{padding:2px 5px;border:1px solid transparent;border-radius:5px;background:#eee6ff;color:#5f3b9b;font-weight:800;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.profile-chat-feed article.guide mark.astro-highlight--direction{border-color:#b8dfd3;background:#e2f4ed;color:#176a5d}
+.profile-chat-feed article.guide mark.astro-highlight--timing{border-color:#ead39c;background:#fff1cb;color:#87570b}
+.profile-chat-feed article.guide mark.astro-highlight--placement{border-color:#dfbed8;background:#f9e5f3;color:#913a73}
+.profile-chat-feed article.guide mark.astro-highlight--key{border-color:#cbb6eb;background:#f1ebff;color:#54318d}
 .profile-chat-feed article.guide.streaming{border-left-color:#7a53ad}
 .astro-thinking{display:inline-flex;align-items:center;gap:7px;color:#6e6381;font-style:italic}.astro-thinking:after{content:"";width:5px;height:5px;border-radius:50%;background:#c96536;box-shadow:10px 0 #d69a65,20px 0 #e6c59d;animation:astro-typing 1.05s infinite ease-in-out}
 @keyframes astro-typing{50%{opacity:.25;transform:translateY(2px)}}

@@ -114,6 +114,59 @@ const highlightTerm =
   /lagna|ascendant|dasha|mahadasha|antardasha|gochar|transit|nakshatra|kundli|rahu|ketu|shani|saturn|jupiter|career|relationship|remedy|upay|लग्न|दशा|गोचर|कुंडली|राहु|केतु|शनि|करियर|उपाय/giu;
 const wordCharacter = /[\p{L}\p{M}\p{N}]/u;
 
+type HighlightKind = "term" | "direction" | "timing" | "placement" | "key";
+type HighlightCandidate = {
+  start: number;
+  end: number;
+  kind: HighlightKind;
+  priority: number;
+};
+
+// Highlight only concrete chart facts and useful advice. This keeps a reply
+// easy to scan instead of colouring every astrology word it contains.
+const semanticHighlightPatterns: ReadonlyArray<{
+  expression: RegExp;
+  kind: Exclude<HighlightKind, "term">;
+  priority: number;
+}> = [
+  {
+    expression:
+      /(?:मुख्य\s*(?:सलाह|बात)|ध्यान रखें|सावधानी|महत्वपूर्ण)\s*[:：-]?\s*[^।!?]{1,180}[।!?]?/gu,
+    kind: "key",
+    priority: 5,
+  },
+  {
+    expression:
+      /(?:सूर्य|चंद्र|मंगल|बुध|गुरु|शुक्र|शनि|राहु|केतु)\s+की\s+महादशा(?:\s*(?:और|तथा)\s*(?:सूर्य|चंद्र|मंगल|बुध|गुरु|शुक्र|शनि|राहु|केतु)\s+की\s+अंतरदशा)?/gu,
+    kind: "timing",
+    priority: 4,
+  },
+  {
+    expression:
+      /(?:प्रथम|द्वितीय|तृतीय|चतुर्थ|पंचम|षष्ठ|सप्तम|अष्टम|नवम|दशम|एकादश|द्वादश|पहले|दूसरे|तीसरे|चौथे|पांचवें|छठे|सातवें|आठवें|नौवें|दसवें|ग्यारहवें|बारहवें)\s+भाव\s+के\s+(?:स्वामी|स्वामिनी)\s+(?:सूर्य|चंद्र|मंगल|बुध|गुरु|शुक्र|शनि|राहु|केतु)(?:\s+(?:अपनी ही राशि|उच्च राशि|नीच राशि)\s+(?:मेष|वृषभ|मिथुन|कर्क|सिंह|कन्या|तुला|वृश्चिक|धनु|मकर|कुंभ|मीन))?/gu,
+    kind: "placement",
+    priority: 4,
+  },
+  {
+    expression:
+      /(?:मेष|वृषभ|मिथुन|कर्क|सिंह|कन्या|तुला|वृश्चिक|धनु|मकर|कुंभ|मीन)\s+(?:राशि|लग्न)/gu,
+    kind: "placement",
+    priority: 3,
+  },
+  {
+    expression:
+      /(?:उत्तर|दक्षिण|पूर्व|पश्चिम)(?:[-–—\s](?:पूर्व|पश्चिम|उत्तर|दक्षिण))?\s+दिशा|(?:ईशान|आग्नेय|नैऋत्य|वायव्य)(?:\s+कोण|\s+दिशा)?/gu,
+    kind: "direction",
+    priority: 3,
+  },
+  {
+    expression:
+      /\b(?:north|south|east|west)(?:[-\s](?:east|west|north|south))?\s+direction\b|\b(?:[A-Z][a-z]+)\s+Mahadasha(?:\s+(?:and|with)\s+[A-Z][a-z]+\s+Antardasha)?\b/giu,
+    kind: "timing",
+    priority: 3,
+  },
+];
+
 function hasTermBoundaries(text: string, start: number, length: number) {
   const before = start > 0 ? text.charAt(start - 1) : "";
   const after = text.charAt(start + length);
@@ -121,18 +174,66 @@ function hasTermBoundaries(text: string, start: number, length: number) {
 }
 
 function highlightAstroTerms(text: string, keyPrefix: string): ReactNode[] {
-  const parts: ReactNode[] = [];
-  let cursor = 0;
+  const candidates: HighlightCandidate[] = [];
   let match: RegExpExecArray | null;
-  let index = 0;
   highlightTerm.lastIndex = 0;
   while ((match = highlightTerm.exec(text)) !== null) {
     const term = match[0];
-    if (!hasTermBoundaries(text, match.index, term.length)) continue;
-    if (match.index > cursor) parts.push(text.slice(cursor, match.index));
-    parts.push(<mark key={`${keyPrefix}-term-${index++}`}>{term}</mark>);
-    cursor = match.index + term.length;
+    if (hasTermBoundaries(text, match.index, term.length)) {
+      candidates.push({
+        start: match.index,
+        end: match.index + term.length,
+        kind: "term",
+        priority: 1,
+      });
+    }
   }
+
+  for (const pattern of semanticHighlightPatterns) {
+    pattern.expression.lastIndex = 0;
+    while ((match = pattern.expression.exec(text)) !== null) {
+      candidates.push({
+        start: match.index,
+        end: match.index + match[0].length,
+        kind: pattern.kind,
+        priority: pattern.priority,
+      });
+    }
+  }
+
+  const selected: HighlightCandidate[] = [];
+  for (const candidate of candidates.sort(
+    (left, right) =>
+      right.priority - left.priority ||
+      right.end - right.start - (left.end - left.start) ||
+      left.start - right.start,
+  )) {
+    if (
+      selected.length < 12 &&
+      !selected.some(
+        (existing) =>
+          candidate.start < existing.end && candidate.end > existing.start,
+      )
+    ) {
+      selected.push(candidate);
+    }
+  }
+
+  selected.sort((left, right) => left.start - right.start);
+  const parts: ReactNode[] = [];
+  let cursor = 0;
+  selected.forEach((candidate, index) => {
+    if (candidate.start > cursor) parts.push(text.slice(cursor, candidate.start));
+    parts.push(
+      <mark
+        className={`astro-highlight astro-highlight--${candidate.kind}`}
+        key={`${keyPrefix}-${candidate.kind}-${index}`}
+      >
+        {text.slice(candidate.start, candidate.end)}
+      </mark>,
+    );
+    cursor = candidate.end;
+  });
   if (cursor < text.length) parts.push(text.slice(cursor));
   return parts.length ? parts : [text];
 }
