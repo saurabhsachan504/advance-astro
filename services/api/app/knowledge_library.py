@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import Path
 import subprocess
+import logging
 from urllib.parse import urlparse
 from uuid import uuid4
 import re
@@ -25,6 +26,9 @@ from .config import Settings
 from .database import SessionLocal
 from .models import KnowledgeSource, KnowledgeSourceChunk
 from .rag import ingest_chunk
+
+
+logger = logging.getLogger(__name__)
 
 
 APPROVED_DOWNLOAD_HOSTS = frozenset({"archive.org", "www.archive.org", "commons.wikimedia.org", "upload.wikimedia.org"})
@@ -377,7 +381,7 @@ def run_english_ocr(source_id: str, settings: Settings) -> dict:
     if completed.returncode != 0 or not temporary_path.exists():
         temporary_path.unlink(missing_ok=True)
         raise HTTPException(status_code=422, detail="English OCR could not produce a readable private PDF")
-    if temporary_path.stat().st_size > settings.knowledge_max_pdf_bytes:
+    if temporary_path.stat().st_size > settings.knowledge_max_ocr_bytes:
         temporary_path.unlink(missing_ok=True)
         raise HTTPException(status_code=413, detail="OCR output exceeds the configured private storage limit")
     try:
@@ -410,7 +414,19 @@ def run_english_ocr_job(source_id: str, settings: Settings) -> None:
     """Run after the admin request returns, so a long scan does not time out."""
     try:
         run_english_ocr(source_id, settings)
+    except HTTPException as exc:
+        logger.warning("Private English OCR failed for source %s: %s", source_id, exc.detail)
+        failure_note = str(exc.detail)
+        with SessionLocal() as db:
+            source = db.get(KnowledgeSource, source_id)
+            if source is not None and source.status == "ocr_processing":
+                source.status = "needs_ocr"
+                source.text_quality_status = "needs_ocr"
+                source.review_notes = f"English OCR did not finish: {failure_note}. The original PDF is unchanged; check API logs and retry."
+                source.updated_at = _now()
+                db.commit()
     except Exception:
+        logger.exception("Private English OCR crashed for source %s", source_id)
         with SessionLocal() as db:
             source = db.get(KnowledgeSource, source_id)
             if source is not None and source.status == "ocr_processing":

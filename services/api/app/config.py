@@ -43,6 +43,9 @@ class Settings(BaseSettings):
     knowledge_min_score: float = Field(default=0.52, ge=0, le=1)
     knowledge_storage_dir: Path = Path("/app/data/knowledge")
     knowledge_max_pdf_bytes: int = Field(default=55 * 1024 * 1024, ge=1_048_576, le=250 * 1024 * 1024)
+    # OCR PDFs can legitimately be larger than the archive download because
+    # they add a searchable layer and deskewed page images.
+    knowledge_max_ocr_bytes: int = Field(default=250 * 1024 * 1024, ge=1_048_576, le=1_024 * 1024 * 1024)
     knowledge_ocr_timeout_seconds: int = Field(default=1800, ge=60, le=7200)
     # Google is the only end-user authentication provider.  Keep these unset
     # until a Google Cloud OAuth "Web application" client is configured.
