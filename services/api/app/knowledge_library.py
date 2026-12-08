@@ -195,6 +195,37 @@ def _file_sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def begin_download(source_id: str) -> dict:
+    """Reserve a source for a background private-PDF download.
+
+    Historic archive files can take longer than a browser proxy allows. The
+    small admin request only records the job; the API container then downloads
+    directly from the allow-listed archive without a proxy connection held
+    open.
+    """
+    with SessionLocal() as db:
+        source = db.get(KnowledgeSource, source_id)
+        if source is None:
+            raise HTTPException(status_code=404, detail="Knowledge source was not found")
+        if source.status == "download_processing":
+            raise HTTPException(status_code=409, detail="Private PDF download is already running for this source")
+        if source.status in {"indexing", "indexed"}:
+            raise HTTPException(status_code=409, detail="An indexed source revision cannot be replaced; register a new revision instead")
+        reviewed = db.scalar(select(KnowledgeSourceChunk.id).where(
+            KnowledgeSourceChunk.source_id == source_id,
+            KnowledgeSourceChunk.status.in_(("approved", "indexed")),
+        ))
+        if reviewed:
+            raise HTTPException(status_code=409, detail="Reviewed chunks cannot be replaced; register a new source revision instead")
+        _validate_source_urls(source.source_url, source.download_url)
+        source.status = "download_processing"
+        source.review_notes = "Verified PDF download is running privately on the server."
+        source.updated_at = _now()
+        db.commit()
+        db.refresh(source)
+        return _serialize_source(source)
+
+
 async def download_source(source_id: str, settings: Settings) -> dict:
     with SessionLocal() as db:
         source = db.get(KnowledgeSource, source_id)
@@ -271,6 +302,29 @@ async def download_source(source_id: str, settings: Settings) -> dict:
     if old_ocr_key:
         (settings.knowledge_storage_dir.resolve() / old_ocr_key).unlink(missing_ok=True)
     return result
+
+
+async def run_download_job(source_id: str, settings: Settings) -> None:
+    """Finish a private archive download after the browser request has returned."""
+    try:
+        await download_source(source_id, settings)
+    except HTTPException as exc:
+        logger.warning("Private PDF download failed for source %s: %s", source_id, exc.detail)
+        failure_note = str(exc.detail)
+    except Exception:
+        logger.exception("Private PDF download crashed for source %s", source_id)
+        failure_note = "The private PDF download failed unexpectedly; the verified source can be retried."
+    else:
+        return
+
+    with SessionLocal() as db:
+        source = db.get(KnowledgeSource, source_id)
+        if source is not None and source.status == "download_processing":
+            source.status = "download_failed"
+            source.text_quality_status = "unassessed"
+            source.review_notes = f"Private PDF download did not finish: {failure_note}. Retry the download."
+            source.updated_at = _now()
+            db.commit()
 
 
 def _split_page(text: str, max_chars: int = 3200) -> list[str]:

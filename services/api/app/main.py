@@ -35,7 +35,7 @@ from .knowledge_seed import (
     STARTER_KNOWLEDGE_VERSION,
 )
 from .rag import ingest_chunk, ingest_curated_records, retrieve
-from .knowledge_library import begin_automatic_clean_review_and_index, begin_english_ocr, download_source, extract_source, get_source, index_approved_chunks, list_sources, prepare_clean_review, register_brihat_jataka, register_brihat_samhita, register_source, render_source_page, review_chunk, run_automatic_index_job, run_english_ocr_job
+from .knowledge_library import begin_automatic_clean_review_and_index, begin_download, begin_english_ocr, extract_source, get_source, index_approved_chunks, list_sources, prepare_clean_review, register_brihat_jataka, register_brihat_samhita, register_source, render_source_page, review_chunk, run_automatic_index_job, run_download_job, run_english_ocr_job
 from .reports import chart_report, premium_report
 from .profile_storage import create_profile, delete_profile, ensure_profile_owner, import_profiles, list_profiles, update_profile
 from .privacy_controls import delete_account_data, export_account_data
@@ -208,10 +208,11 @@ def admin_register_brihat_samhita(request: Request) -> dict:
 
 
 @app.post("/v1/admin/knowledge/sources/{source_id}/download")
-async def admin_download_knowledge_source(source_id: str, request: Request) -> dict:
+def admin_download_knowledge_source(source_id: str, request: Request, background_tasks: BackgroundTasks) -> dict:
     admin = require_admin(request, settings)
-    result = await download_source(source_id, settings)
-    record_admin_action(str(admin["id"]), "knowledge_source_downloaded")
+    result = begin_download(source_id)
+    background_tasks.add_task(run_download_job, source_id, settings)
+    record_admin_action(str(admin["id"]), "knowledge_source_download_started")
     return result
 
 
