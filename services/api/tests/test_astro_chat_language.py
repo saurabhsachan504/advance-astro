@@ -456,6 +456,27 @@ def test_formatter_removes_repeated_dasha_and_unwanted_generic_advice():
     assert "चिकित्सीय" not in result
 
 
+def test_formatter_removes_generic_expert_referral_from_personality_readings():
+    referral = "\u0906\u092a \u0905\u092a\u0928\u0947 \u0938\u094d\u0935\u092d\u093e\u0935 \u0914\u0930 \u0935\u094d\u092f\u0915\u094d\u0924\u093f\u0924\u094d\u0935 \u0915\u094b \u0914\u0930 \u0917\u0939\u0930\u093e\u0908 \u0938\u0947 \u0938\u092e\u091d\u0928\u0947 \u0915\u0947 \u0932\u093f\u090f \u0915\u093f\u0938\u0940 \u0935\u093f\u0936\u0947\u0937\u091c\u094d\u091e \u0938\u0947 \u092a\u0930\u093e\u092e\u0930\u094d\u0936 \u0932\u0947 \u0938\u0915\u0924\u0947 \u0939\u0948\u0902\u0964"
+    result = _format_consultation_reply(
+        "\u0926\u0947\u0916\u093f\u090f, \u0932\u0917\u094d\u0928 \u0906\u092a\u0915\u0947 \u0938\u094d\u0935\u092d\u093e\u0935 \u0915\u0940 \u092c\u093e\u0939\u0930\u0940 \u0905\u092d\u093f\u0935\u094d\u092f\u0915\u094d\u0924\u093f \u0915\u093e \u092a\u093e\u0930\u0902\u092a\u0930\u093f\u0915 \u0938\u0902\u0915\u0947\u0924 \u0926\u0947\u0924\u093e \u0939\u0948\u0964 " + referral,
+        question="Mera Lagna mere nature ke baare mein kya batata hai?",
+    )
+
+    assert "\u0932\u0917\u094d\u0928" in result
+    assert "\u0935\u093f\u0936\u0947\u0937\u091c\u094d\u091e" not in result
+
+
+def test_formatter_keeps_expert_referral_for_high_stakes_question():
+    referral = "\u0915\u0943\u092a\u092f\u093e \u092f\u094b\u0917\u094d\u092f \u0935\u093f\u0936\u0947\u0937\u091c\u094d\u091e \u0938\u0947 \u092a\u0930\u093e\u092e\u0930\u094d\u0936 \u0932\u0947\u0902\u0964"
+    result = _format_consultation_reply(
+        "\u0926\u0947\u0916\u093f\u090f, \u091c\u094d\u092f\u094b\u0924\u093f\u0937 \u091a\u093f\u0915\u093f\u0924\u094d\u0938\u093e \u0928\u093f\u0926\u093e\u0928 \u0928\u0939\u0940\u0902 \u0915\u0930 \u0938\u0915\u0924\u093e\u0964 " + referral,
+        question="Meri health ke baare mein kundli kya batati hai?",
+    )
+
+    assert "\u0935\u093f\u0936\u0947\u0937\u091c\u094d\u091e" in result
+
+
 def test_formatter_removes_remedy_sentences_from_the_reference_style():
     result = _format_consultation_reply(
         "Dekhiye, vivah ke sanket anukool hain. Har Shukrawar ko safed mithai ka daan karein. Om Shum Shukraya Namah mantra ka jaap karein.",

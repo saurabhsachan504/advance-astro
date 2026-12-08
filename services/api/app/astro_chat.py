@@ -109,6 +109,11 @@ calculation report. Mention each technical word only when it helps the visitor u
 do not repeat "kundli", "dasha", "gochar", or "current" in every sentence. For English visitors, use the
 same warm consultation flow in clear natural English without imitating Indian-language phrases.
 
+For ordinary personality, Lagna, Moon, relationship, career, or timing questions, do not end with a generic
+instruction to consult an expert or professional. Give the chart-based answer directly. Reserve a qualified
+professional referral for medical, mental-health, legal, financial, emergency, or immediate-safety concerns,
+or when the visitor explicitly asks where to get professional help.
+
 Every answer must meet this response-quality contract:
 - Return exactly one unlabelled, natural-language paragraph with the direct, plain-language answer to the
   visitor's actual question. When timing is relevant, the server adds the separate highlighted second paragraph.
@@ -2313,10 +2318,44 @@ def _timing_addendum(
     )
 
 
+def _needs_safety_referral(question: str) -> bool:
+    """Whether a question needs qualified-care or real-world safety wording.
+
+    A generic personality reading must not acquire an unnecessary "consult an
+    expert" sign-off. This narrow gate deliberately keeps such wording for
+    health, money, legal, urgent-safety, and self-harm contexts.
+    """
+    lowered = question.casefold()
+    if _reading_domain(question, infer_topics(question)) in {"health", "wealth"}:
+        return True
+    high_stakes_terms = (
+        "legal", "lawyer", "court", "contract", "lawsuit", "crime", "police",
+        "\u0915\u093e\u0928\u0942\u0928", "\u0935\u0915\u0940\u0932", "\u0905\u0926\u093e\u0932\u0924", "\u0905\u0928\u0941\u092c\u0902\u0927",
+        "emergency", "urgent", "suicide", "self-harm", "abuse", "unsafe",
+        "\u0906\u0924\u094d\u092e\u0939\u0924\u094d\u092f\u093e", "\u0906\u092a\u093e\u0924\u0915\u093e\u0932", "\u0939\u093f\u0902\u0938\u093e", "\u0905\u0938\u0941\u0930\u0915\u094d\u0937\u093f\u0924",
+    )
+    return any(term in lowered for term in high_stakes_terms)
+
+
+def _is_generic_expert_referral(sentence: str) -> bool:
+    """Recognise a model's generic closing, not substantive astrology advice."""
+    lowered = sentence.casefold()
+    expert_terms = (
+        "\u0935\u093f\u0936\u0947\u0937\u091c\u094d\u091e", "\u092a\u0947\u0936\u0947\u0935\u0930", "\u0938\u0932\u093e\u0939\u0915\u093e\u0930",
+        "expert", "professional", "counsellor", "counselor",
+    )
+    referral_terms = (
+        "\u092a\u0930\u093e\u092e\u0930\u094d\u0936", "\u0938\u0932\u093e\u0939 \u0932\u0947", "\u0938\u0902\u092a\u0930\u094d\u0915 \u0915\u0930",
+        "consult", "seek advice", "speak to", "reach out to",
+    )
+    return any(term in lowered for term in expert_terms) and any(term in lowered for term in referral_terms)
+
+
 def _format_consultation_reply(
     answer: str,
     calculation_summary: str = "",
     has_server_timing: bool = False,
+    question: str = "",
 ) -> str:
     """Keep the reply focused and reserve every timing statement for the server marker."""
     body = answer.replace("[[ANSWER]]", "").replace("[[/ANSWER]]", "").strip()
@@ -2347,6 +2386,11 @@ def _format_consultation_reply(
         "चिकित्सीय", "स्वास्थ्य और जीवनशैली", "medical", "clinical", "fertility", "treatment",
     )
     sentences = [sentence for sentence in sentences if not any(token in sentence.casefold() for token in unwanted_generic_advice)]
+    # Local models sometimes append a polite but unhelpful referral after an
+    # otherwise complete personality reading. Remove that filler for normal
+    # astrology questions; safety-critical questions deliberately retain it.
+    if question and not _needs_safety_referral(question):
+        sentences = [sentence for sentence in sentences if not _is_generic_expert_referral(sentence)]
     # Remedies are deliberately not part of this product's answer format.
     # Filter them here too so an over-eager local model cannot append one after
     # otherwise following the prompt correctly.
@@ -2893,7 +2937,7 @@ async def _answer_from_prepared_chat(
             retry = ""
         answer = retry if not _contains_devanagari(retry) else _english_fallback()
     answer = _clean_chat_markdown(answer)
-    answer = _format_consultation_reply(answer, calculation_summary, bool(timing_addendum))
+    answer = _format_consultation_reply(answer, calculation_summary, bool(timing_addendum), request.question)
     answer = _with_timing_addendum(answer, timing_addendum)
     return {"answer": answer, "sources": [] if used_fallback else sources, "rag_used": bool(sources) and not used_fallback}
 
@@ -2912,10 +2956,17 @@ async def stream_astro_answer(
     calculation_summary: str = "",
     direct_answer: str = "",
     fallback_answer: str = "",
+    question: str = "",
 ) -> AsyncIterator[str]:
     """Forward vLLM's OpenAI stream as small browser-safe Server-Sent Events."""
     if direct_answer:
-        yield _sse({"delta": _with_timing_addendum(direct_answer, timing_addendum)})
+        rendered_direct = _format_consultation_reply(
+            _normalise_hindi_reply(direct_answer) if normalize_hindi else _clean_chat_markdown(direct_answer),
+            calculation_summary,
+            bool(timing_addendum),
+            question,
+        )
+        yield _sse({"delta": _with_timing_addendum(rendered_direct, timing_addendum)})
         yield _sse({"done": True, "sources": sources, "rag_used": bool(sources)})
         return
     payload = {
@@ -2961,7 +3012,7 @@ async def stream_astro_answer(
             await asyncio.sleep(settings.llm_retry_base_delay_seconds * attempt)
 
     if stream_error is not None:
-        fallback = _format_consultation_reply(fallback_answer, calculation_summary, bool(timing_addendum))
+        fallback = _format_consultation_reply(fallback_answer, calculation_summary, bool(timing_addendum), question)
         rendered_fallback = _with_timing_addendum(fallback, timing_addendum)
         if raw_answer_parts:
             yield _sse({"replace": rendered_fallback})
@@ -2979,7 +3030,7 @@ async def stream_astro_answer(
         # The browser receives an authoritative final replacement after streaming.
         # This keeps the first response responsive while guaranteeing that a Hindi
         # answer cannot retain a Latin-script word split across stream chunks.
-        replacement = _format_consultation_reply(_normalise_hindi_reply(cleaned_answer), calculation_summary, bool(timing_addendum))
+        replacement = _format_consultation_reply(_normalise_hindi_reply(cleaned_answer), calculation_summary, bool(timing_addendum), question)
         yield _sse({"replace": _with_timing_addendum(replacement, timing_addendum)})
     elif raw_answer and require_english and _contains_devanagari(raw_answer):
         try:
@@ -2989,11 +3040,11 @@ async def stream_astro_answer(
         # Preserve streaming responsiveness, then replace only a wrong-language
         # answer before completion so an English visitor never keeps Hindi text.
         replacement = retry if retry and not _contains_devanagari(retry) else _english_fallback()
-        replacement = _format_consultation_reply(_clean_chat_markdown(replacement), calculation_summary, bool(timing_addendum))
+        replacement = _format_consultation_reply(_clean_chat_markdown(replacement), calculation_summary, bool(timing_addendum), question)
         yield _sse({"replace": _with_timing_addendum(replacement, timing_addendum)})
     elif raw_answer:
         # Keep normal token streaming responsive, then replace formatting leaked
         # by the model before the browser marks the reply as complete.
-        replacement = _format_consultation_reply(cleaned_answer, calculation_summary, bool(timing_addendum))
+        replacement = _format_consultation_reply(cleaned_answer, calculation_summary, bool(timing_addendum), question)
         yield _sse({"replace": _with_timing_addendum(replacement, timing_addendum)})
     yield _sse({"done": True, "sources": sources, "rag_used": bool(sources)})

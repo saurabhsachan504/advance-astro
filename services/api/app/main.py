@@ -578,6 +578,7 @@ async def astro_chat_stream(request: AstroChatRequest, http_request: Request) ->
             calculation_summary=calculation_summary,
             direct_answer=direct_answer,
             fallback_answer=fallback_answer,
+            question=request.question,
         ),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "Connection": "keep-alive", "X-Accel-Buffering": "no"},
