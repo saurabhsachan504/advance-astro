@@ -50,6 +50,11 @@ def _audit(
         db.commit()
 
 
+def record_admin_action(admin_user_id: str, action: str) -> None:
+    """Record non-profile privileged actions without exposing source contents."""
+    _audit(admin_user_id, action)
+
+
 def dashboard_overview(admin_user_id: str) -> dict:
     with SessionLocal() as db:
         user_count = int(db.scalar(select(func.count()).select_from(AccountUser)) or 0)

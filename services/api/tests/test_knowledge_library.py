@@ -1,0 +1,44 @@
+import pytest
+from fastapi import HTTPException
+
+from app.knowledge_library import (
+    APPROVED_DOWNLOAD_HOSTS,
+    BRIHAT_JATAKA_SOURCE,
+    _is_approved_download_host,
+    _split_page,
+    _validate_source_urls,
+)
+
+
+def test_brihat_jataka_seed_has_specific_public_domain_provenance():
+    source = BRIHAT_JATAKA_SOURCE
+
+    assert source["work_title"] == "The Brihat Jataka of Varaha Mihira"
+    assert source["publication_year"] == 1885
+    assert source["source_type"] == "public_domain"
+    assert source["license_status"] == "public_domain_verified"
+    assert "Public Domain Mark" in source["license_reference"]
+    _validate_source_urls(source["source_url"], source["download_url"])
+
+
+def test_source_downloads_are_limited_to_verified_archive_hosts():
+    assert "archive.org" in APPROVED_DOWNLOAD_HOSTS
+    assert _is_approved_download_host("dn790000.ca.archive.org")
+    assert not _is_approved_download_host("archive.org.untrusted.example")
+
+    with pytest.raises(HTTPException, match="approved HTTPS archive host"):
+        _validate_source_urls(
+            BRIHAT_JATAKA_SOURCE["source_url"],
+            "https://untrusted.example.org/book.pdf",
+        )
+
+
+def test_page_splitter_keeps_small_passages_and_splits_large_ones():
+    short = "A reviewed passage with sufficient content for an exact, page-level source record."
+    assert _split_page(short) == [short]
+
+    large = ("A sentence that belongs to this historical page. " * 150).strip()
+    passages = _split_page(large, max_chars=400)
+
+    assert len(passages) > 1
+    assert all(30 <= len(passage) <= 400 for passage in passages)

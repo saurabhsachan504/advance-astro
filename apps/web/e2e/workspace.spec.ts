@@ -113,3 +113,37 @@ test("regular signed-in users are blocked from the admin dashboard", async ({ pa
   await page.goto("/admin");
   await expect(page.getByRole("heading", { name: "This Google account is not authorised." })).toBeVisible();
 });
+
+test("authorised admin can register a reviewed public-domain source", async ({ page }) => {
+  let registered = false;
+  const adminSource = {
+    id: "source-brihat-jataka",
+    work_title: "The Brihat Jataka of Varaha Mihira",
+    edition: "1885 Foster Press edition",
+    text_language: "en",
+    source_url: "https://commons.wikimedia.org/wiki/File:example.pdf",
+    license_reference: "Verified public-domain record",
+    status: "registered",
+    chunk_counts: { draft: 0, approved: 0, indexed: 0, rejected: 0 },
+  };
+  await page.route("**/api/v1/**", async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (path === "/api/v1/auth/me") return json(route, { authenticated: true, user: { ...account, is_admin: true } });
+    if (path === "/api/v1/admin/overview") return json(route, { admin: account, users_total: 1, profiles_total: 0, recent_access: [] });
+    if (path === "/api/v1/admin/users") return json(route, { users: [] });
+    if (path === "/api/v1/admin/knowledge/sources" && request.method() === "GET") return json(route, { sources: registered ? [adminSource] : [] });
+    if (path === "/api/v1/admin/knowledge/sources/approved/brihat-jataka" && request.method() === "POST") {
+      registered = true;
+      return json(route, adminSource);
+    }
+    return json(route, { detail: `Unexpected admin request: ${request.method()} ${path}` }, 500);
+  });
+
+  await page.goto("/admin");
+  await expect(page.getByRole("heading", { name: "Admin dashboard" })).toBeVisible();
+  await expect(page.getByText("No external source is registered yet.")).toBeVisible();
+  await page.getByRole("button", { name: "Register Brihat Jataka" }).click();
+  await expect(page.getByText("The Brihat Jataka of Varaha Mihira").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Download PDF" })).toBeVisible();
+});

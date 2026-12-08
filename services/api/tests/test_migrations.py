@@ -19,6 +19,8 @@ MANAGED_TABLES = {
     "account_sessions",
     "account_profiles",
     "admin_audit_logs",
+    "knowledge_sources",
+    "knowledge_source_chunks",
 }
 
 

@@ -119,6 +119,31 @@ class KnowledgeSearch(BaseModel):
     limit: int = Field(default=5, ge=1, le=10)
 
 
+class KnowledgeSourceCreate(BaseModel):
+    """Admin-only registration for a source whose reuse rights are known."""
+
+    slug: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{1,118}$")
+    work_title: str = Field(min_length=2, max_length=300)
+    author_or_editor: str = Field(min_length=2, max_length=300)
+    translator: str | None = Field(default=None, max_length=300)
+    edition: str = Field(min_length=2, max_length=180)
+    publication_year: int | None = Field(default=None, ge=1, le=3000)
+    text_language: Literal["en", "sa", "mr", "hi", "mixed"]
+    source_type: Literal["public_domain", "licensed", "permission_granted"]
+    license_status: Literal["public_domain_verified", "licensed", "permission_granted"]
+    source_url: str = Field(min_length=10, max_length=1000)
+    download_url: str = Field(min_length=10, max_length=1000)
+    license_reference: str = Field(min_length=10, max_length=1000)
+
+
+class KnowledgeChunkReviewRequest(BaseModel):
+    status: Literal["approved", "rejected"]
+    reviewer: str = Field(min_length=2, max_length=200)
+    chapter: str | None = Field(default=None, max_length=300)
+    topic: str | None = Field(default=None, max_length=100)
+    notes: str | None = Field(default=None, max_length=4000)
+
+
 class AstroChatHistoryMessage(BaseModel):
     role: Literal["user", "assistant"]
     content: str = Field(min_length=1, max_length=1500)

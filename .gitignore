@@ -16,6 +16,7 @@ data/postgres/
 data/qdrant/
 data/redis/
 data/ephemeris/
+data/knowledge/
 reports/
 uploads/
 

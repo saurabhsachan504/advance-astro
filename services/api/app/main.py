@@ -4,7 +4,7 @@ from fastapi import FastAPI, File, Form, Header, HTTPException, Query, Request, 
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
 from .advanced import gochar, gochar_dashboard, jaimini, kp_studio, kundli, matchmaking, muhurat, panchang, panchang_month, prashna, strengths, varshaphal, vimshottari_dasha
-from .admin_access import dashboard_overview, decrypted_profiles_for_user, list_users, require_admin
+from .admin_access import dashboard_overview, decrypted_profiles_for_user, list_users, record_admin_action, require_admin
 from .auth import (
     OAUTH_STATE_COOKIE,
     clear_oauth_state_cookie,
@@ -35,10 +35,11 @@ from .knowledge_seed import (
     STARTER_KNOWLEDGE_VERSION,
 )
 from .rag import ingest_chunk, ingest_curated_records, retrieve
+from .knowledge_library import download_source, extract_source, get_source, index_approved_chunks, list_sources, register_brihat_jataka, register_source, review_chunk
 from .reports import chart_report, premium_report
 from .profile_storage import create_profile, delete_profile, ensure_profile_owner, import_profiles, list_profiles, update_profile
 from .privacy_controls import delete_account_data, export_account_data
-from .schemas import AccountDeletionRequest, AccountProfileImportRequest, AccountProfileInput, AstroChatRequest, AstroChatResponse, AstrocartographyRequest, CalendarMonthRequest, CalendarRequest, ChartRequest, ChartResponse, DashaRequest, FeedbackCreate, ForecastCreate, ForecastResponse, GocharDashboardRequest, JaiminiRequest, KPRequest, KnowledgeChunkCreate, KnowledgeSearch, KundliRequest, MatchmakingRequest, MuhuratRequest, NakshatraRequest, NumerologyRequest, PrashnaRequest, PremiumReportRequest, ReportRequest, TimelineRequest, TransitRequest, UploadIntentRequest, VarshaphalRequest, YogaDoshaRequest
+from .schemas import AccountDeletionRequest, AccountProfileImportRequest, AccountProfileInput, AstroChatRequest, AstroChatResponse, AstrocartographyRequest, CalendarMonthRequest, CalendarRequest, ChartRequest, ChartResponse, DashaRequest, FeedbackCreate, ForecastCreate, ForecastResponse, GocharDashboardRequest, JaiminiRequest, KPRequest, KnowledgeChunkCreate, KnowledgeChunkReviewRequest, KnowledgeSearch, KnowledgeSourceCreate, KundliRequest, MatchmakingRequest, MuhuratRequest, NakshatraRequest, NumerologyRequest, PrashnaRequest, PremiumReportRequest, ReportRequest, TimelineRequest, TransitRequest, UploadIntentRequest, VarshaphalRequest, YogaDoshaRequest
 from .studios import astrocartography, numerology
 from .timeline import dasha_gochar_timeline
 from .vision import interpret_symbolic_image, visual_context_for_chart
@@ -154,6 +155,72 @@ def admin_users(request: Request, response: Response, query: str = Query(default
     admin = require_admin(request, settings)
     response.headers["Cache-Control"] = "no-store, private"
     return {"users": list_users(str(admin["id"]), query=query)}
+
+
+@app.get("/v1/admin/knowledge/sources")
+def admin_knowledge_sources(request: Request, response: Response) -> dict:
+    admin = require_admin(request, settings)
+    response.headers["Cache-Control"] = "no-store, private"
+    record_admin_action(str(admin["id"]), "knowledge_sources_viewed")
+    return {"sources": list_sources()}
+
+
+@app.get("/v1/admin/knowledge/sources/{source_id}")
+def admin_knowledge_source(source_id: str, request: Request, response: Response) -> dict:
+    admin = require_admin(request, settings)
+    response.headers["Cache-Control"] = "no-store, private"
+    record_admin_action(str(admin["id"]), "knowledge_source_reviewed")
+    return get_source(source_id)
+
+
+@app.post("/v1/admin/knowledge/sources", status_code=201)
+def admin_register_knowledge_source(payload: KnowledgeSourceCreate, request: Request) -> dict:
+    admin = require_admin(request, settings)
+    if payload.source_type == "public_domain" and payload.license_status != "public_domain_verified":
+        raise HTTPException(status_code=422, detail="Public-domain sources must have verified public-domain status")
+    result = register_source(payload.model_dump())
+    record_admin_action(str(admin["id"]), "knowledge_source_registered")
+    return result
+
+
+@app.post("/v1/admin/knowledge/sources/approved/brihat-jataka")
+def admin_register_brihat_jataka(request: Request) -> dict:
+    admin = require_admin(request, settings)
+    result = register_brihat_jataka()
+    record_admin_action(str(admin["id"]), "brihat_jataka_source_registered")
+    return result
+
+
+@app.post("/v1/admin/knowledge/sources/{source_id}/download")
+async def admin_download_knowledge_source(source_id: str, request: Request) -> dict:
+    admin = require_admin(request, settings)
+    result = await download_source(source_id, settings)
+    record_admin_action(str(admin["id"]), "knowledge_source_downloaded")
+    return result
+
+
+@app.post("/v1/admin/knowledge/sources/{source_id}/extract")
+def admin_extract_knowledge_source(source_id: str, request: Request) -> dict:
+    admin = require_admin(request, settings)
+    result = extract_source(source_id, settings)
+    record_admin_action(str(admin["id"]), "knowledge_source_extracted")
+    return result
+
+
+@app.patch("/v1/admin/knowledge/sources/{source_id}/chunks/{chunk_id}")
+def admin_review_knowledge_chunk(source_id: str, chunk_id: str, payload: KnowledgeChunkReviewRequest, request: Request) -> dict:
+    admin = require_admin(request, settings)
+    result = review_chunk(source_id, chunk_id, payload.model_dump())
+    record_admin_action(str(admin["id"]), f"knowledge_chunk_{payload.status}")
+    return result
+
+
+@app.post("/v1/admin/knowledge/sources/{source_id}/index")
+async def admin_index_knowledge_source(source_id: str, request: Request, reviewer: str = Query(min_length=2, max_length=200)) -> dict:
+    admin = require_admin(request, settings)
+    result = await index_approved_chunks(source_id, settings, reviewer)
+    record_admin_action(str(admin["id"]), "knowledge_source_indexed")
+    return result
 
 
 @app.get("/v1/admin/users/{user_id}/profiles")

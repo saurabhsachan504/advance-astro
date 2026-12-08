@@ -105,3 +105,65 @@ class AdminAuditLog(Base):
     target_user_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("account_users.id", ondelete="SET NULL"), nullable=True, index=True)
     target_profile_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("account_profiles.id", ondelete="SET NULL"), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, index=True)
+
+
+class KnowledgeSource(Base):
+    """A licensed or public-domain document before it becomes chat knowledge.
+
+    Source files are never retrievable by the visitor-facing RAG endpoint.
+    A source moves through registered -> downloaded -> review -> indexed, with
+    individual chunks approved separately.
+    """
+
+    __tablename__ = "knowledge_sources"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    slug: Mapped[str] = mapped_column(String(120), unique=True, index=True)
+    work_title: Mapped[str] = mapped_column(String(300))
+    author_or_editor: Mapped[str] = mapped_column(String(300))
+    translator: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    edition: Mapped[str] = mapped_column(String(180))
+    publication_year: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    text_language: Mapped[str] = mapped_column(String(24))
+    source_type: Mapped[str] = mapped_column(String(40), default="public_domain")
+    license_status: Mapped[str] = mapped_column(String(48), default="public_domain_verified")
+    source_url: Mapped[str] = mapped_column(String(1000))
+    download_url: Mapped[str] = mapped_column(String(1000))
+    license_reference: Mapped[str] = mapped_column(String(1000))
+    storage_key: Mapped[str | None] = mapped_column(String(260), nullable=True)
+    sha256: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    file_size_bytes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    page_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    status: Mapped[str] = mapped_column(String(32), default="registered", index=True)
+    reviewer: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    reviewed_on: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    review_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class KnowledgeSourceChunk(Base):
+    """A human-reviewable page/chapter passage belonging to one source."""
+
+    __tablename__ = "knowledge_source_chunks"
+    __table_args__ = (
+        UniqueConstraint("source_id", "ordinal", name="uq_knowledge_source_chunk_ordinal"),
+        UniqueConstraint("qdrant_point_id", name="uq_knowledge_source_chunk_qdrant_point_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    source_id: Mapped[str] = mapped_column(String(36), ForeignKey("knowledge_sources.id", ondelete="CASCADE"), index=True)
+    ordinal: Mapped[int] = mapped_column(Integer)
+    text: Mapped[str] = mapped_column(Text)
+    chapter: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    page_start: Mapped[int] = mapped_column(Integer)
+    page_end: Mapped[int] = mapped_column(Integer)
+    topic: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    language: Mapped[str] = mapped_column(String(24))
+    status: Mapped[str] = mapped_column(String(24), default="draft", index=True)
+    reviewer: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    reviewed_on: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    review_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    qdrant_point_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow)

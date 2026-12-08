@@ -13,6 +13,12 @@ type Overview = {
   admin: SessionUser; users_total: number; profiles_total: number;
   recent_access: Array<{ action: string; created_at: string }>;
 };
+type KnowledgeChunk = { id: string; ordinal: number; text: string; chapter?: string | null; page_start: number; page_end: number; topic?: string | null; status: string; reviewer?: string | null };
+type KnowledgeSource = {
+  id: string; work_title: string; edition: string; text_language: string; source_url: string;
+  license_reference: string; status: string; sha256?: string | null; page_count?: number | null;
+  chunk_counts?: Record<string, number>; chunks?: KnowledgeChunk[];
+};
 
 function displayDate(value: string) {
   const date = new Date(value);
@@ -26,12 +32,25 @@ async function api<T>(path: string): Promise<T> {
   return body as T;
 }
 
+async function apiWrite<T>(path: string, method = "POST", body?: unknown): Promise<T> {
+  const response = await fetch(`/api/v1${path}`, {
+    method, cache: "no-store", headers: body ? { "Content-Type": "application/json" } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(payload?.detail || "Knowledge action could not be completed.");
+  return payload as T;
+}
+
 export default function AdminPage() {
   const [session, setSession] = useState<SessionUser | null>(null);
   const [overview, setOverview] = useState<Overview | null>(null);
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<{ owner: SessionUser; profiles: Profile[] } | null>(null);
+  const [sources, setSources] = useState<KnowledgeSource[]>([]);
+  const [selectedSource, setSelectedSource] = useState<KnowledgeSource | null>(null);
+  const [knowledgeBusy, setKnowledgeBusy] = useState(false);
   const [state, setState] = useState<"loading" | "signed_out" | "forbidden" | "ready" | "error">("loading");
   const [message, setMessage] = useState("");
 
@@ -48,6 +67,11 @@ export default function AdminPage() {
     setUsers(result.users);
   }
 
+  async function loadSources() {
+    const result = await api<{ sources: KnowledgeSource[] }>("/admin/knowledge/sources");
+    setSources(result.sources);
+  }
+
   useEffect(() => {
     let live = true;
     (async () => {
@@ -62,7 +86,7 @@ export default function AdminPage() {
         const nextOverview = await api<Overview>("/admin/overview");
         if (!live) return;
         setOverview(nextOverview);
-        await loadUsers("");
+        await Promise.all([loadUsers(""), loadSources()]);
         if (live) setState("ready");
       } catch (error) {
         if (!live) return;
@@ -89,6 +113,42 @@ export default function AdminPage() {
     } catch (error) { setMessage(error instanceof Error ? error.message : "Profiles could not be revealed."); }
   }
 
+  const reviewer = () => session?.name || session?.email || "VEDA Astro administrator";
+
+  async function registerBrihatJataka() {
+    setKnowledgeBusy(true);
+    try {
+      const source = await apiWrite<KnowledgeSource>("/admin/knowledge/sources/approved/brihat-jataka");
+      await loadSources(); setSelectedSource(source); setMessage("Verified Brihat Jataka source record is ready for private download.");
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Source could not be registered."); }
+    finally { setKnowledgeBusy(false); }
+  }
+
+  async function refreshSource(sourceId: string) {
+    const source = await api<KnowledgeSource>(`/admin/knowledge/sources/${encodeURIComponent(sourceId)}`);
+    setSelectedSource(source); await loadSources();
+  }
+
+  async function sourceAction(source: KnowledgeSource, action: "download" | "extract" | "index") {
+    setKnowledgeBusy(true);
+    try {
+      const query = action === "index" ? `?reviewer=${encodeURIComponent(reviewer())}` : "";
+      const result = await apiWrite<KnowledgeSource>(`/admin/knowledge/sources/${encodeURIComponent(source.id)}/${action}${query}`);
+      await refreshSource(result.id);
+      setMessage(action === "download" ? "Private PDF download complete. Extract it next." : action === "extract" ? "Draft text is ready for page-by-page review." : "Approved chunks were indexed with citations.");
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Knowledge action could not be completed."); }
+    finally { setKnowledgeBusy(false); }
+  }
+
+  async function reviewChunk(source: KnowledgeSource, chunk: KnowledgeChunk, status: "approved" | "rejected") {
+    setKnowledgeBusy(true);
+    try {
+      await apiWrite(`/admin/knowledge/sources/${encodeURIComponent(source.id)}/chunks/${encodeURIComponent(chunk.id)}`, "PATCH", { status, reviewer: reviewer(), chapter: chunk.chapter || null, topic: chunk.topic || null });
+      await refreshSource(source.id);
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Chunk review could not be saved."); }
+    finally { setKnowledgeBusy(false); }
+  }
+
   const signIn = () => window.location.assign(`/api/v1/auth/google/start?return_to=${encodeURIComponent("/admin")}`);
 
   return <main className="admin-page">
@@ -106,6 +166,11 @@ export default function AdminPage() {
         {!users.length ? <p className="admin-empty">No matching account was found.</p> : null}
       </div></section>
       {selected ? <section className="admin-profiles"><header><div><p>DECRYPTED PROFILE VIEW · AUDITED</p><h2>{selected.owner.name}</h2><span>{selected.owner.email}</span></div><button type="button" onClick={() => setSelected(null)}>Close details</button></header>{selected.profiles.length ? <div className="admin-profile-grid">{selected.profiles.map((profile) => <article key={profile.id}><h3>{profile.name}</h3><p>{profile.relationship}</p><dl><div><dt>Birth date & time</dt><dd>{profile.birth_datetime}</dd></div><div><dt>Birth place</dt><dd>{profile.place || "Not specified"}</dd></div><div><dt>Coordinates</dt><dd>{profile.latitude}, {profile.longitude}</dd></div><div><dt>Time zone</dt><dd>{profile.timezone}</dd></div><div><dt>Marital status</dt><dd>{profile.marital_status || "Not specified"}</dd></div><div><dt>Children status</dt><dd>{profile.children_status || "Not specified"}</dd></div><div><dt>Last updated</dt><dd>{displayDate(profile.updated_at)}</dd></div></dl></article>)}</div> : <p className="admin-empty">This account has no saved profiles.</p>}</section> : null}
+      <section className="admin-knowledge">
+        <header><div><p>REVIEWED KNOWLEDGE LIBRARY</p><h2>Public-domain source intake</h2><span>Only reviewed chunks can reach visitor chat.</span></div><button type="button" onClick={registerBrihatJataka} disabled={knowledgeBusy}>Register Brihat Jataka</button></header>
+        <div className="knowledge-source-list">{sources.map((source) => <article key={source.id}><div><b>{source.work_title}</b><span>{source.edition} · {source.text_language.toUpperCase()} · {source.status}</span><small>{source.chunk_counts?.draft || 0} draft · {source.chunk_counts?.approved || 0} approved · {source.chunk_counts?.indexed || 0} indexed</small></div><div className="knowledge-actions"><button type="button" onClick={() => refreshSource(source.id)} disabled={knowledgeBusy}>Review</button>{source.status === "registered" ? <button type="button" onClick={() => sourceAction(source, "download")} disabled={knowledgeBusy}>Download PDF</button> : null}{source.status === "downloaded" || source.status === "needs_ocr" ? <button type="button" onClick={() => sourceAction(source, "extract")} disabled={knowledgeBusy}>Extract text</button> : null}{(source.chunk_counts?.approved || 0) > 0 ? <button type="button" onClick={() => sourceAction(source, "index")} disabled={knowledgeBusy}>Index approved</button> : null}</div></article>)}{!sources.length ? <p className="admin-empty">No external source is registered yet. Registration never publishes a book.</p> : null}</div>
+      </section>
+      {selectedSource ? <section className="admin-knowledge admin-source-review"><header><div><p>SOURCE REVIEW · PRIVATE</p><h2>{selectedSource.work_title}</h2><span>{selectedSource.edition} · {selectedSource.license_reference}</span></div><button type="button" onClick={() => setSelectedSource(null)}>Close review</button></header><div className="knowledge-source-meta"><a href={selectedSource.source_url} target="_blank" rel="noreferrer">Open licence record ↗</a><span>SHA-256: {selectedSource.sha256 || "not downloaded"}</span><span>Pages: {selectedSource.page_count || "not extracted"}</span></div>{selectedSource.chunks?.length ? <div className="knowledge-chunks">{selectedSource.chunks.map((chunk) => <article key={chunk.id}><header><b>Pages {chunk.page_start}{chunk.page_end !== chunk.page_start ? `–${chunk.page_end}` : ""} · chunk {chunk.ordinal}</b><span>{chunk.status}</span></header><p>{chunk.text}</p><footer>{chunk.status === "draft" ? <><button type="button" onClick={() => reviewChunk(selectedSource, chunk, "approved")} disabled={knowledgeBusy}>Approve chunk</button><button type="button" onClick={() => reviewChunk(selectedSource, chunk, "rejected")} disabled={knowledgeBusy}>Reject</button></> : <span>Reviewed by {chunk.reviewer || "administrator"}</span>}</footer></article>)}</div> : <p className="admin-empty">Download the verified PDF, then extract draft text for page-by-page review. No source is live yet.</p>}</section> : null}
       {message ? <p className="admin-message">{message}</p> : null}
     </section> : null}
   </main>;

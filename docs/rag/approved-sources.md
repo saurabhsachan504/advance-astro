@@ -41,6 +41,21 @@ translator, topic, language, review date, editor, and whether it contains a
 claim that needs an explicit safety caveat. Keep the original source outside
 Qdrant unless its licence allows storage and retrieval.
 
+### Controlled book ingestion
+
+Book PDFs are handled only through the restricted admin source-library flow.
+Registering a source does not make it searchable. The service permits downloads
+only from approved HTTPS archive hosts, writes the PDF to private local storage,
+calculates its SHA-256 checksum, and extracts page-level draft passages. An
+administrator must approve each passage before it is embedded. Every indexed
+passage has a source/edition/page/licence/reviewer citation, and re-indexing the
+same passage updates its stable Qdrant record rather than adding a duplicate.
+
+The initial configured record is *The Brihat Jataka of Varaha Mihira*, N.
+Chidambaram Iyer, 1885 Foster Press edition, linked to its Wikimedia Commons
+Public Domain Mark record and Archive.org scan. This is a specific edition
+record, not permission to ingest other versions or translations of the work.
+
 ## Rule engine and RAG boundary
 
 Keep the two layers distinct:

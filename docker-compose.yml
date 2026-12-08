@@ -16,6 +16,7 @@ services:
     env_file: .env
     volumes:
       - ./data/ephemeris:/app/data/ephemeris:ro
+      - ./data/knowledge:/app/data/knowledge
     depends_on:
       postgres:
         condition: service_healthy

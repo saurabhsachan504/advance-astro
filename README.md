@@ -13,7 +13,7 @@ Privacy-first, self-hosted astrology application starter. It combines determinis
 
 1. A `.env` created from `.env.example`, with strong unique secrets.
 2. Swiss Ephemeris files in `data/ephemeris/` (or an explicitly documented package/data source).
-3. A commercially licensed knowledge corpus for retrieval; do not ingest copyrighted texts without permission.
+3. A knowledge corpus that you wrote, are licensed to use, or whose exact edition has a verified public-domain record; do not ingest copyrighted texts without permission.
 4. Validated palm/face models, an S3-compatible object-storage deployment, and a privacy/legal review. The supplied vision worker intentionally only performs image-quality and hand/face-presence checks; it does **not** claim to predict a future or recognise people.
 5. Authentication provider, HTTPS reverse proxy, backups, monitoring, and a security review.
 
@@ -149,7 +149,7 @@ creating event dates, or claiming guaranteed outcomes.
 RAG is included as a private Qdrant-backed retrieval layer. It requires a local OpenAI-compatible embedding server; it never needs a public AI API.
 
 1. Set `EMBEDDING_BASE_URL`, `EMBEDDING_MODEL`, and a strong `KNOWLEDGE_ADMIN_SECRET` in `.env`.
-2. Ingest only text that you wrote, own, or are licensed to use with `POST /v1/knowledge/chunks` and header `X-Knowledge-Secret`.
+2. Ingest only text that you wrote, own, are licensed to use, or whose exact edition has verified public-domain status. Original editorial chunks can use `POST /v1/knowledge/chunks` with `X-Knowledge-Secret`.
 3. Retrieve supporting passages with `POST /v1/knowledge/search`.
 
 ### Curated starter knowledge and source review
@@ -169,6 +169,27 @@ Every custom chunk can include `topic`, `language`, `source_url`, and
 (default `0.52`). Review the source, licence, and content rules in
 [docs/rag/approved-sources.md](./docs/rag/approved-sources.md) before expanding
 the collection.
+
+### Reviewed public-domain book workflow
+
+The restricted `/admin` dashboard has a separate **Public-domain source
+intake** area. It keeps source PDFs in `data/knowledge/` (mounted into the API
+but ignored by Git), and has this enforced lifecycle:
+
+`Registered → Downloaded → Extracted as draft chunks → Human-approved chunks → Indexed`
+
+The first preconfigured source is *The Brihat Jataka of Varaha Mihira*, N.
+Chidambaram Iyer, 1885 Foster Press edition. Its source record points to the
+Wikimedia Commons Public Domain Mark page and its Archive.org scan. An admin
+must still download the exact file, inspect each extracted page passage, and
+approve it before it can be searched by chat. The stored citation includes the
+edition, page, source URL, licence reference, reviewer, and review date.
+
+The initial migration creates `knowledge_sources` and
+`knowledge_source_chunks`; normal API startup runs it with `alembic upgrade
+head`. English PDFs with native text can be extracted directly. Image-only,
+Sanskrit, or Marathi scans deliberately stop at `needs_ocr` until an OCR output
+has been reviewed instead of silently indexing uncertain text.
 
 ### Chat quality evaluation
 

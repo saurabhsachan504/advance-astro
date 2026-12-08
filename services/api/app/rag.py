@@ -262,6 +262,7 @@ async def ingest_chunk(
     source_url: str | None = None,
     editorial_status: str = "approved",
     citation: dict[str, Any] | None = None,
+    record_key: str | None = None,
 ) -> str:
     normalized_citation = normalize_citation_metadata(
         citation,
@@ -272,9 +273,13 @@ async def ingest_chunk(
     )
     if editorial_status == "approved":
         require_publishable_citation(normalized_citation)
-    vector = await _embed(text, settings); await _ensure_collection(len(vector), settings); point_id = str(uuid4())
+    vector = await _embed(text, settings); await _ensure_collection(len(vector), settings)
+    # Source-library chunks are reprocessed after corrections. Give those a
+    # deterministic point id so a re-index updates the passage rather than
+    # duplicating it in visitor retrieval.
+    point_id = str(uuid5(NAMESPACE_URL, f"veda-astro:{record_key}")) if record_key else str(uuid4())
     async with httpx.AsyncClient(timeout=30) as client:
-        response = await client.put(f"{settings.qdrant_url.rstrip('/')}/collections/{COLLECTION}/points", json={"points": [{"id": point_id, "vector": vector, "payload": {"text": text, "source": source, "section": section or "", "topic": topic or "", "language": language, "source_url": normalized_citation.get("source_url") or "", "citation": normalized_citation, "citation_metadata_version": normalized_citation["metadata_version"], "editorial_status": editorial_status}}]})
+        response = await client.put(f"{settings.qdrant_url.rstrip('/')}/collections/{COLLECTION}/points", json={"points": [{"id": point_id, "vector": vector, "payload": {"text": text, "source": source, "section": section or "", "topic": topic or "", "language": language, "source_url": normalized_citation.get("source_url") or "", "citation": normalized_citation, "citation_metadata_version": normalized_citation["metadata_version"], "editorial_status": editorial_status, "record_key": record_key or ""}}]})
         response.raise_for_status()
     return point_id
 

@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     embedding_api_key: str | None = None
     knowledge_admin_secret: str | None = None
     knowledge_min_score: float = Field(default=0.52, ge=0, le=1)
+    knowledge_storage_dir: Path = Path("/app/data/knowledge")
+    knowledge_max_pdf_bytes: int = Field(default=55 * 1024 * 1024, ge=1_048_576, le=250 * 1024 * 1024)
     # Google is the only end-user authentication provider.  Keep these unset
     # until a Google Cloud OAuth "Web application" client is configured.
     google_oauth_client_id: str | None = None
