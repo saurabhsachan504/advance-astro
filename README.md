@@ -176,7 +176,7 @@ The restricted `/admin` dashboard has a separate **Public-domain source
 intake** area. It keeps source PDFs in `data/knowledge/` (mounted into the API
 but ignored by Git), and has this enforced lifecycle:
 
-`Registered → Downloaded → Extracted as draft chunks → Human-approved chunks → Indexed`
+`Registered → Downloaded → Text-quality check → (English OCR when required) → Draft chunks → Human-approved chunks → Indexed`
 
 The first preconfigured source is *The Brihat Jataka of Varaha Mihira*, N.
 Chidambaram Iyer, 1885 Foster Press edition. Its source record points to the
@@ -187,9 +187,15 @@ edition, page, source URL, licence reference, reviewer, and review date.
 
 The initial migration creates `knowledge_sources` and
 `knowledge_source_chunks`; normal API startup runs it with `alembic upgrade
-head`. English PDFs with native text can be extracted directly. Image-only,
-Sanskrit, or Marathi scans deliberately stop at `needs_ocr` until an OCR output
-has been reviewed instead of silently indexing uncertain text.
+head`. A quality check blocks damaged native PDF text (for example, joined
+words or decoding errors) before it creates any review drafts. For a verified
+English source, an admin can run **English OCR**: it starts as a private
+server-side job, so browser/proxy request timeouts cannot interrupt a long
+scan. The OCR PDF is stored privately alongside, never instead of, the
+original PDF. It must pass the same quality check and still be approved page by
+page. Sanskrit or Marathi scans
+remain blocked at `needs_ocr` until their language-specific OCR is implemented
+and reviewed.
 
 ### Chat quality evaluation
 

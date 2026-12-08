@@ -46,10 +46,14 @@ Qdrant unless its licence allows storage and retrieval.
 Book PDFs are handled only through the restricted admin source-library flow.
 Registering a source does not make it searchable. The service permits downloads
 only from approved HTTPS archive hosts, writes the PDF to private local storage,
-calculates its SHA-256 checksum, and extracts page-level draft passages. An
-administrator must approve each passage before it is embedded. Every indexed
-passage has a source/edition/page/licence/reviewer citation, and re-indexing the
-same passage updates its stable Qdrant record rather than adding a duplicate.
+calculates its SHA-256 checksum, and checks native extraction quality before it
+creates page-level draft passages. A failed native text layer cannot reach the
+review queue. For verified English sources, the administrator can generate a
+separate private OCR PDF and extract it again; the original archive PDF remains
+unchanged. An administrator must approve each passage before it is embedded.
+Every indexed passage has a source/edition/page/licence/reviewer citation, and
+re-indexing the same passage updates its stable Qdrant record rather than adding
+a duplicate.
 
 The initial configured record is *The Brihat Jataka of Varaha Mihira*, N.
 Chidambaram Iyer, 1885 Foster Press edition, linked to its Wikimedia Commons

@@ -11,6 +11,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import Path
+import subprocess
 from urllib.parse import urlparse
 from uuid import uuid4
 import re
@@ -56,6 +57,8 @@ def _serialize_source(source: KnowledgeSource, *, include_chunks: bool = False) 
         "license_status": source.license_status, "source_url": source.source_url,
         "license_reference": source.license_reference, "sha256": source.sha256,
         "file_size_bytes": source.file_size_bytes, "page_count": source.page_count,
+        "ocr_available": bool(source.ocr_storage_key), "ocr_sha256": source.ocr_sha256,
+        "ocr_page_count": source.ocr_page_count, "text_quality_status": source.text_quality_status,
         "status": source.status, "reviewer": source.reviewer,
         "reviewed_on": source.reviewed_on.isoformat() if source.reviewed_on else None,
         "review_notes": source.review_notes,
@@ -146,6 +149,25 @@ def _document_path(source: KnowledgeSource, settings: Settings) -> Path:
     return path
 
 
+def _ocr_document_path(source: KnowledgeSource, settings: Settings) -> Path | None:
+    """Return the private OCR derivative, never replacing the archived original."""
+    if not source.ocr_storage_key:
+        return None
+    storage_dir = settings.knowledge_storage_dir.resolve()
+    path = (storage_dir / source.ocr_storage_key).resolve()
+    if storage_dir not in path.parents:
+        raise HTTPException(status_code=500, detail="Invalid OCR storage path")
+    return path
+
+
+def _file_sha256(path: Path) -> str:
+    digest = sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
 async def download_source(source_id: str, settings: Settings) -> dict:
     with SessionLocal() as db:
         source = db.get(KnowledgeSource, source_id)
@@ -204,15 +226,24 @@ async def download_source(source_id: str, settings: Settings) -> dict:
     with SessionLocal() as db:
         source = db.get(KnowledgeSource, source_id)
         assert source is not None
+        old_ocr_key = source.ocr_storage_key
         source.storage_key = path.name
         source.sha256 = digest.hexdigest()
         source.file_size_bytes = written
         source.page_count = page_count
+        source.ocr_storage_key = None
+        source.ocr_sha256 = None
+        source.ocr_page_count = None
+        source.text_quality_status = "unassessed"
         source.status = "downloaded"
         source.updated_at = _now()
+        db.execute(delete(KnowledgeSourceChunk).where(KnowledgeSourceChunk.source_id == source_id))
         db.commit()
         db.refresh(source)
-        return _serialize_source(source)
+        result = _serialize_source(source)
+    if old_ocr_key:
+        (settings.knowledge_storage_dir.resolve() / old_ocr_key).unlink(missing_ok=True)
+    return result
 
 
 def _split_page(text: str, max_chars: int = 3200) -> list[str]:
@@ -235,22 +266,195 @@ def _split_page(text: str, max_chars: int = 3200) -> list[str]:
     return [part for part in parts if len(part) >= 30]
 
 
+_LONG_MERGED_WORD = re.compile(r"[A-Za-z]{26,}")
+_MOJIBAKE = re.compile(r"(?:Â|Ã|â(?:€|€™|€˜|€œ|€))")
+
+
+def assess_text_quality(pages: list[tuple[int, str]]) -> dict[str, int | float | bool]:
+    """Reject a broken PDF text layer before it can become RAG draft content.
+
+    Historical scans often have a nominal text layer that joins whole sentences
+    together or contains bad character decoding.  A non-empty extraction is not
+    therefore enough evidence that a human can safely review or cite it.
+    """
+    substantive = [text for _, text in pages if len(text.strip()) >= 80]
+    bad_pages = 0
+    mojibake = 0
+    merged_runs = 0
+    for text in substantive:
+        page_mojibake = len(_MOJIBAKE.findall(text))
+        page_merged_runs = len(_LONG_MERGED_WORD.findall(text))
+        space_ratio = sum(character.isspace() for character in text) / max(len(text), 1)
+        mojibake += page_mojibake
+        merged_runs += page_merged_runs
+        if page_mojibake >= 2 or (page_merged_runs >= 2 and space_ratio < 0.10):
+            bad_pages += 1
+    page_count = len(pages)
+    substantive_count = len(substantive)
+    bad_ratio = bad_pages / max(substantive_count, 1)
+    passed = substantive_count > 0 and bad_ratio <= 0.05
+    return {
+        "passed": passed,
+        "page_count": page_count,
+        "substantive_pages": substantive_count,
+        "bad_pages": bad_pages,
+        "bad_page_ratio": round(bad_ratio, 4),
+        "mojibake_markers": mojibake,
+        "merged_word_runs": merged_runs,
+    }
+
+
+def _quality_failure_note(quality: dict[str, int | float | bool], method: str) -> str:
+    return (
+        f"{method} extraction failed the text-quality check: "
+        f"{quality['bad_pages']} of {quality['substantive_pages']} substantive pages had merged words or character-decoding errors. "
+        "No draft chunks were retained. Run English OCR before review."
+    )
+
+
+def begin_english_ocr(source_id: str, settings: Settings) -> dict:
+    """Reserve one source for a non-blocking private English OCR job."""
+    with SessionLocal() as db:
+        source = db.get(KnowledgeSource, source_id)
+        if source is None:
+            raise HTTPException(status_code=404, detail="Knowledge source was not found")
+        if source.text_language != "en":
+            raise HTTPException(status_code=422, detail="Only English OCR is enabled for this source")
+        if source.status == "ocr_processing":
+            raise HTTPException(status_code=409, detail="English OCR is already running for this source")
+        if source.status == "indexed":
+            raise HTTPException(status_code=409, detail="An indexed source cannot be replaced with OCR output")
+        reviewed = db.scalar(select(KnowledgeSourceChunk.id).where(
+            KnowledgeSourceChunk.source_id == source_id,
+            KnowledgeSourceChunk.status.in_(("approved", "indexed")),
+        ))
+        if reviewed:
+            raise HTTPException(status_code=409, detail="Reviewed chunks cannot be replaced by OCR; register a new source revision instead")
+        original_path = _document_path(source, settings)
+        if not original_path.exists():
+            raise HTTPException(status_code=409, detail="Download the verified PDF before running OCR")
+        source.status = "ocr_processing"
+        source.review_notes = "English OCR is running privately. The original PDF remains unchanged."
+        source.updated_at = _now()
+        db.commit()
+        db.refresh(source)
+        return _serialize_source(source)
+
+
+def run_english_ocr(source_id: str, settings: Settings) -> dict:
+    """Create a separate, private English OCR PDF from a verified original."""
+    with SessionLocal() as db:
+        source = db.get(KnowledgeSource, source_id)
+        if source is None:
+            raise HTTPException(status_code=404, detail="Knowledge source was not found")
+        if source.status != "ocr_processing":
+            raise HTTPException(status_code=409, detail="English OCR was not queued for this source")
+        original_path = _document_path(source, settings)
+        if not original_path.exists():
+            raise HTTPException(status_code=409, detail="Download the verified PDF before running OCR")
+        storage_dir = settings.knowledge_storage_dir.resolve()
+        output_path = storage_dir / f"{source.id}.ocr.pdf"
+        temporary_path = storage_dir / f"{source.id}.ocr.pdf.part"
+
+    temporary_path.unlink(missing_ok=True)
+    try:
+        completed = subprocess.run(
+            [
+                "ocrmypdf", "--force-ocr", "--deskew", "--rotate-pages", "--output-type", "pdf",
+                "--language", "eng", str(original_path), str(temporary_path),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=settings.knowledge_ocr_timeout_seconds,
+            check=False,
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail="English OCR is not installed in the API container") from exc
+    except subprocess.TimeoutExpired as exc:
+        temporary_path.unlink(missing_ok=True)
+        raise HTTPException(status_code=504, detail="English OCR timed out; the original PDF remains unchanged") from exc
+
+    if completed.returncode != 0 or not temporary_path.exists():
+        temporary_path.unlink(missing_ok=True)
+        raise HTTPException(status_code=422, detail="English OCR could not produce a readable private PDF")
+    if temporary_path.stat().st_size > settings.knowledge_max_pdf_bytes:
+        temporary_path.unlink(missing_ok=True)
+        raise HTTPException(status_code=413, detail="OCR output exceeds the configured private storage limit")
+    try:
+        with temporary_path.open("rb") as handle:
+            if handle.read(5) != b"%PDF-":
+                raise ValueError("missing PDF signature")
+        ocr_page_count = len(PdfReader(str(temporary_path)).pages)
+    except Exception as exc:
+        temporary_path.unlink(missing_ok=True)
+        raise HTTPException(status_code=422, detail="English OCR output could not be validated") from exc
+
+    temporary_path.replace(output_path)
+    with SessionLocal() as db:
+        source = db.get(KnowledgeSource, source_id)
+        assert source is not None
+        db.execute(delete(KnowledgeSourceChunk).where(KnowledgeSourceChunk.source_id == source_id))
+        source.ocr_storage_key = output_path.name
+        source.ocr_sha256 = _file_sha256(output_path)
+        source.ocr_page_count = ocr_page_count
+        source.text_quality_status = "ocr_generated"
+        source.status = "ocr_ready"
+        source.review_notes = "English OCR PDF generated privately. Extract its text next; no source content is live."
+        source.updated_at = _now()
+        db.commit()
+        db.refresh(source)
+        return _serialize_source(source)
+
+
+def run_english_ocr_job(source_id: str, settings: Settings) -> None:
+    """Run after the admin request returns, so a long scan does not time out."""
+    try:
+        run_english_ocr(source_id, settings)
+    except Exception:
+        with SessionLocal() as db:
+            source = db.get(KnowledgeSource, source_id)
+            if source is not None and source.status == "ocr_processing":
+                source.status = "needs_ocr"
+                source.text_quality_status = "needs_ocr"
+                source.review_notes = (
+                    "English OCR did not finish. The original PDF is unchanged; "
+                    "check API logs and retry the private OCR job."
+                )
+                source.updated_at = _now()
+                db.commit()
+
+
 def extract_source(source_id: str, settings: Settings) -> dict:
     with SessionLocal() as db:
         source = db.get(KnowledgeSource, source_id)
         if source is None:
             raise HTTPException(status_code=404, detail="Knowledge source was not found")
-        if source.status not in {"downloaded", "needs_ocr", "review"}:
+        if source.status not in {"downloaded", "needs_ocr", "ocr_ready"}:
             raise HTTPException(status_code=409, detail="Download the approved PDF before extracting it")
-        path = _document_path(source, settings)
+        path = _ocr_document_path(source, settings) or _document_path(source, settings)
         if not path.exists():
             raise HTTPException(status_code=409, detail="Knowledge PDF is not available in private storage")
+        extraction_method = "OCR" if source.ocr_storage_key else "Native PDF"
 
     try:
         reader = PdfReader(str(path))
         pages = [(index + 1, page.extract_text() or "") for index, page in enumerate(reader.pages)]
     except Exception as exc:  # pypdf uses several parser-specific exception classes.
         raise HTTPException(status_code=422, detail="PDF text extraction failed; manual OCR is required") from exc
+
+    quality = assess_text_quality(pages)
+    if not quality["passed"]:
+        with SessionLocal() as db:
+            source = db.get(KnowledgeSource, source_id)
+            assert source is not None
+            db.execute(delete(KnowledgeSourceChunk).where(KnowledgeSourceChunk.source_id == source_id))
+            source.status = "needs_ocr"
+            source.text_quality_status = "needs_ocr"
+            source.review_notes = _quality_failure_note(quality, extraction_method)
+            source.updated_at = _now()
+            db.commit()
+            db.refresh(source)
+            return {**_serialize_source(source), "extracted_chunks": 0, "quality": quality}
 
     chunks: list[tuple[int, str]] = []
     for page_number, page_text in pages:
@@ -267,10 +471,16 @@ def extract_source(source_id: str, settings: Settings) -> dict:
                 status="draft",
             ))
         source.status = "review" if chunks else "needs_ocr"
+        source.text_quality_status = "passed" if chunks else "needs_ocr"
+        source.review_notes = (
+            f"{extraction_method} text passed the automated quality check. "
+            "Draft chunks still require page-by-page human approval before indexing."
+            if chunks else "No substantive text was extracted. Run English OCR before review."
+        )
         source.updated_at = _now()
         db.commit()
         db.refresh(source)
-        return {**_serialize_source(source), "extracted_chunks": len(chunks)}
+        return {**_serialize_source(source), "extracted_chunks": len(chunks), "quality": quality}
 
 
 def review_chunk(source_id: str, chunk_id: str, payload: dict) -> dict:

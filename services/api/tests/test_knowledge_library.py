@@ -7,6 +7,7 @@ from app.knowledge_library import (
     _is_approved_download_host,
     _split_page,
     _validate_source_urls,
+    assess_text_quality,
 )
 
 
@@ -42,3 +43,23 @@ def test_page_splitter_keeps_small_passages_and_splits_large_ones():
 
     assert len(passages) > 1
     assert all(30 <= len(passage) <= 400 for passage in passages)
+
+
+def test_text_quality_check_blocks_merged_or_mojibake_pdf_text_layers():
+    broken = "BRIHATJATAKA.MercuryandSaturnarethefriendsofVenusâ€™andJupiter." * 12
+    quality = assess_text_quality([(1, broken), (2, broken)])
+
+    assert quality["passed"] is False
+    assert quality["bad_pages"] == 2
+    assert quality["merged_word_runs"] >= 2
+
+
+def test_text_quality_check_accepts_readable_english_pages():
+    readable = (
+        "This readable historical page contains individual words, normal punctuation, and a clear sentence. "
+        "It can be reviewed by an administrator before any passage is approved for retrieval. "
+    ) * 4
+    quality = assess_text_quality([(1, readable), (2, readable)])
+
+    assert quality["passed"] is True
+    assert quality["bad_pages"] == 0

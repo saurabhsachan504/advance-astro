@@ -17,6 +17,7 @@
 .knowledge-actions button { padding: 7px 9px; }
 .knowledge-source-meta { flex-wrap: wrap; gap: 10px 18px; margin: 14px 0; padding: 10px 0; border-top: 1px solid #eee7f8; border-bottom: 1px solid #eee7f8; }
 .knowledge-source-meta a { color: #6820b3; font-weight: 700; }
+.knowledge-quality-note { margin: 14px 0; padding: 10px 12px; border-left: 3px solid #8d2fe0; background: #f8f3ff; color: #42315e; font-size: .8rem; line-height: 1.5; }
 .knowledge-chunks { display: grid; gap: 12px; max-height: 680px; overflow: auto; padding-right: 4px; }
 .knowledge-chunks article { padding: 14px; border: 1px solid #ddd0f2; border-radius: 10px; background: #fcfbff; }
 .knowledge-chunks article > header b { color: #202a49; font-size: .78rem; }

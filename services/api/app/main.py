@@ -1,6 +1,6 @@
 import hmac
 from datetime import datetime
-from fastapi import FastAPI, File, Form, Header, HTTPException, Query, Request, Response, UploadFile
+from fastapi import BackgroundTasks, FastAPI, File, Form, Header, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
 from .advanced import gochar, gochar_dashboard, jaimini, kp_studio, kundli, matchmaking, muhurat, panchang, panchang_month, prashna, strengths, varshaphal, vimshottari_dasha
@@ -35,7 +35,7 @@ from .knowledge_seed import (
     STARTER_KNOWLEDGE_VERSION,
 )
 from .rag import ingest_chunk, ingest_curated_records, retrieve
-from .knowledge_library import download_source, extract_source, get_source, index_approved_chunks, list_sources, register_brihat_jataka, register_source, review_chunk
+from .knowledge_library import begin_english_ocr, download_source, extract_source, get_source, index_approved_chunks, list_sources, register_brihat_jataka, register_source, review_chunk, run_english_ocr_job
 from .reports import chart_report, premium_report
 from .profile_storage import create_profile, delete_profile, ensure_profile_owner, import_profiles, list_profiles, update_profile
 from .privacy_controls import delete_account_data, export_account_data
@@ -204,6 +204,15 @@ def admin_extract_knowledge_source(source_id: str, request: Request) -> dict:
     admin = require_admin(request, settings)
     result = extract_source(source_id, settings)
     record_admin_action(str(admin["id"]), "knowledge_source_extracted")
+    return result
+
+
+@app.post("/v1/admin/knowledge/sources/{source_id}/ocr/english")
+def admin_ocr_knowledge_source(source_id: str, request: Request, background_tasks: BackgroundTasks) -> dict:
+    admin = require_admin(request, settings)
+    result = begin_english_ocr(source_id, settings)
+    background_tasks.add_task(run_english_ocr_job, source_id, settings)
+    record_admin_action(str(admin["id"]), "knowledge_source_english_ocr_started")
     return result
 
 
