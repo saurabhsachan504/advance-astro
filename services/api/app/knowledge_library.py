@@ -543,11 +543,13 @@ def run_english_ocr(source_id: str, settings: Settings) -> dict:
     try:
         completed = subprocess.run(
             [
-                "ocrmypdf", "--force-ocr", "--deskew", "--rotate-pages", "--output-type", "pdf",
-                # OCRmyPDF's optimizer reduces private archive use without changing
-                # the original source PDF. Quality 70 keeps the scanned English
-                # pages reviewable while avoiding an unnecessarily large derivative.
-                "--optimize", "2", "--jpeg-quality", "70", "--language", "eng",
+                "ocrmypdf", "--force-ocr", "--deskew", "--rotate-pages", "--output-type", "pdfa",
+                # The review derivative is private and the original remains
+                # untouched. PDF/A plus OCRmyPDF's strongest supported
+                # optimizer prevents long, high-resolution archive scans from
+                # expanding beyond the private-storage cap while keeping pages
+                # legible for page comparison and text extraction.
+                "--optimize", "3", "--jpeg-quality", "55", "--png-quality", "55", "--language", "eng",
                 str(original_path), str(temporary_path),
             ],
             capture_output=True,
