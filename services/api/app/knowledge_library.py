@@ -383,6 +383,16 @@ def run_english_ocr(source_id: str, settings: Settings) -> dict:
         raise HTTPException(status_code=504, detail="English OCR timed out; the original PDF remains unchanged") from exc
 
     if completed.returncode != 0 or not temporary_path.exists():
+        # Keep the browser response generic, but retain OCRmyPDF's diagnostic in
+        # the private API logs. This makes a failed long-running job actionable
+        # without disclosing document details to a visitor-facing surface.
+        diagnostic = (completed.stderr or completed.stdout or "no diagnostic output").strip()
+        logger.warning(
+            "Private English OCR produced no usable PDF for source %s (exit %s): %s",
+            source_id,
+            completed.returncode,
+            diagnostic[-4_000:],
+        )
         temporary_path.unlink(missing_ok=True)
         raise HTTPException(status_code=422, detail="English OCR could not produce a readable private PDF")
     if temporary_path.stat().st_size > settings.knowledge_max_ocr_bytes:
