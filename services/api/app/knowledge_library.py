@@ -16,6 +16,7 @@ import logging
 from urllib.parse import urlparse
 from uuid import uuid4
 import re
+from xml.etree import ElementTree
 
 import httpx
 from fastapi import HTTPException
@@ -111,6 +112,17 @@ SARVARTHA_CHINTAMANI_SOURCE = {
     "license_reference": "1899 English translation; public-domain status verified from its publication date and Internet Archive source record. This verified scan contains Chapters I-III only.",
 }
 
+# A few Internet Archive records publish a page-addressable DjVu XML text
+# layer alongside their PDF.  Use it only when it belongs to the same verified
+# source record and preserve the original PDF for private page comparison.
+NATIVE_PAGE_TEXT_URLS = {
+    SARVARTHA_CHINTAMANI_SOURCE["slug"]: (
+        "https://archive.org/download/Astrology_Books_by_B_Suryanarayana_Row/"
+        "Sarvartha%20Chintamani%20with%20English%20Translation%20-%20"
+        "B%20Suryanarayana%20Row%201899_djvu.xml"
+    ),
+}
+
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
@@ -127,6 +139,7 @@ def _serialize_source(source: KnowledgeSource, *, include_chunks: bool = False) 
         "file_size_bytes": source.file_size_bytes, "page_count": source.page_count,
         "ocr_available": bool(source.ocr_storage_key), "ocr_sha256": source.ocr_sha256,
         "ocr_page_count": source.ocr_page_count, "text_quality_status": source.text_quality_status,
+        "native_text_available": source.slug in NATIVE_PAGE_TEXT_URLS,
         "status": source.status, "reviewer": source.reviewer,
         "reviewed_on": source.reviewed_on.isoformat() if source.reviewed_on else None,
         "review_notes": source.review_notes,
@@ -235,6 +248,42 @@ def _is_approved_download_host(hostname: str | None) -> bool:
     return bool(hostname) and (
         hostname in APPROVED_DOWNLOAD_HOSTS or hostname.endswith(".archive.org")
     )
+
+
+def _native_page_text_url(source: KnowledgeSource) -> str | None:
+    """Return a verified, page-addressable archive text layer when configured."""
+    return NATIVE_PAGE_TEXT_URLS.get(source.slug)
+
+
+def _parse_djvu_xml_pages(document: bytes) -> list[tuple[int, str]]:
+    """Convert Internet Archive DjVu XML into one auditable text record per page."""
+    try:
+        root = ElementTree.fromstring(document)
+    except ElementTree.ParseError as exc:
+        raise HTTPException(status_code=422, detail="Verified archive native text could not be parsed") from exc
+    pages = []
+    for page_number, page in enumerate(root.findall("./BODY/OBJECT"), start=1):
+        text = " ".join((word.text or "").strip() for word in page.findall(".//WORD")).strip()
+        pages.append((page_number, text))
+    if not pages:
+        raise HTTPException(status_code=422, detail="Verified archive native text contained no page records")
+    return pages
+
+
+def _fetch_native_page_text(url: str) -> list[tuple[int, str]]:
+    """Fetch a bounded private copy of a verified Archive DjVu XML text layer."""
+    _validate_source_urls(url, url)
+    try:
+        with httpx.Client(timeout=httpx.Timeout(90, connect=15), follow_redirects=True) as client:
+            response = client.get(url)
+            response.raise_for_status()
+            if not _is_approved_download_host(response.url.host):
+                raise HTTPException(status_code=422, detail="Verified archive native text redirected outside the permitted archive hosts")
+            if len(response.content) > 32 * 1024 * 1024:
+                raise HTTPException(status_code=413, detail="Verified archive native text exceeds the private review size limit")
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail="Verified archive native text could not be downloaded") from exc
+    return _parse_djvu_xml_pages(response.content)
 
 
 def _document_path(source: KnowledgeSource, settings: Settings) -> Path:
@@ -711,17 +760,36 @@ def extract_source(source_id: str, settings: Settings) -> dict:
         source = db.get(KnowledgeSource, source_id)
         if source is None:
             raise HTTPException(status_code=404, detail="Knowledge source was not found")
-        if source.status not in {"downloaded", "needs_ocr", "ocr_ready"}:
+        native_text_url = _native_page_text_url(source)
+        permitted_statuses = {"downloaded", "needs_ocr", "ocr_ready"}
+        if native_text_url:
+            # A verified native text layer may replace only unreviewed drafts.
+            # Once anything has been approved, a new source revision is needed.
+            permitted_statuses.add("review")
+        if source.status not in permitted_statuses:
             raise HTTPException(status_code=409, detail="Download the approved PDF before extracting it")
-        path = _ocr_document_path(source, settings) or _document_path(source, settings)
-        if not path.exists():
+        original_path = _document_path(source, settings)
+        if not original_path.exists():
             raise HTTPException(status_code=409, detail="Knowledge PDF is not available in private storage")
-        extraction_method = "OCR" if source.ocr_storage_key else "Native PDF"
+        reviewed = db.scalar(select(KnowledgeSourceChunk.id).where(
+            KnowledgeSourceChunk.source_id == source_id,
+            KnowledgeSourceChunk.status.in_(("approved", "indexed")),
+        ))
+        if reviewed:
+            raise HTTPException(status_code=409, detail="Approved chunks cannot be replaced; register a new source revision instead")
+        path = _ocr_document_path(source, settings) or original_path
+        prior_ocr_path = _ocr_document_path(source, settings) if native_text_url else None
+        extraction_method = "Verified Archive native text" if native_text_url else ("OCR" if source.ocr_storage_key else "Native PDF")
 
     try:
-        reader = PdfReader(str(path))
-        raw_pages = [(index + 1, page.extract_text() or "") for index, page in enumerate(reader.pages)]
+        if native_text_url:
+            raw_pages = _fetch_native_page_text(native_text_url)
+        else:
+            reader = PdfReader(str(path))
+            raw_pages = [(index + 1, page.extract_text() or "") for index, page in enumerate(reader.pages)]
     except Exception as exc:  # pypdf uses several parser-specific exception classes.
+        if isinstance(exc, HTTPException):
+            raise
         raise HTTPException(status_code=422, detail="PDF text extraction failed; manual OCR is required") from exc
 
     pages = [(page_number, clean_ocr_text(text)) for page_number, text in raw_pages]
@@ -750,6 +818,12 @@ def extract_source(source_id: str, settings: Settings) -> dict:
         source = db.get(KnowledgeSource, source_id)
         assert source is not None
         source.page_count = len(pages)
+        if native_text_url:
+            # The native layer replaces the failed private OCR derivative; the
+            # verified original PDF remains in storage for page previews.
+            source.ocr_storage_key = None
+            source.ocr_sha256 = None
+            source.ocr_page_count = None
         db.execute(delete(KnowledgeSourceChunk).where(KnowledgeSourceChunk.source_id == source_id))
         auto_rejected = 0
         for ordinal, (page_number, raw_text, text) in enumerate(chunks, start=1):
@@ -776,7 +850,10 @@ def extract_source(source_id: str, settings: Settings) -> dict:
         source.updated_at = _now()
         db.commit()
         db.refresh(source)
-        return {**_serialize_source(source), "extracted_chunks": len(chunks), "quality": quality}
+        result = {**_serialize_source(source), "extracted_chunks": len(chunks), "quality": quality}
+    if prior_ocr_path:
+        prior_ocr_path.unlink(missing_ok=True)
+    return result
 
 
 def prepare_clean_review(source_id: str) -> dict:

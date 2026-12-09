@@ -7,10 +7,12 @@ from app.knowledge_library import (
     BRIHAT_JATAKA_SOURCE,
     BRIHAT_SAMHITA_SOURCE,
     JATAKA_CHANDRIKA_SOURCE,
+    NATIVE_PAGE_TEXT_URLS,
     OCR_MAX_IMAGE_MPIXELS,
     SARVARTHA_CHINTAMANI_SOURCE,
     _is_approved_download_host,
     _automatic_approval_hold_reason,
+    _parse_djvu_xml_pages,
     _split_page,
     _validate_source_urls,
     assess_text_quality,
@@ -69,6 +71,22 @@ def test_sarvartha_chintamani_seed_records_its_limited_verified_english_scope():
     assert "Chapters I-III only" in source["license_reference"]
     assert source["download_url"].startswith("https://archive.org/download/")
     _validate_source_urls(source["source_url"], source["download_url"])
+
+
+def test_sarvartha_uses_the_verified_archive_native_page_text_layer():
+    native_text_url = NATIVE_PAGE_TEXT_URLS[SARVARTHA_CHINTAMANI_SOURCE["slug"]]
+
+    assert native_text_url.endswith("_djvu.xml")
+    _validate_source_urls(native_text_url, native_text_url)
+
+
+def test_djvu_xml_parser_preserves_page_boundaries_and_words():
+    document = b"""<?xml version='1.0'?><DjVuXML><BODY>
+    <OBJECT><HIDDENTEXT><PAGECOLUMN><WORD>First</WORD><WORD>page.</WORD></PAGECOLUMN></HIDDENTEXT></OBJECT>
+    <OBJECT><HIDDENTEXT><PAGECOLUMN><WORD>Second</WORD><WORD>page.</WORD></PAGECOLUMN></HIDDENTEXT></OBJECT>
+    </BODY></DjVuXML>"""
+
+    assert _parse_djvu_xml_pages(document) == [(1, "First page."), (2, "Second page.")]
 
 
 def test_source_downloads_are_limited_to_verified_archive_hosts():

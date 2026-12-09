@@ -62,8 +62,10 @@ Mihira*, N. Chidambaram Iyer, 1884 South Indian Press edition;
 translation credited to B. Suryanarain Row, 1900 edition; and *Sarvartha
 Chintamani*, Venkatesa Daivajna, translated by B. Suryanarain Row, 1899.
 The Sarvartha record is explicitly limited to Chapters I-III, the scope of its
-verified English scan. Each record is tied to its specified provenance and scan
-file. These are specific edition records, not permission to ingest other
+verified English scan. Its page-addressable native DjVu text layer is used for
+private extraction in preference to a degraded local OCR result; the original
+PDF remains the private source-page record. Each record is tied to its specified
+provenance and scan file. These are specific edition records, not permission to ingest other
 versions or translations of those works.
 
 ## Rule engine and RAG boundary
