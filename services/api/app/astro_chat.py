@@ -2398,24 +2398,6 @@ def _timing_subject(timing: dict[str, Any], hindi: bool) -> str:
     return domain or "this question"
 
 
-def _jupiter_gochar_house(gochar_context: dict[str, Any] | None) -> int | None:
-    """Return Guru's calculated whole-sign house for a transit snapshot."""
-    if not gochar_context:
-        return None
-    for planet in gochar_context.get("planets", []):
-        house = planet.get("house_from_lagna")
-        if planet.get("name") == "Jupiter" and isinstance(house, int):
-            return house
-    return None
-
-
-def _has_relevant_jupiter_gochar(
-    timing: dict[str, Any], current_gochar: dict[str, Any] | None,
-) -> bool:
-    """Use Guru-gochar wording only when its calculated house is relevant."""
-    return _jupiter_gochar_house(current_gochar) in {int(house) for house in timing.get("relevant_houses", [])}
-
-
 def _timing_addendum(
     timing: dict[str, Any] | None,
     response_language: str,
@@ -2435,36 +2417,26 @@ def _timing_addendum(
         if broad_window:
             window = _format_timing_window(str(broad_window["start"]), str(broad_window["end"]), hindi)
             return (
-                f"उपलब्ध दशा-गणना के हिसाब से, {window} {subject} के लिए व्यापक अनुकूल संभावना बनती है।"
+                f"दशा के हिसाब से, {window} {subject} के लिए व्यापक अनुकूल संभावना बनती है।"
                 if hindi else
                 f"A broad possibility for {subject} is visible {window}."
             )
         return ""
 
     selected = windows[0]
-    start = _format_timing_boundary(str(selected["start"]), hindi)
     window = _format_timing_window(str(selected["start"]), str(selected["end"]), hindi)
     if hindi:
         domain = str(timing.get("domain") or "")
         question_focus = str(timing.get("question_focus") or domain)
-        forecast_gochar = timing.get("forecast_gochar") or current_gochar
-        jupiter_house = _jupiter_gochar_house(forecast_gochar)
-        dasha_basis = (
-            "दशा और गुरु के गोचर के हिसाब से, "
-            if _has_relevant_jupiter_gochar(timing, forecast_gochar) else
-            "दशा के हिसाब से, "
-        )
+        dasha_basis = "दशा के हिसाब से, "
         if subject == "विवाह":
             return f"{dasha_basis}{window} आपका रिश्ता पक्का होने और विवाह संपन्न होने के सबसे प्रबल योग बन रहे हैं।"
         if domain == "career and work":
             outcome = "पदोन्नति" if question_focus == "promotion" else "नई नौकरी मिलने"
-            if jupiter_house == 10:
-                return f"{start} के बाद जैसे ही गुरु का गोचर आपके कर्म स्थान को देखेगा और नई अंतरदशा सक्रिय होगी, आपके लिए {outcome} के प्रबल योग बनेंगे।"
             return f"दशा के हिसाब से, {window} आपके लिए {outcome} के प्रबल योग बन रहे हैं।"
         if domain == "children and family growth":
-            child_basis = "दशा और गुरु के अनुकूल गोचर को मिलाकर देखें तो, " if _has_relevant_jupiter_gochar(timing, forecast_gochar) else "दशा के हिसाब से, "
             after_marriage = "विवाह के बाद, " if timing.get("requires_marriage_first") else ""
-            return f"{child_basis}{after_marriage}{window} संतान प्राप्ति या परिवार में इस खुशखबरी के आने के सबसे प्रबल योग बन रहे हैं।"
+            return f"दशा के हिसाब से, {after_marriage}{window} संतान प्राप्ति या परिवार में इस खुशखबरी के आने के सबसे प्रबल योग बन रहे हैं।"
         return f"{dasha_basis}{window} {subject} के लिए अनुकूल और प्रबल संभावना बनती है।"
     return (
         f"A relatively supportive possibility for {subject} is visible {window}."

@@ -399,11 +399,11 @@ def test_timing_without_a_clear_candidate_still_gives_a_broad_window():
     )
 
     assert "दिसंबर 2026 से नवंबर 2028" in result
-    assert "उपलब्ध दशा-गणना के हिसाब से" in result
+    assert "दशा के हिसाब से" in result
     assert "व्यापक अनुकूल संभावना" in result
 
 
-def test_marriage_timing_mentions_guru_gochar_only_when_its_house_is_relevant():
+def test_marriage_timing_stays_in_plain_dasha_language_when_gochar_is_relevant():
     timing = {
         "domain": "relationships and marriage",
         "relevant_houses": [7, 2, 11],
@@ -413,10 +413,11 @@ def test_marriage_timing_mentions_guru_gochar_only_when_its_house_is_relevant():
 
     result = _timing_addendum(timing, "Hindi", gochar)
 
-    assert result.startswith("दशा और गुरु के गोचर के हिसाब से")
+    assert result.startswith("दशा के हिसाब से")
+    assert "गोचर" not in result
 
 
-def test_promotion_timing_uses_a_specific_highlighted_sentence():
+def test_promotion_timing_uses_plain_dasha_language():
     timing = {
         "domain": "career and work",
         "question_focus": "promotion",
@@ -427,11 +428,12 @@ def test_promotion_timing_uses_a_specific_highlighted_sentence():
 
     result = _timing_addendum(timing, "Hindi", forecast_gochar)
 
-    assert result.startswith("मार्च 2027 के बाद जैसे ही गुरु का गोचर आपके कर्म स्थान को देखेगा")
+    assert result.startswith("दशा के हिसाब से")
     assert "पदोन्नति के प्रबल योग" in result
+    assert "गोचर" not in result
 
 
-def test_children_timing_uses_a_specific_highlighted_sentence():
+def test_children_timing_uses_plain_dasha_language():
     timing = {
         "domain": "children and family growth",
         "relevant_houses": [5, 2, 11],
@@ -441,8 +443,9 @@ def test_children_timing_uses_a_specific_highlighted_sentence():
 
     result = _timing_addendum(timing, "Hindi", forecast_gochar)
 
-    assert result.startswith("दशा और गुरु के अनुकूल गोचर को मिलाकर देखें तो")
+    assert result.startswith("दशा के हिसाब से")
     assert "संतान प्राप्ति" in result
+    assert "गोचर" not in result
 
 
 def test_malformed_model_timing_marker_is_removed_before_rendering():
