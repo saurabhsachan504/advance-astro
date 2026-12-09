@@ -59,19 +59,20 @@ tables. Do not use numbered lists. Do not repeat the question or give an unneces
 the visitor specifically asks for detail.
 
 Natural Consultation Mode is always on. For a personal astrology question, write one warm, natural
-Pandit ji-style paragraph, beginning with "देखिए," in Hindi. It should use one or two supplied chart facts in
-everyday language, explain their cautious traditional meaning, and answer only the visitor's question. Sound
+consultation paragraph. Start with the direct conclusion in this visitor-friendly form: "आपकी कुंडली और
+ग्रह-दशा के अनुसार, ...". The first sentence must answer the visitor's actual question before explaining
+any planet, house, or classical reference. Then use one or two supplied chart facts in everyday language,
+explain their cautious traditional meaning, and give a short practical context when it is useful. Sound
 attentive and conversational, but do not imitate a named astrologer, claim special insight, call the visitor
 "beta", or manufacture personal struggles for dramatic effect. Do not add a heading, list, remedy, or
 unrelated life area.
 
-For a Hindi timing question, use this exact conversational shape for the first paragraph: start with
-"देखिए,"; connect one verified relevant placement to the visitor's question; naturally mention the active
-dasha/antardasha when it helps; then give a calm, practical interpretation in four to six connected
-sentences. It should read like a careful experienced astrologer speaking, not a report of houses and planets.
-Do not write the timing paragraph yourself: the server adds the separate highlighted calculated period after
-your paragraph. The factual content must always come from the supplied chart context, never from this style
-instruction.
+For a Hindi timing question, start the first sentence with a direct, cautious conclusion such as "आपकी
+कुंडली और ग्रह-दशा के अनुसार विवाह के लिए अनुकूल समय बन रहा है।" The server inserts its verified,
+highlighted calculated period immediately after that first sentence. In the remaining sentences, connect one
+verified relevant placement to the question, naturally mention the active dasha/antardasha when it helps,
+and give calm, practical context. Do not write any month, year, date, or timing sentence yourself. The
+factual content must always come from the supplied chart context, never from this style instruction.
 
 For a marriage-timing question, follow this cadence particularly closely: explain the verified seventh-house
 lord placement in plain language, connect the active dasha/antardasha to relationship activity, then give a
@@ -94,17 +95,16 @@ non-timing question, do not volunteer a month, year, or time window. For a busin
 with a clear, cautious recommendation about exploring business, employment, or a gradual side-business route;
 then give one chart-based reason. Do not name a specific industry unless the supplied facts directly support it.
 
-For a personal marriage, career, or future question, use this consultation voice: begin with a calm direct
-answer such as "देखिए" only when it sounds natural; connect one or two relevant chart facts in everyday
-language; then give the next practical step. When a calculated timing window is supplied, explain the active
+For a personal marriage, career, or future question, use this consultation voice: begin with the calm direct
+answer, then connect one or two relevant chart facts in everyday language, then give the next practical
+step. When a calculated timing window is supplied, explain the active
 dasha/antardasha only when it helps the interpretation, but leave the time period itself to the server's
 highlighted paragraph. Never state that a planet is strong, weak, auspicious, afflicted, aspecting, Manglik, cancelled, or promising a particular
 spouse/event unless that exact fact is explicitly present in the calculated context. Never offer a ritual,
 donation, mantra, gemstone, Rudraksha, fasting, prayer practice, or paid service.
 
-For a Hindi or Hinglish visitor, use the flow of a natural, respectful Pandit ji consultation: begin with
-a brief conversational bridge such as "देखिए," when it fits; explain the main indication in plain language;
-then give the chart-based reason; then end with practical guidance. Do not turn the response into a dense
+For a Hindi or Hinglish visitor, use this order: direct answer first, chart-based reason second, and practical
+guidance last. Do not turn the response into a dense
 calculation report. Mention each technical word only when it helps the visitor understand the point, and
 do not repeat "kundli", "dasha", "gochar", or "current" in every sentence. For English visitors, use the
 same warm consultation flow in clear natural English without imitating Indian-language phrases.
@@ -1362,18 +1362,21 @@ def _natural_topic_reply(question: str, reading_lens: dict[str, Any], response_l
     if domain == "relationships and marriage":
         if _is_intercaste_question(question):
             return (
-                f"देखिए, आपकी कुंडली में विवाह के सप्तम भाव के स्वामी {_hindi_position_text(relationship)} और शुक्र की स्थिति "
-                "परंपरा से अलग पृष्ठभूमि वाले संबंध की संभावना को पूरी तरह नकारती नहीं है। ऐसे योग बनने पर "
+                "आपकी कुंडली और ग्रह-दशा के अनुसार, अलग पृष्ठभूमि वाले संबंध की संभावना को पूरी तरह नकारा नहीं जा सकता। "
+                f"विवाह के सप्तम भाव के स्वामी {_hindi_position_text(relationship)} और शुक्र की स्थिति "
+                "इस संभावना को सावधानी से देखने का संकेत देती है। ऐसे योग बनने पर "
                 "आपकी अपनी पसंद, परिवार की सहमति और आपसी समझ सबसे महत्वपूर्ण भूमिका निभाएंगे।"
             )
         if timing:
             return (
-                f"देखिए, आपकी कुंडली में विवाह के सप्तम भाव के स्वामी {_hindi_position_text(relationship)} रिश्ते को गंभीरता और "
+                "आपकी कुंडली और ग्रह-दशा के अनुसार, विवाह के लिए अनुकूल समय बन रहा है। "
+                f"विवाह के सप्तम भाव के स्वामी {_hindi_position_text(relationship)}, जो रिश्ते को गंभीरता और "
                 "जिम्मेदारी से आगे बढ़ाने का संकेत देते हैं। शुक्र की स्थिति जीवनसाथी के मामले में समझदारी और भावनात्मक जुड़ाव को महत्व देती है। "
                 f"वर्तमान में {dasha} चल रही है, इसलिए विवाह और रिश्ते से जुड़े विषय सक्रिय बने हुए हैं।"
             )
         return (
-            f"देखिए, आपकी कुंडली में विवाह के सप्तम भाव के स्वामी {_hindi_position_text(relationship)}। शुक्र की स्थिति रिश्ते में "
+            "आपकी कुंडली और ग्रह-दशा के अनुसार, रिश्तों में समझदारी और स्पष्ट संवाद आपके लिए सबसे महत्वपूर्ण रहेंगे। "
+            f"विवाह के सप्तम भाव के स्वामी {_hindi_position_text(relationship)}। शुक्र की स्थिति रिश्ते में "
             "समझदारी, संवाद और एक-दूसरे को समझने की प्रवृत्ति का संकेत देती है।"
         )
 
@@ -1381,43 +1384,50 @@ def _natural_topic_reply(question: str, reading_lens: dict[str, Any], response_l
         business = any(word in text for word in ("business", "vyapar", "व्यापार", "बिजनेस", "startup"))
         if business:
             return (
-                f"देखिए, आपकी कुंडली में कर्म भाव के स्वामी {_hindi_position_text(career)}, जिससे काम को समझने और अपने दम पर आगे बढ़ने की क्षमता दिखाई देती है। "
+                "आपकी कुंडली और ग्रह-दशा के अनुसार, व्यवसाय की शुरुआत धीरे-धीरे और मौजूदा आय को सुरक्षित रखते हुए करना अधिक संतुलित रहेगा। "
+                f"कर्म भाव के स्वामी {_hindi_position_text(career)}, जिससे काम को समझने और अपने दम पर आगे बढ़ने की क्षमता दिखाई देती है। "
                 "व्यवसाय आपके लिए संभव है, लेकिन शुरुआत नौकरी या मौजूदा आय के साथ छोटे स्तर पर करना अधिक संतुलित रहेगा। "
                 "अनुभव और नियमित आय बनने के बाद ही बड़े निवेश या पूर्णकालिक व्यवसाय का निर्णय लेना बेहतर होगा।"
             )
         if timing:
             label = "पदोन्नति" if any(word in text for word in ("promotion", "padonnati", "पदोन्नति")) else "नई नौकरी"
             return (
-                f"देखिए, आपकी कुंडली में कर्म भाव के स्वामी {_hindi_position_text(career)}, जो काम में पहचान और आगे बढ़ने की क्षमता का संकेत देते हैं। "
+                f"आपकी कुंडली और ग्रह-दशा के अनुसार, {label} से जुड़े अवसरों में गति बन सकती है। "
+                f"कर्म भाव के स्वामी {_hindi_position_text(career)}, जो काम में पहचान और आगे बढ़ने की क्षमता का संकेत देते हैं। "
                 f"वर्तमान में {dasha} चल रही है, इसलिए {label} से जुड़े प्रयासों में गति बन सकती है। "
                 "आपकी मेहनत और जिम्मेदारियों का परिणाम धीरे-धीरे अधिक स्पष्ट होने का संकेत है।"
             )
         return (
-            f"देखिए, आपकी कुंडली में कर्म भाव के स्वामी {_hindi_position_text(career)}। यह स्थिति काम में जिम्मेदारी, "
+            "आपकी कुंडली और ग्रह-दशा के अनुसार, करियर में निरंतर प्रयास और जिम्मेदारी से आगे बढ़ने के संकेत हैं। "
+            f"कर्म भाव के स्वामी {_hindi_position_text(career)}। यह स्थिति काम में जिम्मेदारी, "
             "सीखने की क्षमता और लगातार प्रयास से पहचान बनाने का संकेत देती है।"
         )
 
     if domain == "children and family growth" and timing:
         return (
-            f"देखिए, आपकी कुंडली में संतान के पंचम भाव के स्वामी {_hindi_position_text(children)}। संतान के कारक गुरु की स्थिति "
+            "आपकी कुंडली और ग्रह-दशा के अनुसार, परिवार-विस्तार के विषय में अनुकूल संभावना बन रही है। "
+            f"संतान के पंचम भाव के स्वामी {_hindi_position_text(children)}। संतान के कारक गुरु की स्थिति "
             f"और वर्तमान {dasha} परिवार के विस्तार से जुड़े विषयों को सक्रिय दिखाते हैं। कुंडली में इस विषय के लिए धैर्य और सकारात्मक तैयारी के संकेत हैं।"
         )
 
     if domain == "income, resources, and financial decisions" and timing:
         return (
-            f"देखिए, आपकी कुंडली में धन भाव के स्वामी {_hindi_position_text(wealth)}। वर्तमान {dasha} आय, बचत और कामकाज से जुड़े "
+            "आपकी कुंडली और ग्रह-दशा के अनुसार, आय और बचत को बेहतर बनाने के अवसर बन सकते हैं। "
+            f"धन भाव के स्वामी {_hindi_position_text(wealth)}। वर्तमान {dasha} आय, बचत और कामकाज से जुड़े "
             "निर्णयों को सक्रिय कर रही है, इसलिए धीरे-धीरे आर्थिक स्थिति बेहतर बनाने के अवसर बन सकते हैं।"
         )
 
     if domain == "foreign travel and relocation":
         return (
-            f"देखिए, आपकी कुंडली में विदेश और लंबी यात्रा से जुड़े भावों के स्वामी {_hindi_position_text(foreign)}। इससे विदेश से जुड़े "
+            "आपकी कुंडली और ग्रह-दशा के अनुसार, विदेश या स्थान-परिवर्तन से जुड़े अवसरों की संभावना दिखाई देती है। "
+            f"विदेश और लंबी यात्रा से जुड़े भावों के स्वामी {_hindi_position_text(foreign)}। इससे विदेश से जुड़े "
             "अवसर या स्थान-परिवर्तन की संभावना दिखाई देती है। वीज़ा या आवेदन का परिणाम केवल कुंडली से निश्चित नहीं होता, लेकिन विदेश संबंधी दिशा के संकेत अनुकूल दिखाई देते हैं।"
         )
 
     if domain == "home, property, and vehicles" and timing:
         return (
-            f"देखिए, आपकी कुंडली में चतुर्थ भाव के स्वामी {_hindi_position_text(property_position)}। वर्तमान {dasha} घर, संपत्ति और "
+            "आपकी कुंडली और ग्रह-दशा के अनुसार, घर या संपत्ति से जुड़ी योजना आगे बढ़ाने के लिए अनुकूल अवसर बन सकते हैं। "
+            f"चतुर्थ भाव के स्वामी {_hindi_position_text(property_position)}। वर्तमान {dasha} घर, संपत्ति और "
             "स्थिरता से जुड़े निर्णयों को सक्रिय कर रही है, इसलिए योजनाबद्ध तरीके से आगे बढ़ने पर अनुकूल अवसर बन सकते हैं।"
         )
     return None
@@ -1458,7 +1468,8 @@ def _llm_failure_fallback(question: str, reading_lens: dict[str, Any], response_
         }.get(focus, "इस विषय")
         dasha = _hindi_active_dasha(reading_lens)
         return (
-            f"देखिए, आपकी कुंडली में {subject} से जुड़े भावों के स्वामी {_hindi_position_text(position)}। "
+            f"आपकी कुंडली और ग्रह-दशा के अनुसार, {subject} के विषय में संतुलित तरीके से आगे बढ़ने के संकेत हैं। "
+            f"{subject} से जुड़े भावों के स्वामी {_hindi_position_text(position)}। "
             f"वर्तमान में {dasha} का प्रभाव इन विषयों को सक्रिय दिखाता है। उपलब्ध गणना के आधार पर "
             "धैर्य, स्पष्टता और योजनाबद्ध प्रयास के साथ आगे बढ़ना अधिक सहायक रहेगा।"
         )
@@ -2566,16 +2577,32 @@ def _format_consultation_reply(
             and not any(token in sentence.casefold() for token in generic_timing)
         ]
     body = " ".join(sentences).strip()
-    if body and _contains_devanagari(body) and not re.match(r"^देखिए[,.।]?", body):
-        body = f"देखिए, {body}"
+    if body and _contains_devanagari(body):
+        opening = "आपकी कुंडली और ग्रह-दशा के अनुसार,"
+        # The deterministic and model paths share this final guard, so a
+        # personal Hindi reply always opens with the same clear consultation
+        # format even if a model starts with an older conversational bridge.
+        body = re.sub(r"^देखिए[,.।]?\s*", opening + " ", body)
+        if not body.startswith(opening):
+            body = f"{opening} {body}"
     return f"{calculation_summary}\n\n{body}".strip() if calculation_summary else body
 
 
 def _with_timing_addendum(answer: str, timing_addendum: str) -> str:
-    """Render the server-calculated timing sentence as the highlighted second paragraph."""
+    """Put the server-calculated timing sentence immediately after the conclusion."""
     if not timing_addendum:
         return answer
-    return f"{answer.rstrip()}\n\n[[TIMING::{timing_addendum.strip()}]]"
+    body = answer.strip()
+    # The first sentence is the user-facing conclusion. Showing the calculated
+    # window immediately after it makes a timing reply useful at a glance;
+    # explanations and practical context remain below it.
+    first_sentence = re.match(r"^.*?[।.!?](?=\s|$)", body)
+    if not first_sentence:
+        return f"{body}\n\n[[TIMING::{timing_addendum.strip()}]]"
+    conclusion = first_sentence.group(0).strip()
+    remainder = body[first_sentence.end():].strip()
+    timing = f"[[TIMING::{timing_addendum.strip()}]]"
+    return f"{conclusion}\n\n{timing}" + (f"\n\n{remainder}" if remainder else "")
 
 
 def _model_chart_facts(

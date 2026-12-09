@@ -521,7 +521,7 @@ def test_consultation_formatter_removes_duplicate_recap_and_model_timing():
 
     result = _format_consultation_reply(model_reply, "SERVER FACTS", has_server_timing=True)
 
-    assert result.startswith("SERVER FACTS\n\nदेखिए, व्यवसाय को धीरे-धीरे परखना बेहतर रहेगा।")
+    assert result.startswith("SERVER FACTS\n\nआपकी कुंडली और ग्रह-दशा के अनुसार, व्यवसाय को धीरे-धीरे परखना बेहतर रहेगा।")
     assert "दशम भाव की राशि" not in result
     assert "महादशा" not in result
     assert "उच्च होना" not in result
@@ -529,10 +529,10 @@ def test_consultation_formatter_removes_duplicate_recap_and_model_timing():
 
 
 def test_consultation_style_is_part_of_the_model_contract():
-    assert "natural, respectful Pandit ji consultation" in SYSTEM_PROMPT
+    assert "Start with the direct conclusion" in SYSTEM_PROMPT
+    assert "आपकी कुंडली और\nग्रह-दशा के अनुसार" in SYSTEM_PROMPT
     assert "Natural Consultation Mode is always on" in SYSTEM_PROMPT
-    assert "Pandit ji-style paragraph" in SYSTEM_PROMPT
-    assert "exact conversational shape" in SYSTEM_PROMPT
+    assert "highlighted calculated period immediately after that first sentence" in SYSTEM_PROMPT
     assert "Manglik" in SYSTEM_PROMPT
     assert "unless that exact fact is explicitly present" in SYSTEM_PROMPT
     assert "calculation report." in SYSTEM_PROMPT
@@ -551,7 +551,7 @@ def test_common_hindi_topics_use_direct_natural_consultation_templates():
     marriage = _natural_topic_reply("meri shadi kab hogi?", lens, "Hindi")
     intercaste = _natural_topic_reply("Kya meri kundali mein inter-caste marriage ke yog hain?", lens, "Hindi")
 
-    assert marriage is not None and marriage.startswith("देखिए")
+    assert marriage is not None and marriage.startswith("आपकी कुंडली और ग्रह-दशा के अनुसार,")
     assert "गुरु की महादशा और शुक्र की अंतरदशा" in marriage
     assert "दस्तावेज़" not in marriage
     assert intercaste is not None
@@ -569,7 +569,7 @@ def test_calculated_fallback_keeps_a_hindi_question_answerable_when_llm_is_unava
 
     answer = _llm_failure_fallback("Kya meri kundali mein higher studies ke yog hain?", lens, "Hindi")
 
-    assert answer.startswith("\u0926\u0947\u0916\u093f\u090f,")
+    assert answer.startswith("आपकी कुंडली और ग्रह-दशा के अनुसार,")
     assert "\u0917\u0941\u0930\u0941" in answer
     assert "\u092e\u0939\u093e\u0926\u0936\u093e" in answer
     assert not _contains_devanagari(_llm_failure_fallback("Will I study abroad?", lens, "English"))
@@ -844,9 +844,13 @@ def test_latest_explicit_chat_status_overrides_saved_profile_status():
 
 
 def test_server_timing_is_a_separate_highlighted_paragraph():
-    result = _with_timing_addendum("देखिए, यह उत्तर है।", "दिसंबर 2026 से नवंबर 2028 के बीच अनुकूल समय बन सकता है।")
+    result = _with_timing_addendum(
+        "आपकी कुंडली और ग्रह-दशा के अनुसार, यह उत्तर है। इसके पीछे गणना का संदर्भ है।",
+        "दिसंबर 2026 से नवंबर 2028 के बीच अनुकूल समय बन सकता है।",
+    )
 
     assert result == (
-        "देखिए, यह उत्तर है।\n\n"
-        "[[TIMING::दिसंबर 2026 से नवंबर 2028 के बीच अनुकूल समय बन सकता है।]]"
+        "आपकी कुंडली और ग्रह-दशा के अनुसार, यह उत्तर है।\n\n"
+        "[[TIMING::दिसंबर 2026 से नवंबर 2028 के बीच अनुकूल समय बन सकता है।]]\n\n"
+        "इसके पीछे गणना का संदर्भ है।"
     )
