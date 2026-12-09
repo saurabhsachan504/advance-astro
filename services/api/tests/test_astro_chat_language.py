@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from fastapi import HTTPException
 
 import app.astro_chat as astro_chat
-from app.astro_chat import SYSTEM_PROMPT, _answer_shape, _apply_family_timing_sequence, _clean_chat_markdown, _completion_max_tokens, _contains_devanagari, _context_budget, _english_fallback, _estimate_prompt_tokens, _filter_references_for_question, _first_paragraph_verified_facts, _fit_messages_to_context, _format_consultation_reply, _is_partner_loyalty_question, _knowledge_context, _llm_failure_fallback, _model_chart_facts, _natural_topic_reply, _profile_life_context, _question_intent, _rank_timing_windows_with_transits, _reading_domain, _reference_category, _reference_section_label, _relationship_loyalty_reply, _requested_analysis_layers, _response_language, _retrieval_query, _specialist_hindi_reply, _timing_addendum, _timing_windows, _transit_support_for_candidate, _with_timing_addendum, answer_astro_question
+from app.astro_chat import SYSTEM_PROMPT, _answer_shape, _apply_family_timing_sequence, _clean_chat_markdown, _completion_max_tokens, _contains_devanagari, _context_budget, _english_fallback, _estimate_prompt_tokens, _filter_references_for_question, _first_paragraph_verified_facts, _fit_messages_to_context, _format_consultation_reply, _functional_planet_reply, _is_functional_planet_question, _is_partner_loyalty_question, _knowledge_context, _llm_failure_fallback, _model_chart_facts, _natural_topic_reply, _profile_life_context, _question_intent, _rank_timing_windows_with_transits, _reading_domain, _reference_category, _reference_section_label, _relationship_loyalty_reply, _requested_analysis_layers, _response_language, _retrieval_query, _specialist_hindi_reply, _timing_addendum, _timing_windows, _transit_support_for_candidate, _with_timing_addendum, answer_astro_question
 from app.config import Settings
 from app.schemas import AstroChatRequest
 
@@ -38,6 +38,19 @@ def test_english_question_with_dasha_term_remains_english():
 
 def test_roman_hinglish_question_remains_hindi_response():
     assert _response_language("meri current dasha ka kya matlab hai?").startswith("Hindi")
+
+
+def test_functional_planet_question_gets_a_specific_lagna_classification():
+    question = "मेरी कुंडली में मेरे लग्न के हिसाब से कौन-से ग्रह शुभ, अशुभ या योगकारक माने जाते हैं?"
+    reply = _functional_planet_reply({"ascendant": {"sign": "Leo"}}, "Hindi")
+
+    assert _is_functional_planet_question(question)
+    assert reply is not None
+    assert "सिंह लग्न" in reply
+    assert "मंगल" in reply and "योगकारक" in reply
+    assert "सूर्य" in reply
+    assert "गुरु" in reply and "मिश्रित" in reply
+    assert "बुध" in reply and "शुक्र" in reply and "शनि" in reply
 
 
 def test_model_context_budget_trims_optional_history_and_rag_before_requesting_completion():

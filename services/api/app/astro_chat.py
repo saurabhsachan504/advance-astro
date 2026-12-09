@@ -777,6 +777,139 @@ def _question_intent(question: str) -> str:
     return "reading"
 
 
+def _is_functional_planet_question(question: str) -> bool:
+    """Detect requests for the classical benefic/malefic role by ascendant.
+
+    This is deliberately narrow: it is a classification question, not a
+    prediction about a planet's strength, event, or outcome.
+    """
+    lowered = question.casefold()
+    asks_classification = any(term in lowered for term in (
+        "yogakarak", "yog karak", "functional benefic", "functional malefic",
+        "benefic", "malefic", "shubh", "ashubh", "योगकारक", "शुभ", "अशुभ",
+    ))
+    asks_ascendant_basis = any(term in lowered for term in (
+        "lagna", "ascendant", "लग्न", "कुंडली",
+    ))
+    asks_planets = any(term in lowered for term in (
+        "planet", "planets", "grah", "ग्रह",
+    ))
+    return asks_classification and asks_ascendant_basis and asks_planets
+
+
+def _functional_planet_reply(chart_context: dict[str, Any], response_language: str) -> str | None:
+    """Explain functional planet roles from house ownership, without prediction.
+
+    A visitor asking this question needs the actual classification first.  The
+    later, separate chart-reading layers determine whether a planet can deliver
+    that role strongly in this particular nativity.
+    """
+    ascendant = chart_context.get("ascendant") or {}
+    ascendant_sign = str(ascendant.get("sign") or "")
+    if ascendant_sign not in SIGNS:
+        return None
+
+    ascendant_index = SIGNS.index(ascendant_sign)
+    ownership: dict[str, set[int]] = {}
+    for house in range(1, 13):
+        sign = SIGNS[(ascendant_index + house - 1) % 12]
+        ownership.setdefault(SIGN_LORDS[sign], set()).add(house)
+
+    # A classical yogakaraka combines a non-lagna kendra (4/7/10) with a
+    # trine (5/9).  Keeping house 1 out of this test avoids wrongly labelling
+    # every ascendant lord as a yogakaraka.
+    yogakarakas = [
+        planet for planet, houses in ownership.items()
+        if houses.intersection({4, 7, 10}) and houses.intersection({5, 9})
+    ]
+    difficult_houses = {3, 6, 8, 11}
+    supportive = [
+        planet for planet, houses in ownership.items()
+        if planet not in yogakarakas
+        and houses.intersection({1, 5, 9})
+        and not houses.intersection(difficult_houses)
+    ]
+    mixed = [
+        planet for planet, houses in ownership.items()
+        if planet not in yogakarakas
+        and houses.intersection({1, 5, 9})
+        and houses.intersection(difficult_houses)
+    ]
+    cautious = [
+        planet for planet, houses in ownership.items()
+        if planet not in yogakarakas + supportive + mixed
+        and houses.intersection({2, 3, 6, 7, 11})
+    ]
+    neutral = [
+        planet for planet in ownership
+        if planet not in yogakarakas + supportive + mixed + cautious
+    ]
+
+    def names(planets: list[str], *, hindi: bool) -> str:
+        rendered = [_hindi_term(planet) if hindi else planet for planet in planets]
+        return ", ".join(str(item) for item in rendered if item)
+
+    def house_text(planet: str, *, hindi: bool) -> str:
+        houses = sorted(ownership[planet])
+        if hindi:
+            labels = " और ".join(f"{_HINDI_HOUSE_ORDINALS[house]} भाव" for house in houses)
+            return f"{_hindi_term(planet)} {labels} के स्वामी हैं"
+        labels = " and ".join(f"the {house}{'st' if house == 1 else 'nd' if house == 2 else 'rd' if house == 3 else 'th'} house" for house in houses)
+        return f"{planet} rules {labels}"
+
+    if response_language.startswith("Hindi"):
+        yogakaraka_text = names(yogakarakas, hindi=True)
+        supportive_text = names(supportive, hindi=True)
+        mixed_text = names(mixed, hindi=True)
+        cautious_text = names(cautious, hindi=True)
+        neutral_text = names(neutral, hindi=True)
+        details = []
+        if yogakarakas:
+            ownership_details = "; ".join(house_text(planet, hindi=True) for planet in yogakarakas)
+            details.append(
+                f"{ownership_details}; इसलिए {yogakaraka_text} को प्रमुख योगकारक माना जाता है"
+            )
+        if supportive:
+            details.append(
+                f"{'; '.join(house_text(planet, hindi=True) for planet in supportive)}; "
+                f"इसलिए {supportive_text} सहायक हैं"
+            )
+        if mixed:
+            details.append(
+                f"{'; '.join(house_text(planet, hindi=True) for planet in mixed)}; "
+                f"इसलिए {mixed_text} के फल मिश्रित पढ़े जाते हैं"
+            )
+        if cautious:
+            details.append(
+                f"{'; '.join(house_text(planet, hindi=True) for planet in cautious)}; "
+                f"इसलिए {cautious_text} को कार्यात्मक रूप से अधिक चुनौतीपूर्ण या अशुभ भूमिका में देखा जाता है"
+            )
+        if neutral:
+            details.append(f"{neutral_text} के फल स्थिति के अनुसार अधिक बदलते हैं")
+        return (
+            f"देखिए, आपका {_hindi_term(ascendant_sign)} लग्न है। परंपरागत भाव-स्वामित्व के आधार पर "
+            + "। ".join(details)
+            + "। किसी ग्रह का वास्तविक फल उसकी राशि, भाव, युति, दृष्टि, बल और चल रही दशा से बदलता है; इसलिए यह कार्यात्मक वर्गीकरण अंतिम व्यक्तिगत फलादेश नहीं है।"
+        )
+
+    details = []
+    if yogakarakas:
+        details.append(f"{names(yogakarakas, hindi=False)} is the key yogakaraka because " + "; ".join(house_text(planet, hindi=False) for planet in yogakarakas))
+    if supportive:
+        details.append(f"{names(supportive, hindi=False)} is supportive through ascendant or trinal ownership")
+    if mixed:
+        details.append(f"{names(mixed, hindi=False)} is mixed because it combines a supportive house with a difficult-house role")
+    if cautious:
+        details.append(f"{names(cautious, hindi=False)} needs a more cautious functional reading")
+    if neutral:
+        details.append(f"{names(neutral, hindi=False)} is more placement-dependent")
+    return (
+        f"Your ascendant is {ascendant_sign}. By traditional house ownership, "
+        + ". ".join(details)
+        + ". Actual results still depend on placement, aspects, strength, and the active dasha, so this is not a final personal prediction."
+    )
+
+
 def _requested_analysis_layers(question: str) -> tuple[str, ...]:
     """Return explicitly requested specialist lenses in visitor-facing terms.
 
@@ -2676,8 +2809,14 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     rule_to_answer_evidence = _rule_to_answer_evidence(request.question, reading_lens, advanced_cross_check)
     reading_lens["rule_to_answer_evidence"] = rule_to_answer_evidence
     first_paragraph_facts = _first_paragraph_verified_facts(reading_lens, chart_context, response_language)
+    functional_planet_reply = (
+        _functional_planet_reply(chart_context, response_language)
+        if _is_functional_planet_question(request.question)
+        else None
+    )
     direct_answer = (
-        _yoga_dosha_chat_reply(request.question, chart_context, response_language)
+        functional_planet_reply
+        or _yoga_dosha_chat_reply(request.question, chart_context, response_language)
         or _specialist_hindi_reply(
             request.question, reading_lens, chart_context, advanced_cross_check, response_language,
         )
@@ -2693,7 +2832,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     # passage rather than silently replaced by a generic chart template.  The
     # source chip is returned alongside the answer; normal chat remains on
     # its existing deterministic path when no such match exists.
-    if has_external_classical_reference:
+    if has_external_classical_reference and functional_planet_reply is None:
         direct_answer = None
     fallback_answer = direct_answer or _llm_failure_fallback(request.question, reading_lens, response_language)
     # Chart facts remain available to the model, but are woven into the
@@ -2789,7 +2928,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     ))
     # This narrow answer path is computed from verified chart context rather
     # than generated prose, so it does not need retrieved editorial sources.
-    if direct_answer and not _requested_analysis_layers(request.question):
+    if direct_answer and not _requested_analysis_layers(request.question) and not has_external_classical_reference:
         sources = []
     return (
         messages,
