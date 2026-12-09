@@ -50,6 +50,8 @@ def test_jataka_chandrika_seed_has_specific_public_domain_provenance():
     assert source["source_type"] == "public_domain"
     assert source["license_status"] == "public_domain_verified"
     assert "Public Domain Mark" in source["license_reference"]
+    assert source["download_url"].startswith("https://archive.org/download/")
+    assert "Jataka%20Chandrika" in source["download_url"]
     _validate_source_urls(source["source_url"], source["download_url"])
 
 

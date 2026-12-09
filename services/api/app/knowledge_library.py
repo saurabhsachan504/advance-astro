@@ -80,7 +80,11 @@ JATAKA_CHANDRIKA_SOURCE = {
     "source_type": "public_domain",
     "license_status": "public_domain_verified",
     "source_url": "https://commons.wikimedia.org/wiki/File:%E0%A4%9C%E0%A4%BE%E0%A4%A4%E0%A4%95%E0%A4%9A%E0%A4%BE%E0%A4%82%E0%A4%A6%E0%A5%8D%E0%A4%B0%E0%A4%BF%E0%A4%95%E0%A4%BE.pdf",
-    "download_url": "https://upload.wikimedia.org/wikipedia/commons/4/44/%E0%A4%9C%E0%A4%BE%E0%A4%A4%E0%A4%95%E0%A4%9A%E0%A4%BE%E0%A4%82%E0%A4%A6%E0%A5%8D%E0%A4%B0%E0%A4%BF%E0%A4%95%E0%A4%BE.pdf",
+    # Wikimedia's direct file endpoint blocks the server-side HTTP client as
+    # crawler traffic.  Internet Archive hosts a scan of the same 1900 edition;
+    # the provenance and licence record above remain the authoritative source
+    # of truth.
+    "download_url": "https://archive.org/download/Astrology_Books_by_B_Suryanarayana_Row/Jataka%20Chandrika%20-%20B%20Suryanarayana%20Row%201900.pdf",
     "license_reference": "Creative Commons Public Domain Mark 1.0 shown on the verified Wikimedia Commons source record.",
 }
 
@@ -151,11 +155,25 @@ def get_source(source_id: str) -> dict:
         return payload
 
 
-def register_source(payload: dict) -> dict:
+def register_source(payload: dict, *, refresh_failed_download: bool = False) -> dict:
     _validate_source_urls(payload["source_url"], payload["download_url"])
     with SessionLocal() as db:
         existing = db.scalar(select(KnowledgeSource).where(KnowledgeSource.slug == payload["slug"]))
         if existing:
+            if refresh_failed_download and existing.status == "download_failed":
+                has_chunks = db.scalar(
+                    select(KnowledgeSourceChunk.id)
+                    .where(KnowledgeSourceChunk.source_id == existing.id)
+                    .limit(1)
+                )
+                if has_chunks is None:
+                    existing.download_url = payload["download_url"]
+                    existing.status = "registered"
+                    existing.text_quality_status = "unassessed"
+                    existing.review_notes = "Verified source is registered and ready for a private download."
+                    existing.updated_at = _now()
+                    db.commit()
+                    db.refresh(existing)
             return _serialize_source(existing)
         source = KnowledgeSource(id=str(uuid4()), status="registered", **payload)
         db.add(source)
@@ -173,7 +191,9 @@ def register_brihat_samhita() -> dict:
 
 
 def register_jataka_chandrika() -> dict:
-    return register_source(JATAKA_CHANDRIKA_SOURCE)
+    # Permit a failed, not-yet-extracted registration to receive the verified
+    # mirror URL.  Never modify a source once any reviewable content exists.
+    return register_source(JATAKA_CHANDRIKA_SOURCE, refresh_failed_download=True)
 
 
 def _validate_source_urls(source_url: str, download_url: str) -> None:
