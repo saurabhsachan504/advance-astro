@@ -2602,10 +2602,35 @@ def _format_consultation_reply(
     return f"{calculation_summary}\n\n{body}".strip() if calculation_summary else body
 
 
-def _with_timing_addendum(answer: str, timing_addendum: str) -> str:
+def _timing_result_sentence(question: str) -> str:
+    """Return a result-first Hindi sentence without leaking chart mechanics."""
+    domain = _reading_domain(question, infer_topics(question))
+    lowered = question.casefold()
+    if domain == "relationships":
+        return "विवाह के लिए अनुकूल समय बन रहा है।"
+    if domain == "career":
+        return "पदोन्नति के अनुकूल संकेत बन रहे हैं।" if any(
+            term in lowered for term in ("promotion", "पदोन्नति", "padonnati")
+        ) else "करियर में अनुकूल बदलाव के संकेत बन रहे हैं।"
+    if domain == "wealth":
+        return "आय और आर्थिक स्थिति में सुधार के संकेत बन रहे हैं।"
+    if domain == "property":
+        return "घर या संपत्ति से जुड़ी योजना के लिए अनुकूल समय बन रहा है।"
+    if domain == "education":
+        return "पढ़ाई और परीक्षा से जुड़े प्रयासों के लिए अनुकूल समय बन रहा है।"
+    if domain == "foreign":
+        return "विदेश या स्थान-परिवर्तन से जुड़े अवसरों के संकेत बन रहे हैं।"
+    if domain == "children":
+        return "परिवार-विस्तार के लिए अनुकूल समय के संकेत बन रहे हैं।"
+    return "इस विषय में अनुकूल समय के संकेत बन रहे हैं।"
+
+
+def _with_timing_addendum(answer: str, timing_addendum: str, question: str = "") -> str:
     """Append only the verified timing result to a compact visitor answer."""
     if not timing_addendum:
         return answer
+    if question and should_reply_in_hindi(question):
+        answer = f"उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, {_timing_result_sentence(question)}"
     return f"{answer.strip()} {timing_addendum.strip()}"
 
 
@@ -3108,7 +3133,7 @@ async def _answer_from_prepared_chat(
         answer = retry if not _contains_devanagari(retry) else _english_fallback()
     answer = _clean_chat_markdown(answer)
     answer = _format_consultation_reply(answer, calculation_summary, bool(timing_addendum), request.question)
-    answer = _with_timing_addendum(answer, timing_addendum)
+    answer = _with_timing_addendum(answer, timing_addendum, request.question)
     return {"answer": answer, "sources": [] if used_fallback else sources, "rag_used": bool(sources) and not used_fallback}
 
 
@@ -3136,7 +3161,7 @@ async def stream_astro_answer(
             bool(timing_addendum),
             question,
         )
-        yield _sse({"delta": _with_timing_addendum(rendered_direct, timing_addendum)})
+        yield _sse({"delta": _with_timing_addendum(rendered_direct, timing_addendum, question)})
         yield _sse({"done": True, "sources": sources, "rag_used": bool(sources)})
         return
     payload = {
@@ -3183,7 +3208,7 @@ async def stream_astro_answer(
 
     if stream_error is not None:
         fallback = _format_consultation_reply(fallback_answer, calculation_summary, bool(timing_addendum), question)
-        rendered_fallback = _with_timing_addendum(fallback, timing_addendum)
+        rendered_fallback = _with_timing_addendum(fallback, timing_addendum, question)
         if raw_answer_parts:
             yield _sse({"replace": rendered_fallback})
         else:
@@ -3201,7 +3226,7 @@ async def stream_astro_answer(
         # This keeps the first response responsive while guaranteeing that a Hindi
         # answer cannot retain a Latin-script word split across stream chunks.
         replacement = _format_consultation_reply(_normalise_hindi_reply(cleaned_answer), calculation_summary, bool(timing_addendum), question)
-        yield _sse({"replace": _with_timing_addendum(replacement, timing_addendum)})
+        yield _sse({"replace": _with_timing_addendum(replacement, timing_addendum, question)})
     elif raw_answer and require_english and _contains_devanagari(raw_answer):
         try:
             retry = await _english_only_retry(messages, settings)
@@ -3211,10 +3236,10 @@ async def stream_astro_answer(
         # answer before completion so an English visitor never keeps Hindi text.
         replacement = retry if retry and not _contains_devanagari(retry) else _english_fallback()
         replacement = _format_consultation_reply(_clean_chat_markdown(replacement), calculation_summary, bool(timing_addendum), question)
-        yield _sse({"replace": _with_timing_addendum(replacement, timing_addendum)})
+        yield _sse({"replace": _with_timing_addendum(replacement, timing_addendum, question)})
     elif raw_answer:
         # Keep normal token streaming responsive, then replace formatting leaked
         # by the model before the browser marks the reply as complete.
         replacement = _format_consultation_reply(cleaned_answer, calculation_summary, bool(timing_addendum), question)
-        yield _sse({"replace": _with_timing_addendum(replacement, timing_addendum)})
+        yield _sse({"replace": _with_timing_addendum(replacement, timing_addendum, question)})
     yield _sse({"done": True, "sources": sources, "rag_used": bool(sources)})

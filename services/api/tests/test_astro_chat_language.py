@@ -855,6 +855,20 @@ def test_server_timing_is_appended_to_the_compact_answer():
     )
 
 
+def test_hindi_marriage_timing_uses_a_server_controlled_direct_result():
+    result = _with_timing_addendum(
+        "उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, सप्तम भाव के स्वामी शनि हैं।",
+        "दशा के हिसाब से, अक्टूबर 2027 से मार्च 2028 के बीच आपका रिश्ता पक्का होने और विवाह संपन्न होने के प्रबल योग बन रहे हैं।",
+        "meri shadi kab hogi?",
+    )
+
+    assert result == (
+        "उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, विवाह के लिए अनुकूल समय बन रहा है। "
+        "दशा के हिसाब से, अक्टूबर 2027 से मार्च 2028 के बीच आपका रिश्ता पक्का होने और विवाह संपन्न होने के प्रबल योग बन रहे हैं।"
+    )
+    assert "सप्तम भाव" not in result
+
+
 def test_compact_hindi_format_keeps_only_the_direct_result():
     result = _format_consultation_reply(
         "आपकी कुंडली और ग्रह-दशा के अनुसार, विवाह के लिए अनुकूल समय बन रहा है। "
