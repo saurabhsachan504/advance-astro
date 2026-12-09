@@ -1,6 +1,7 @@
 import asyncio
 from datetime import datetime
 from types import SimpleNamespace
+from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
 
@@ -374,6 +375,54 @@ def test_hindi_timing_addendum_shows_the_calculated_window():
     assert "रिश्ता पक्का होने और विवाह संपन्न होने के सबसे प्रबल योग" in result
     assert result.startswith("दशा के हिसाब से")
     assert "इस विषय" not in result
+
+
+def test_explicit_hinglish_horizon_never_returns_a_later_job_window():
+    timing = {
+        "domain": "career and work",
+        "candidate_windows": [
+            {
+                "start": "2028-10-01T00:00:00+05:30",
+                "end": "2028-12-31T00:00:00+05:30",
+            }
+        ],
+        "broad_window": {
+            "start": "2028-10-01T00:00:00+05:30",
+            "end": "2028-12-31T00:00:00+05:30",
+        },
+    }
+
+    limited = astro_chat._restrict_timing_to_requested_horizon(
+        timing,
+        "Agle 6 mahino mein meri job change hone ke yog kaise hain?",
+        now=datetime(2026, 12, 9, tzinfo=ZoneInfo("Asia/Kolkata")),
+    )
+
+    assert limited is not None
+    assert limited["candidate_windows"] == []
+    assert "broad_window" not in limited
+    assert "अगले 6 महीनों" in limited["dependency_notice"]
+    assert "नौकरी या करियर" in limited["dependency_notice"]
+
+
+def test_explicit_horizon_keeps_a_candidate_inside_the_asked_period():
+    timing = {
+        "domain": "career and work",
+        "candidate_windows": [
+            {"start": "2027-03-01T00:00:00+05:30", "end": "2027-04-30T00:00:00+05:30"},
+            {"start": "2028-10-01T00:00:00+05:30", "end": "2028-12-31T00:00:00+05:30"},
+        ],
+    }
+
+    limited = astro_chat._restrict_timing_to_requested_horizon(
+        timing,
+        "next 6 months mein job change kaisa rahega?",
+        now=datetime(2026, 12, 9, tzinfo=ZoneInfo("Asia/Kolkata")),
+    )
+
+    assert limited is not None
+    assert len(limited["candidate_windows"]) == 1
+    assert limited["candidate_windows"][0]["start"].startswith("2027-03")
 
 
 def test_same_month_timing_renders_as_one_month_not_a_repeated_range():

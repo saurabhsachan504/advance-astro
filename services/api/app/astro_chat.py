@@ -788,6 +788,72 @@ def _question_intent(question: str) -> str:
     return "reading"
 
 
+def _requested_timing_horizon_days(question: str) -> int | None:
+    """Read an explicit visitor horizon such as ``agle 6 mahino``."""
+    lowered = question.casefold()
+    match = re.search(
+        r"\b(?:agle|aane wale|next|upcoming)\s+(\d+)\s+"
+        r"(mahine|mahino|maheene|months?|saal|saalon|years?)\b",
+        lowered,
+    )
+    if not match:
+        match = re.search(r"(?:अगले|आने वाले)\s+(\d+)\s+(महीने|महीनों|माह|साल|वर्ष)", lowered)
+    if not match:
+        return None
+    amount = int(match.group(1))
+    unit = match.group(2)
+    if amount <= 0:
+        return None
+    return amount * (366 if unit.startswith(("saal", "years", "साल", "वर्ष")) else 31)
+
+
+def _restrict_timing_to_requested_horizon(
+    timing: dict[str, Any] | None,
+    question: str,
+    *,
+    now: datetime | None = None,
+) -> dict[str, Any] | None:
+    """Never answer a bounded timing question with a later time window."""
+    if not timing:
+        return timing
+    horizon_days = _requested_timing_horizon_days(question)
+    if horizon_days is None:
+        return timing
+    anchor = now or datetime.now(ZoneInfo("Asia/Kolkata"))
+    deadline = anchor + timedelta(days=horizon_days)
+    candidates = timing.get("candidate_windows") or []
+    within_horizon = []
+    for candidate in candidates:
+        try:
+            start = datetime.fromisoformat(str(candidate["start"]))
+        except (KeyError, TypeError, ValueError):
+            continue
+        # Candidate windows normally include their UTC offset.  Be defensive
+        # about an older, offset-less record so a valid horizon question can
+        # never fail the comparison and leak a later date into the reply.
+        if start.tzinfo is None:
+            start = start.replace(tzinfo=deadline.tzinfo)
+        if start <= deadline:
+            within_horizon.append(candidate)
+    limited = dict(timing)
+    if within_horizon:
+        limited["candidate_windows"] = within_horizon
+        return limited
+
+    limited["candidate_windows"] = []
+    limited.pop("broad_window", None)
+    subject = _timing_subject(limited, hindi=True)
+    horizon_label = (
+        f"{horizon_days // 366} वर्ष"
+        if horizon_days % 366 == 0
+        else f"{horizon_days // 31} महीनों"
+    )
+    limited["dependency_notice"] = (
+        f"अगले {horizon_label} की उपलब्ध दशा-गणना में {subject} के लिए कोई स्पष्ट प्रबल अवधि नहीं बन रही है।"
+    )
+    return limited
+
+
 def _is_functional_planet_question(question: str) -> bool:
     """Detect requests for the classical benefic/malefic role by ascendant.
 
@@ -2908,6 +2974,11 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
             _stored_timing_windows(prior_evidence.get("relationships")),
         )
     timing = _rank_timing_windows_with_transits(timing, request, settings)
+    timing = _restrict_timing_to_requested_horizon(
+        timing,
+        request.question,
+        now=datetime.now(ZoneInfo(request.timezone)),
+    )
     lowered_question = request.question.casefold()
     business_decision_question = any(keyword in lowered_question for keyword in ("business", "vyapar", "व्यापार", "बिजनेस"))
     save_evidence(
