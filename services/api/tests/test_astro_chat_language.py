@@ -923,6 +923,20 @@ def test_hindi_marriage_timing_uses_a_server_controlled_direct_result():
     assert "सप्तम भाव" not in result
 
 
+def test_hindi_timing_without_a_clear_period_does_not_claim_it_is_favorable():
+    result = _with_timing_addendum(
+        "उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, परिवार-विस्तार के लिए अनुकूल समय के संकेत बन रहे हैं।",
+        "अगले 1 वर्ष की उपलब्ध दशा-गणना में संतान से जुड़ी बात के लिए कोई स्पष्ट प्रबल अवधि नहीं बन रही है।",
+        "Mere liye agle 1 saal mein santan sukh ke yog kaise hain?",
+    )
+
+    assert result == (
+        "उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, अगले 1 वर्ष की उपलब्ध दशा-गणना में "
+        "संतान से जुड़ी बात के लिए कोई स्पष्ट प्रबल अवधि नहीं बन रही है।"
+    )
+    assert "अनुकूल समय" not in result
+
+
 def test_compact_hindi_format_keeps_only_the_direct_result():
     result = _format_consultation_reply(
         "आपकी कुंडली और ग्रह-दशा के अनुसार, विवाह के लिए अनुकूल समय बन रहा है। "

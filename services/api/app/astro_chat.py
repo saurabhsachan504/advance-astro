@@ -2682,7 +2682,19 @@ def _with_timing_addendum(answer: str, timing_addendum: str, question: str = "")
     if not timing_addendum:
         return answer
     if question and should_reply_in_hindi(question):
-        answer = f"उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, {_timing_result_sentence(question)}"
+        no_clear_period = any(marker in timing_addendum for marker in (
+            "कोई स्पष्ट प्रबल अवधि नहीं",
+            "अलग समय-खंड अभी स्पष्ट नहीं",
+            "विवाह पहले अपेक्षित है",
+        ))
+        # Do not lead with an optimistic generic sentence when the calculated
+        # timing result itself says that this requested period has no clear
+        # window.  The notice below is then the direct answer.
+        answer = (
+            "उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार,"
+            if no_clear_period
+            else f"उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, {_timing_result_sentence(question)}"
+        )
     return f"{answer.strip()} {timing_addendum.strip()}"
 
 
