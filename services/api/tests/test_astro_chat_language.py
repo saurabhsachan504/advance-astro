@@ -93,6 +93,7 @@ def test_only_a_real_timing_request_gets_timing_intent():
     assert _question_intent("What are my next steps for a career change?") != "timing"
     assert _question_intent("meri shadi kab hogi?") == "timing"
     assert _question_intent("mere bachche kab honge?") == "timing"
+    assert _question_intent("Agle 6 mahino mein meri job change hone ke yog kaise hain?") == "timing"
 
 
 def test_requested_specialist_layers_are_not_flattened_into_a_generic_reading():
@@ -326,6 +327,7 @@ def test_reference_catalogue_topics_select_their_own_chart_scope():
     assert _reading_domain("meri scholarship ke yog hain?", ()) == "education"
     assert _reading_domain("meri salary kab badhegi?", ()) == "wealth"
     assert _reading_domain("mere parents ke sath relation kaisa rahega?", ()) == "family"
+    assert _reading_domain("Mere family ke saath relation aur ghar ka mahaul kaisa rahega?", ()) == "family"
 
 
 def test_extended_topic_shape_keeps_sensitive_topics_in_scope():

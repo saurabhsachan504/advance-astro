@@ -777,6 +777,8 @@ def _question_intent(question: str) -> str:
     # bounded future period; words like "next step" must not trigger dates.
     if re.search(r"\b(?:next|upcoming)\s+\d+\s+(?:month|months|year|years)\b", lowered):
         return "timing"
+    if re.search(r"\b(?:agle|aane wale)\s+\d+\s+(?:mahine|mahino|maheene|months?|saal|saalon|years?)\b", lowered):
+        return "timing"
     if re.search(r"(?:अगले|आने वाले)\s+(?:\d+|एक|दो|तीन|चार|पांच|छह|सात|आठ|नौ|दस|बारह|चौबीस)\s+(?:महीन|माह|साल|वर्ष)", lowered):
         return "timing"
     if any(keyword in lowered for keyword in ("क्या कर", "kya kar", "what should", "what can i do", "उपाय", "remedy", "advice")):
@@ -960,7 +962,11 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
         return "children"
     if any(_question_keyword_matches(lowered, term) for term in ("foreign", "visa", "abroad", "overseas", "videsh", "citizenship", "settle", "settlement")):
         return "foreign"
-    if any(term in lowered for term in ("kalesh", "ashanti", "matbhed", "pitra", "vastu", "कलह", "अशांति", "मतभेद", "पितृ", "वास्तु")):
+    if any(term in lowered for term in (
+        "family", "parents", "parent", "mother", "father", "sibling", "brother", "sister",
+        "kalesh", "ashanti", "matbhed", "pitra", "vastu", "परिवार", "माता", "पिता", "भाई", "बहन",
+        "कलह", "अशांति", "मतभेद", "पितृ", "वास्तु",
+    )):
         return "family"
     for domain, keywords in _QUESTION_PROFILES:
         if any(_question_keyword_matches(lowered, keyword) for keyword in keywords):
@@ -1431,9 +1437,9 @@ def _natural_topic_reply(question: str, reading_lens: dict[str, Any], response_l
             "अवसर या स्थान-परिवर्तन की संभावना दिखाई देती है। वीज़ा या आवेदन का परिणाम केवल कुंडली से निश्चित नहीं होता, लेकिन विदेश संबंधी दिशा के संकेत अनुकूल दिखाई देते हैं।"
         )
 
-    if domain == "home, property, and vehicles" and timing:
+    if domain == "home, property, and vehicles":
         return (
-            "आपकी कुंडली और ग्रह-दशा के अनुसार, घर या संपत्ति से जुड़ी योजना आगे बढ़ाने के लिए अनुकूल अवसर बन सकते हैं। "
+            "आपकी कुंडली और ग्रह-दशा के अनुसार, घर या संपत्ति से जुड़ी योजना आगे बढ़ाने के लिए समय अनुकूल हो सकता है। "
             f"चतुर्थ भाव के स्वामी {_hindi_position_text(property_position)}। वर्तमान {dasha} घर, संपत्ति और "
             "स्थिरता से जुड़े निर्णयों को सक्रिय कर रही है, इसलिए योजनाबद्ध तरीके से आगे बढ़ने पर अनुकूल अवसर बन सकते हैं।"
         )
