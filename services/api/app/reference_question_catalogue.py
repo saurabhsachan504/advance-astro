@@ -132,6 +132,10 @@ QUESTION_BANK_500_CATEGORY_COUNTS: tuple[tuple[str, int], ...] = (
 QUESTION_BANK_500_ROUTING_SAMPLES: tuple[tuple[str, str], ...] = (
     ("Kya meri current job safe hai ya layoff ka khatra hai?", "career"),
     ("Kya mujhe freelancing mein full-time career banana chahiye?", "career"),
+    ("Kya mujhe IT ya tech field mein success milegi?", "career"),
+    ("Mujhe job ke liye apne hometown se bahar jana padega kya?", "career"),
+    ("Kya mujhe family business join karna chahiye ya apna alag kaam?", "career"),
+    ("Mere liye kaun-sa business sabse zyada profitable rahega?", "career"),
     ("Mera business loss mein kyun chal raha hai?", "career"),
     ("Kya mujhe business loan lena chahiye?", "career"),
     ("Kya meri income ke naye sources ban sakte hain?", "wealth"),

@@ -301,6 +301,7 @@ _QUESTION_PROFILES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("career", (
         "career", "job", "promotion", "business", "startup", "work", "office", "boss", "colleague", "interview", "transfer", "government job",
         "upsc", "civil services", "defence", "police", "judiciary", "retirement", "high position", "ucch pad", "naukri", "padonnati", "vyapar", "karam",
+        "it", "tech", "technology", "software", "developer", "engineer", "mnc", "multinational", "remote job", "hometown", "relocate", "relocation", "family business",
         "करियर", "नौकरी", "पदोन्नति", "व्यापार", "साक्षात्कार", "तबादला", "सरकारी नौकरी",
     )),
     ("relationships", (
@@ -1552,6 +1553,30 @@ def _needs_medical_boundary(question: str) -> bool:
     return any(_question_keyword_matches(text, term) for term in terms)
 
 
+def _career_question_variant(question: str) -> str | None:
+    """Identify common career sub-questions without inventing an outcome.
+
+    These variants all use the same calculated career lens. They only change
+    the visitor-facing subject so an MNC, technology, relocation, or family
+    business question is not answered as a generic promotion question.
+    """
+    text = question.casefold()
+    if any(term in text for term in ("family business", "parivar ka business", "पारिवारिक व्यवसाय", "फैमिली बिजनेस")):
+        return "family_business"
+    if any(term in text for term in ("hometown", "home town", "ghar se bahar", "घर से बाहर", "city change", "relocate", "relocation", "स्थान परिवर्तन")):
+        return "career_relocation"
+    if any(_question_keyword_matches(text, term) for term in ("mnc", "multinational")):
+        return "mnc"
+    if any(_question_keyword_matches(text, term) for term in ("it", "tech", "technology", "software", "developer", "engineer")):
+        return "technology"
+    if (
+        "business" in text
+        and any(term in text for term in ("kaun-sa", "kaunsa", "which business", "sabse profitable", "most profitable"))
+    ):
+        return "business_field"
+    return None
+
+
 def _natural_topic_reply(question: str, reading_lens: dict[str, Any], response_language: str) -> str | None:
     """Use stable Hindi consultation wording for the app's common life questions.
 
@@ -1605,6 +1630,13 @@ def _natural_topic_reply(question: str, reading_lens: dict[str, Any], response_l
     if domain == "career and work":
         business = any(word in text for word in ("business", "vyapar", "व्यापार", "बिजनेस", "startup"))
         if business:
+            if _career_question_variant(question) == "business_field":
+                return (
+                    "आपकी कुंडली और ग्रह-दशा के अनुसार, किसी एक व्यवसाय को सबसे अधिक लाभदायक बताना केवल कुंडली के आधार पर विश्वसनीय नहीं होगा। "
+                    f"कर्म भाव के स्वामी {_hindi_position_text(career)}, जिससे अपने काम को समझने और धीरे-धीरे आगे बढ़ने की क्षमता दिखाई देती है। "
+                    "आपके कौशल, अनुभव और स्थानीय मांग से मेल खाने वाला छोटा तथा कम-जोखिम वाला काम पहले परखना अधिक संतुलित रहेगा। "
+                    "बड़े निवेश या किसी विशेष क्षेत्र का अंतिम चुनाव बाजार-जांच और वित्तीय योजना के बाद ही करें।"
+                )
             if _is_high_stakes_financial_question(question):
                 return (
                     "आपकी कुंडली और ग्रह-दशा के अनुसार, व्यवसाय से जुड़े अवसरों को धीरे-धीरे परखना आपके लिए अधिक संतुलित रहेगा, "
@@ -1749,8 +1781,14 @@ def _is_binary_life_question(question: str) -> bool:
     """Recognise a visitor asking for a direct yes/no-style life indication."""
     lowered = question.casefold().strip()
     # ``\b`` does not reliably split Hindi matras from the following space,
-    # so keep the Devanagari check deliberately prefix-based.
-    return bool(re.match(r"^kya\b", lowered)) or lowered.startswith("क्या")
+    # so keep the Devanagari check deliberately prefix/suffix-based. Hinglish
+    # visitors also commonly phrase this as "... padega kya?".
+    return (
+        bool(re.match(r"^kya\b", lowered))
+        or bool(re.search(r"\bkya\??$", lowered))
+        or lowered.startswith("क्या")
+        or bool(re.search(r"क्या\??$", lowered))
+    )
 
 
 def _binary_life_reply(question: str, reading_lens: dict[str, Any], response_language: str) -> str | None:
@@ -1793,11 +1831,17 @@ def _binary_life_reply(question: str, reading_lens: dict[str, Any], response_lan
         score += 1
 
     lowered = question.casefold()
+    career_variant = _career_question_variant(question) if focus == "career and work" else None
     if focus == "career and work":
-        subject = (
+        subject = {
+            "technology": "आईटी या तकनीकी क्षेत्र में आगे बढ़ने के संकेत",
+            "mnc": "बड़ी संस्था या बहुराष्ट्रीय कंपनी में काम के अवसरों के संकेत",
+            "career_relocation": "नौकरी के लिए घर से बाहर या स्थान-परिवर्तन की संभावना",
+        }.get(
+            career_variant,
             "पदोन्नति या नौकरी-बदलाव के संकेत"
             if any(term in lowered for term in ("promotion", "job change", "change", "पदोन्नति", "नौकरी बदल"))
-            else "करियर में आगे बढ़ने के संकेत"
+            else "करियर में आगे बढ़ने के संकेत",
         )
     elif focus == "income, resources, and financial decisions":
         subject = (
@@ -1827,6 +1871,27 @@ def _binary_life_reply(question: str, reading_lens: dict[str, Any], response_lan
         conclusion = "कमजोर दिखाई देते हैं"
     if is_new_income_question:
         return f"{opening}, आपकी कुंडली के धन और लाभ भाव आय के अतिरिक्त स्रोत बनने के संकेत देते हैं।"
+    if career_variant == "career_relocation":
+        if score >= 1:
+            return "हाँ, नौकरी के लिए घर से बाहर जाने या स्थान-परिवर्तन की संभावना अनुकूल दिखाई देती है।"
+        if score == 0:
+            return "संभावना है, नौकरी के कारण घर से बाहर जाने या स्थान-परिवर्तन का अवसर बन सकता है।"
+        return "अभी स्पष्ट हाँ नहीं, इसलिए नौकरी के लिए स्थान-परिवर्तन की संभावना कमजोर दिखाई देती है।"
+    if career_variant == "family_business":
+        if score >= 1:
+            return (
+                "हाँ, परिवार के व्यवसाय से जुड़कर अनुभव और आर्थिक आधार बनाना आपके लिए अनुकूल हो सकता है। "
+                "शुरुआत में जिम्मेदारी समझते हुए उसमें भूमिका लेना बेहतर रहेगा; अपनी अलग दिशा को धीरे-धीरे, नियमित आय और स्पष्ट कार्य-योजना के साथ विकसित करें।"
+            )
+        if score == 0:
+            return (
+                "संभावना है, परिवार के व्यवसाय से अनुभव मिल सकता है, लेकिन अपनी स्वतंत्र दिशा बनाने से पहले जिम्मेदारियों, भूमिका और आय की स्पष्टता जरूरी रहेगी। "
+                "पहले सीमित स्तर पर काम को समझकर फिर अलग कार्य की योजना बनाना अधिक संतुलित रहेगा।"
+            )
+        return (
+            "अभी स्पष्ट हाँ नहीं, इसलिए परिवार के व्यवसाय या अलग काम का बड़ा निर्णय जल्दबाजी में न लें। "
+            "पहले अनुभव, आय की स्थिरता और जिम्मेदारियों की स्पष्टता बनाना अधिक संतुलित रहेगा।"
+        )
     return f"{opening}, {subject} {conclusion}."
 
 

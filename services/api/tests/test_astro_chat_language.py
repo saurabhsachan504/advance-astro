@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 from fastapi import HTTPException
 
 import app.astro_chat as astro_chat
-from app.astro_chat import SYSTEM_PROMPT, _answer_shape, _apply_family_timing_sequence, _clean_chat_markdown, _completion_max_tokens, _contains_devanagari, _context_budget, _english_fallback, _estimate_prompt_tokens, _filter_references_for_question, _first_paragraph_verified_facts, _fit_messages_to_context, _format_consultation_reply, _functional_planet_reply, _is_functional_planet_question, _is_partner_loyalty_question, _knowledge_context, _llm_failure_fallback, _model_chart_facts, _natural_topic_reply, _profile_life_context, _question_intent, _rank_timing_windows_with_transits, _reading_domain, _reference_category, _reference_section_label, _relationship_loyalty_reply, _requested_analysis_layers, _response_language, _retrieval_query, _specialist_hindi_reply, _timing_addendum, _timing_windows, _transit_support_for_candidate, _with_timing_addendum, answer_astro_question
+from app.astro_chat import SYSTEM_PROMPT, _answer_shape, _apply_family_timing_sequence, _binary_life_reply, _clean_chat_markdown, _completion_max_tokens, _contains_devanagari, _context_budget, _english_fallback, _estimate_prompt_tokens, _filter_references_for_question, _first_paragraph_verified_facts, _fit_messages_to_context, _format_consultation_reply, _functional_planet_reply, _is_functional_planet_question, _is_partner_loyalty_question, _knowledge_context, _llm_failure_fallback, _model_chart_facts, _natural_topic_reply, _profile_life_context, _question_intent, _rank_timing_windows_with_transits, _reading_domain, _reference_category, _reference_section_label, _relationship_loyalty_reply, _requested_analysis_layers, _response_language, _retrieval_query, _specialist_hindi_reply, _timing_addendum, _timing_windows, _transit_support_for_candidate, _with_timing_addendum, answer_astro_question
 from app.config import Settings
 from app.schemas import AstroChatRequest
 
@@ -39,6 +39,41 @@ def test_english_question_with_dasha_term_remains_english():
 
 def test_roman_hinglish_question_remains_hindi_response():
     assert _response_language("meri current dasha ka kya matlab hai?").startswith("Hindi")
+
+
+def test_career_subquestions_keep_the_requested_subject_in_a_binary_reply():
+    lens = {
+        "focus": "career and work",
+        "relevant_houses_and_lords": [
+            {"lord": "Venus", "lord_house_from_lagna": 10},
+        ],
+        "active_timing": {"lord": "Venus", "antardasha_lord": "Mercury"},
+    }
+
+    tech = _binary_life_reply("Kya mujhe IT ya tech field mein success milegi?", lens, "Hindi")
+    mnc = _binary_life_reply("Kya mujhe MNC mein job milegi?", lens, "Hindi")
+    relocation = _binary_life_reply("Mujhe job ke liye apne hometown se bahar jana padega kya?", lens, "Hindi")
+    family_business = _binary_life_reply("Kya mujhe family business join karna chahiye ya apna alag kaam?", lens, "Hindi")
+
+    assert tech is not None and tech.startswith("हाँ") and "तकनीकी" in tech
+    assert mnc is not None and mnc.startswith("हाँ") and "बहुराष्ट्रीय" in mnc
+    assert relocation is not None and relocation.startswith("हाँ") and "स्थान-परिवर्तन" in relocation
+    assert family_business is not None and family_business.startswith("हाँ") and "परिवार के व्यवसाय" in family_business
+
+
+def test_business_field_question_gets_a_direct_safe_answer_instead_of_generic_business_copy():
+    lens = {
+        "focus": "career and work",
+        "relevant_houses_and_lords": [
+            {"lord": "Venus", "lord_house_from_lagna": 10, "lord_sign": "Taurus"},
+        ],
+    }
+
+    reply = _natural_topic_reply("Mere liye kaun-sa business sabse zyada profitable rahega?", lens, "Hindi")
+
+    assert reply is not None
+    assert "किसी एक व्यवसाय" in reply
+    assert "बाजार-जांच" in reply
 
 
 def test_functional_planet_question_gets_a_specific_lagna_classification():
