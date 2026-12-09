@@ -32,6 +32,10 @@ logger = logging.getLogger(__name__)
 
 
 APPROVED_DOWNLOAD_HOSTS = frozenset({"archive.org", "www.archive.org", "commons.wikimedia.org", "upload.wikimedia.org"})
+# Archive scans occasionally contain a page above OCRmyPDF's 500-megapixel
+# default limit.  800 MP admits the verified high-resolution source pages we
+# support while retaining a finite decompression-bomb safeguard.
+OCR_MAX_IMAGE_MPIXELS = "800"
 BRIHAT_JATAKA_SOURCE = {
     "slug": "brihat-jataka-1885-chidambaram-iyer",
     "work_title": "The Brihat Jataka of Varaha Mihira",
@@ -615,7 +619,8 @@ def run_english_ocr(source_id: str, settings: Settings) -> dict:
                 # optimizer prevents long, high-resolution archive scans from
                 # expanding beyond the private-storage cap while keeping pages
                 # legible for page comparison and text extraction.
-                "--optimize", "3", "--jpeg-quality", "55", "--png-quality", "55", "--language", "eng",
+                "--optimize", "3", "--jpeg-quality", "55", "--png-quality", "55",
+                "--max-image-mpixels", OCR_MAX_IMAGE_MPIXELS, "--language", "eng",
                 str(original_path), str(temporary_path),
             ],
             capture_output=True,

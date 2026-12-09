@@ -7,6 +7,7 @@ from app.knowledge_library import (
     BRIHAT_JATAKA_SOURCE,
     BRIHAT_SAMHITA_SOURCE,
     JATAKA_CHANDRIKA_SOURCE,
+    OCR_MAX_IMAGE_MPIXELS,
     SARVARTHA_CHINTAMANI_SOURCE,
     _is_approved_download_host,
     _automatic_approval_hold_reason,
@@ -80,6 +81,10 @@ def test_source_downloads_are_limited_to_verified_archive_hosts():
             BRIHAT_JATAKA_SOURCE["source_url"],
             "https://untrusted.example.org/book.pdf",
         )
+
+
+def test_private_ocr_allows_verified_high_resolution_archive_pages():
+    assert OCR_MAX_IMAGE_MPIXELS == "800"
 
 
 def test_page_splitter_keeps_small_passages_and_splits_large_ones():
