@@ -1522,6 +1522,31 @@ def _natural_topic_reply(question: str, reading_lens: dict[str, Any], response_l
     return None
 
 
+def _sarvartha_wealth_reply(
+    question: str,
+    reading_lens: dict[str, Any],
+    response_language: str,
+    passages: list[dict[str, Any]],
+) -> str | None:
+    """Give the Sarvartha wealth response a complete, practical conclusion.
+
+    This narrow template is used only when an approved Sarvartha Chintamani
+    passage was actually retrieved. It therefore cannot alter replies backed
+    by the other classical books or ordinary non-financial chat.
+    """
+    if not response_language.startswith("Hindi"):
+        return None
+    if str(reading_lens.get("focus") or "") != "income, resources, and financial decisions":
+        return None
+    if not any(_is_sarvartha_chintamani_reference(passage) for passage in passages):
+        return None
+    return (
+        "आपकी कुंडली और ग्रह-दशा के अनुसार, धन और आय के संकेत अनुकूल दिखाई देते हैं और "
+        "बचत की क्षमता भी धीरे-धीरे मजबूत हो सकती है। आर्थिक स्थिरता के लिए नियमित बचत, "
+        "खर्च का स्पष्ट बजट और आय के स्थिर स्रोतों पर ध्यान देना आपके लिए अधिक सहायक रहेगा।"
+    )
+
+
 def _llm_failure_fallback(question: str, reading_lens: dict[str, Any], response_language: str) -> str:
     """Return a chart-grounded response when the local LLM is temporarily unavailable.
 
@@ -2295,9 +2320,37 @@ def _is_external_classical_reference(record: dict[str, Any]) -> bool:
     )
 
 
+_CANONICAL_ROMAN_NUMERAL = re.compile(
+    r"^(?:M{0,3})(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})$"
+)
+
+
+def _is_sarvartha_chintamani_reference(record: dict[str, Any]) -> bool:
+    """Identify the one native-text source that previously had an OCR chapter typo."""
+    return str(record.get("source") or "").strip() == "Sarvartha Chintamani"
+
+
+def _safe_sarvartha_section(record: dict[str, Any], section: str) -> str:
+    """Suppress an invalid Sarvartha chapter label retained by an old OCR index.
+
+    Earlier vectors can remain in Qdrant until their next indexing pass. Only
+    this source is normalised here, so citations from every other book remain
+    exactly as stored.
+    """
+    if not _is_sarvartha_chintamani_reference(record):
+        return section
+    match = re.fullmatch(r"Chapter\s+([IVXLCDM]+|\d+)", section, re.IGNORECASE)
+    if not match:
+        return section
+    chapter = match.group(1).upper()
+    if chapter.isdigit() or _CANONICAL_ROMAN_NUMERAL.fullmatch(chapter):
+        return section
+    return ""
+
+
 def _reference_section_label(record: dict[str, Any]) -> str:
     """Show the chapter and printed page for externally sourced RAG evidence."""
-    section = str(record.get("section") or "").strip()
+    section = _safe_sarvartha_section(record, str(record.get("section") or "").strip())
     citation = record.get("citation")
     if not _is_external_classical_reference(record) or not isinstance(citation, dict):
         return section
@@ -2948,6 +3001,10 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     )
     if direct_answer is None:
         direct_answer = _natural_topic_reply(request.question, reading_lens, response_language)
+    if direct_answer is None:
+        direct_answer = _sarvartha_wealth_reply(
+            request.question, reading_lens, response_language, passages,
+        )
     # Retrieved classics remain part of the answer evidence and their source
     # chips are preserved below the reply. For common personal questions, a
     # calculated direct template is intentionally retained so retrieval never

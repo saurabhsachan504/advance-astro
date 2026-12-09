@@ -246,6 +246,40 @@ def test_strong_approved_classic_is_shown_for_a_normal_question_with_page_citati
     assert _reference_section_label(classic) == "Chapter I · p. 41"
 
 
+def test_sarvartha_invalid_ocr_chapter_is_hidden_but_other_sources_are_unchanged():
+    sarvartha = {
+        "source": "Sarvartha Chintamani",
+        "section": "Chapter ILD",
+        "citation": {
+            "source_type": "public_domain",
+            "approval_status": "approved",
+            "page_start": 286,
+            "page_end": 286,
+        },
+    }
+    other_classic = {**sarvartha, "source": "The Brihat Jataka of Varaha Mihira"}
+
+    assert _reference_section_label(sarvartha).endswith("p. 286")
+    assert "ILD" not in _reference_section_label(sarvartha)
+    assert "ILD" in _reference_section_label(other_classic)
+
+
+def test_sarvartha_finance_reply_is_used_only_when_its_approved_passage_is_retrieved():
+    lens = {"focus": "income, resources, and financial decisions"}
+    sarvartha_passage = {"source": "Sarvartha Chintamani"}
+
+    answer = astro_chat._sarvartha_wealth_reply(
+        "Meri income aur savings kaisi rahengi?", lens, "Hindi", [sarvartha_passage],
+    )
+
+    assert answer is not None
+    assert "बचत" in answer
+    assert "बजट" in answer
+    assert astro_chat._sarvartha_wealth_reply(
+        "Meri income aur savings kaisi rahengi?", lens, "Hindi", [],
+    ) is None
+
+
 def test_mixed_home_and_family_query_retries_its_primary_family_domain_for_sources(monkeypatch):
     question = "Ghar mein kalesh aur ashanti kyun bani rehti hai?"
     calls = []

@@ -10,6 +10,7 @@ from app.knowledge_library import (
     NATIVE_PAGE_TEXT_URLS,
     OCR_MAX_IMAGE_MPIXELS,
     SARVARTHA_CHINTAMANI_SOURCE,
+    _chapter_heading_for_source,
     _is_approved_download_host,
     _automatic_approval_hold_reason,
     _parse_djvu_xml_pages,
@@ -78,6 +79,15 @@ def test_sarvartha_uses_the_verified_archive_native_page_text_layer():
 
     assert native_text_url.endswith("_djvu.xml")
     _validate_source_urls(native_text_url, native_text_url)
+
+
+def test_sarvartha_rejects_invalid_ocr_roman_chapter_heading():
+    sarvartha = SimpleNamespace(slug=SARVARTHA_CHINTAMANI_SOURCE["slug"])
+    other_source = SimpleNamespace(slug=BRIHAT_JATAKA_SOURCE["slug"])
+
+    assert _chapter_heading_for_source(sarvartha, "CHAPTER ILD\nText") is None
+    assert _chapter_heading_for_source(sarvartha, "CHAPTER II\nText") == "Chapter II"
+    assert _chapter_heading_for_source(other_source, "CHAPTER ILD\nText") == "Chapter ILD"
 
 
 def test_djvu_xml_parser_preserves_page_boundaries_and_words():

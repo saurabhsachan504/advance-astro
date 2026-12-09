@@ -123,6 +123,28 @@ NATIVE_PAGE_TEXT_URLS = {
     ),
 }
 
+_CANONICAL_ROMAN_NUMERAL = re.compile(
+    r"^(?:M{0,3})(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})$"
+)
+
+
+def _chapter_heading_for_source(source: KnowledgeSource, text: str) -> str | None:
+    """Read a chapter heading without treating OCR noise as a Roman numeral.
+
+    Sarvartha Chintamani had an earlier OCR-derived ``Chapter ILD`` label.
+    Its native text source now supplies future pages, but this guard prevents
+    that malformed label from being written again for this source.
+    """
+    heading = re.search(r"\bCH(?:APTER)?\.?\s*([IVXLCDM]+|\d+)\b", text[:500], re.IGNORECASE)
+    if not heading:
+        return None
+    chapter = heading.group(1).upper()
+    if source.slug == SARVARTHA_CHINTAMANI_SOURCE["slug"] and not (
+        chapter.isdigit() or _CANONICAL_ROMAN_NUMERAL.fullmatch(chapter)
+    ):
+        return None
+    return f"Chapter {chapter}"
+
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
@@ -934,9 +956,9 @@ def begin_automatic_clean_review_and_index(source_id: str, reviewer: str) -> dic
         held = 0
         chapter: str | None = None
         for chunk in chunks:
-            heading = re.search(r"\bCH(?:APTER)?\.?\s*([IVXLCDM]+|\d+)\b", chunk.text[:500], re.IGNORECASE)
+            heading = _chapter_heading_for_source(source, chunk.text)
             if heading:
-                chapter = f"Chapter {heading.group(1).upper()}"
+                chapter = heading
             hold_reason = _automatic_approval_hold_reason(chunk)
             if hold_reason:
                 held += 1
