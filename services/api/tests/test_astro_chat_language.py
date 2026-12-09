@@ -347,9 +347,9 @@ def test_partner_loyalty_question_uses_the_direct_verified_format():
     result = _relationship_loyalty_reply(lens, "Hindi")
 
     assert result is not None
-    assert result.startswith("देखिए, आपकी कुंडली में सप्तम भाव के स्वामी बुध और शुक्र की स्थिति")
-    assert "महादशा" not in result
-    assert "वफ़ादारी की 100% निश्चित गारंटी" in result
+    assert result.startswith("आपकी कुंडली और ग्रह-दशा के अनुसार, रिश्ते में भरोसा")
+    assert "पार्टनर के वफ़ादार रहने की संभावना" in result
+    assert "सप्तम भाव" not in result
 
 
 def test_hindi_timing_addendum_shows_the_calculated_window():

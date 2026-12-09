@@ -1042,10 +1042,8 @@ def _relationship_loyalty_reply(reading_lens: dict[str, Any], response_language:
         return None
 
     return (
-        f"देखिए, आपकी कुंडली में सप्तम भाव के स्वामी {_hindi_term(str(seventh_lord))} और शुक्र की स्थिति "
-        "रिश्ते में समझदारी, संवाद और जिम्मेदारी का संकेत देती है। इससे जीवनसाथी के साथ भरोसा और "
-        "रिश्ते को निभाने की प्रवृत्ति दिखाई देती है। हालांकि किसी व्यक्ति की वफ़ादारी की 100% निश्चित "
-        "गारंटी केवल कुंडली से नहीं दी जा सकती; आपसी संवाद और विश्वास इस रिश्ते की सबसे बड़ी ताकत रहेंगे।"
+        "आपकी कुंडली और ग्रह-दशा के अनुसार, रिश्ते में भरोसा और जिम्मेदारी के संकेत अच्छे हैं और "
+        "पार्टनर के वफ़ादार रहने की संभावना अनुकूल दिखाई देती है।"
     )
 
 
@@ -1439,6 +1437,16 @@ def _natural_topic_reply(question: str, reading_lens: dict[str, Any], response_l
             f"चतुर्थ भाव के स्वामी {_hindi_position_text(property_position)}। वर्तमान {dasha} घर, संपत्ति और "
             "स्थिरता से जुड़े निर्णयों को सक्रिय कर रही है, इसलिए योजनाबद्ध तरीके से आगे बढ़ने पर अनुकूल अवसर बन सकते हैं।"
         )
+    if domain == "family and home relationships":
+        return "आपकी कुंडली और ग्रह-दशा के अनुसार, पारिवारिक मामलों में धैर्य और स्पष्ट संवाद से स्थिति बेहतर बनाने के संकेत हैं।"
+    if domain == "wellbeing and health reflection":
+        return "आपकी कुंडली और ग्रह-दशा के अनुसार, इस समय दिनचर्या, आराम और मानसिक संतुलन पर ध्यान देना अधिक सहायक रहेगा।"
+    if domain == "personal orientation and life areas":
+        return "आपकी कुंडली और ग्रह-दशा के अनुसार, आपके स्वभाव में सोच-समझकर निर्णय लेने और भीतर से स्थिरता बनाने की प्रवृत्ति प्रमुख रह सकती है।"
+    if domain == "birth nakshatra and emotional pattern":
+        return "आपकी कुंडली और ग्रह-दशा के अनुसार, जन्म नक्षत्र आपके भावनात्मक स्वभाव, रिश्तों और काम करने के तरीके के महत्वपूर्ण संकेत देता है।"
+    if domain == "planetary pattern in the natal chart":
+        return "आपकी कुंडली और ग्रह-दशा के अनुसार, ग्रहों के प्रभाव को उनकी स्थिति और वर्तमान दशा के साथ मिलाकर देखना अधिक उपयोगी रहेगा।"
     return None
 
 
@@ -2856,12 +2864,10 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     )
     if direct_answer is None:
         direct_answer = _natural_topic_reply(request.question, reading_lens, response_language)
-    # A strong match from an approved classic must be answered from that
-    # passage rather than silently replaced by a generic chart template.  The
-    # source chip is returned alongside the answer; normal chat remains on
-    # its existing deterministic path when no such match exists.
-    if has_external_classical_reference and functional_planet_reply is None:
-        direct_answer = None
+    # Retrieved classics remain part of the answer evidence and their source
+    # chips are preserved below the reply. For common personal questions, a
+    # calculated direct template is intentionally retained so retrieval never
+    # turns the visitor-facing first sentence into an unrelated chart fact.
     fallback_answer = direct_answer or _llm_failure_fallback(request.question, reading_lens, response_language)
     # Chart facts remain available to the model, but are woven into the
     # consultation paragraph instead of being rendered as a separate
