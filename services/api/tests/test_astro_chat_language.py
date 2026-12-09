@@ -521,7 +521,7 @@ def test_consultation_formatter_removes_duplicate_recap_and_model_timing():
 
     result = _format_consultation_reply(model_reply, "SERVER FACTS", has_server_timing=True)
 
-    assert result.startswith("SERVER FACTS\n\nआपकी कुंडली और ग्रह-दशा के अनुसार, व्यवसाय को धीरे-धीरे परखना बेहतर रहेगा।")
+    assert result.startswith("SERVER FACTS\n\nउत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, व्यवसाय को धीरे-धीरे परखना बेहतर रहेगा।")
     assert "दशम भाव की राशि" not in result
     assert "महादशा" not in result
     assert "उच्च होना" not in result
@@ -843,14 +843,24 @@ def test_latest_explicit_chat_status_overrides_saved_profile_status():
     assert context["children_require_marriage_first"] is False
 
 
-def test_server_timing_is_a_separate_highlighted_paragraph():
+def test_server_timing_is_appended_to_the_compact_answer():
     result = _with_timing_addendum(
         "आपकी कुंडली और ग्रह-दशा के अनुसार, यह उत्तर है। इसके पीछे गणना का संदर्भ है।",
         "दिसंबर 2026 से नवंबर 2028 के बीच अनुकूल समय बन सकता है।",
     )
 
     assert result == (
-        "आपकी कुंडली और ग्रह-दशा के अनुसार, यह उत्तर है।\n\n"
-        "[[TIMING::दिसंबर 2026 से नवंबर 2028 के बीच अनुकूल समय बन सकता है।]]\n\n"
-        "इसके पीछे गणना का संदर्भ है।"
+        "आपकी कुंडली और ग्रह-दशा के अनुसार, यह उत्तर है। इसके पीछे गणना का संदर्भ है। "
+        "दिसंबर 2026 से नवंबर 2028 के बीच अनुकूल समय बन सकता है।"
     )
+
+
+def test_compact_hindi_format_keeps_only_the_direct_result():
+    result = _format_consultation_reply(
+        "आपकी कुंडली और ग्रह-दशा के अनुसार, विवाह के लिए अनुकूल समय बन रहा है। "
+        "सप्तम भाव के स्वामी की स्थिति रिश्ते को गंभीरता से आगे बढ़ाने का संकेत देती है। "
+        "परिवार की सहमति भी महत्वपूर्ण रहेगी।",
+        question="मेरी शादी कब होगी?",
+    )
+
+    assert result == "उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, विवाह के लिए अनुकूल समय बन रहा है।"

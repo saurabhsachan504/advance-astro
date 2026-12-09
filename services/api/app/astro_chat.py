@@ -58,6 +58,14 @@ Write polished chat-ready text. Do not use Markdown syntax: never output **, *, 
 tables. Do not use numbered lists. Do not repeat the question or give an unnecessarily long report unless
 the visitor specifically asks for detail.
 
+Compact Answer Mode is the default for everyday personal questions. Return only the concise visitor-facing
+answer, with no calculation recap, planet/house explanation, generic advice, heading, or closing. For Hindi,
+start exactly with "उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, " and give the direct result in one short
+sentence. For a timing question, write only that introductory result sentence: the server adds the verified
+calculated time period immediately after it. Do not add any sentence after the result or calculated period.
+The classical sources and Swiss Ephemeris calculations must still inform the result, but never be explained
+unless the visitor explicitly asks for detail.
+
 Natural Consultation Mode is always on. For a personal astrology question, write one warm, natural
 consultation paragraph. Start with the direct conclusion in this visitor-friendly form: "आपकी कुंडली और
 ग्रह-दशा के अनुसार, ...". The first sentence must answer the visitor's actual question before explaining
@@ -115,8 +123,9 @@ professional referral for medical, mental-health, legal, financial, emergency, o
 or when the visitor explicitly asks where to get professional help.
 
 Every answer must meet this response-quality contract:
-- Return exactly one unlabelled, natural-language paragraph with the direct, plain-language answer to the
-  visitor's actual question. When timing is relevant, the server adds the separate highlighted second paragraph.
+- Return one compact, plain-language answer to the visitor's actual question. For a Hindi personal question,
+  it begins with "उत्तर:". When timing is relevant, the server adds the calculated period inline immediately
+  after the result sentence.
 - Include only the calculated facts that are relevant to that question. Never list unrelated planets, houses,
   dashas, or sources simply because they are available in the context.
 - Clearly separate a calculation fact from its cautious traditional interpretation. Treat a transit or dasha
@@ -2578,31 +2587,26 @@ def _format_consultation_reply(
         ]
     body = " ".join(sentences).strip()
     if body and _contains_devanagari(body):
-        opening = "आपकी कुंडली और ग्रह-दशा के अनुसार,"
-        # The deterministic and model paths share this final guard, so a
-        # personal Hindi reply always opens with the same clear consultation
-        # format even if a model starts with an older conversational bridge.
-        body = re.sub(r"^देखिए[,.।]?\s*", opening + " ", body)
-        if not body.startswith(opening):
-            body = f"{opening} {body}"
+        # Everyday chat intentionally exposes only the result. Calculations,
+        # chart facts, and approved RAG passages still shape that result but
+        # remain behind the concise visitor-facing answer.
+        direct_sentence = next(
+            (part.strip() for part in re.split(r"(?<=[।.!?])\s+", body) if part.strip()),
+            body,
+        )
+        direct_sentence = re.sub(r"^(?:उत्तर\s*:\s*)", "", direct_sentence)
+        direct_sentence = re.sub(r"^देखिए[,.।]?\s*", "", direct_sentence)
+        opening = "उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार,"
+        direct_sentence = re.sub(r"^आपकी कुंडली और ग्रह-दशा के अनुसार,?\s*", "", direct_sentence)
+        body = f"{opening} {direct_sentence}".strip()
     return f"{calculation_summary}\n\n{body}".strip() if calculation_summary else body
 
 
 def _with_timing_addendum(answer: str, timing_addendum: str) -> str:
-    """Put the server-calculated timing sentence immediately after the conclusion."""
+    """Append only the verified timing result to a compact visitor answer."""
     if not timing_addendum:
         return answer
-    body = answer.strip()
-    # The first sentence is the user-facing conclusion. Showing the calculated
-    # window immediately after it makes a timing reply useful at a glance;
-    # explanations and practical context remain below it.
-    first_sentence = re.match(r"^.*?[।.!?](?=\s|$)", body)
-    if not first_sentence:
-        return f"{body}\n\n[[TIMING::{timing_addendum.strip()}]]"
-    conclusion = first_sentence.group(0).strip()
-    remainder = body[first_sentence.end():].strip()
-    timing = f"[[TIMING::{timing_addendum.strip()}]]"
-    return f"{conclusion}\n\n{timing}" + (f"\n\n{remainder}" if remainder else "")
+    return f"{answer.strip()} {timing_addendum.strip()}"
 
 
 def _model_chart_facts(
