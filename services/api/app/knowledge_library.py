@@ -65,6 +65,25 @@ BRIHAT_SAMHITA_SOURCE = {
     "license_reference": "Creative Commons Public Domain Mark 1.0 shown on the verified Wikimedia Commons source record.",
 }
 
+# This compact 1900 edition pairs the Sanskrit source with an English
+# translation.  It is useful as a complementary natal-reading source, but it
+# still follows the same private OCR, quality-check, page-review, and approval
+# gates as every other external work.
+JATAKA_CHANDRIKA_SOURCE = {
+    "slug": "jataka-chandrika-1900-suryanarain-row",
+    "work_title": "Jatakachundrika, or Moonlight to Astrology",
+    "author_or_editor": "Venkatesha Pandita; B. Suryanarain Row",
+    "translator": "B. Suryanarain Row",
+    "edition": "1900 edition with original text and English translation",
+    "publication_year": 1900,
+    "text_language": "en",
+    "source_type": "public_domain",
+    "license_status": "public_domain_verified",
+    "source_url": "https://commons.wikimedia.org/wiki/File:%E0%A4%9C%E0%A4%BE%E0%A4%A4%E0%A4%95%E0%A4%9A%E0%A4%BE%E0%A4%82%E0%A4%A6%E0%A5%8D%E0%A4%B0%E0%A4%BF%E0%A4%95%E0%A4%BE.pdf",
+    "download_url": "https://upload.wikimedia.org/wikipedia/commons/4/44/%E0%A4%9C%E0%A4%BE%E0%A4%A4%E0%A4%95%E0%A4%9A%E0%A4%BE%E0%A4%82%E0%A4%A6%E0%A5%8D%E0%A4%B0%E0%A4%BF%E0%A4%95%E0%A4%BE.pdf",
+    "license_reference": "Creative Commons Public Domain Mark 1.0 shown on the verified Wikimedia Commons source record.",
+}
+
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
@@ -151,6 +170,10 @@ def register_brihat_jataka() -> dict:
 
 def register_brihat_samhita() -> dict:
     return register_source(BRIHAT_SAMHITA_SOURCE)
+
+
+def register_jataka_chandrika() -> dict:
+    return register_source(JATAKA_CHANDRIKA_SOURCE)
 
 
 def _validate_source_urls(source_url: str, download_url: str) -> None:

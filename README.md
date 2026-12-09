@@ -179,10 +179,12 @@ but ignored by Git), and has this enforced lifecycle:
 `Registered → Downloaded → Text-quality check → (English OCR when required) → Draft chunks → Human-approved chunks → Indexed`
 
 The preconfigured sources are *The Brihat Jataka of Varaha Mihira*, N.
-Chidambaram Iyer, 1885 Foster Press edition, and *The Brihat Samhita of Varaha
-Mihira*, N. Chidambaram Iyer, 1884 South Indian Press edition. Their source
+Chidambaram Iyer, 1885 Foster Press edition; *The Brihat Samhita of Varaha
+Mihira*, N. Chidambaram Iyer, 1884 South Indian Press edition; and
+*Jatakachundrika, or Moonlight to Astrology*, Venkatesha Pandita with the
+English translation credited to B. Suryanarain Row, 1900 edition. Their source
 records point to the respective Wikimedia Commons Public Domain Mark pages and
-Archive.org scans. An admin must still download the exact file, inspect each
+their specified scan files. An admin must still download the exact file, inspect each
 extracted page passage, and approve it before it can be searched by chat. The
 stored citation includes the edition, page, source URL, licence reference,
 reviewer, and review date.
