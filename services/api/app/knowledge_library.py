@@ -88,6 +88,25 @@ JATAKA_CHANDRIKA_SOURCE = {
     "license_reference": "Creative Commons Public Domain Mark 1.0 shown on the verified Wikimedia Commons source record.",
 }
 
+# This is the 1899 English translation by B. Suryanarain Row.  The source
+# scan ends during Chapter III, so its scope is deliberately recorded here and
+# in the admin UI; it must never be represented as a complete edition of the
+# classical work.
+SARVARTHA_CHINTAMANI_SOURCE = {
+    "slug": "sarvartha-chintamani-1899-suryanarain-row",
+    "work_title": "Sarvartha Chintamani",
+    "author_or_editor": "Venkatesa Daivajna; B. Suryanarain Row",
+    "translator": "B. Suryanarain Row",
+    "edition": "1899 English translation (Chapters I-III only)",
+    "publication_year": 1899,
+    "text_language": "en",
+    "source_type": "public_domain",
+    "license_status": "public_domain_verified",
+    "source_url": "https://archive.org/details/Astrology_Books_by_B_Suryanarayana_Row",
+    "download_url": "https://archive.org/download/Astrology_Books_by_B_Suryanarayana_Row/Sarvartha%20Chintamani%20with%20English%20Translation%20-%20B%20Suryanarayana%20Row%201899.pdf",
+    "license_reference": "1899 English translation; public-domain status verified from its publication date and Internet Archive source record. This verified scan contains Chapters I-III only.",
+}
+
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
@@ -194,6 +213,10 @@ def register_jataka_chandrika() -> dict:
     # Permit a failed, not-yet-extracted registration to receive the verified
     # mirror URL.  Never modify a source once any reviewable content exists.
     return register_source(JATAKA_CHANDRIKA_SOURCE, refresh_failed_download=True)
+
+
+def register_sarvartha_chintamani() -> dict:
+    return register_source(SARVARTHA_CHINTAMANI_SOURCE)
 
 
 def _validate_source_urls(source_url: str, download_url: str) -> None:

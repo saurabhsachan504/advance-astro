@@ -57,12 +57,14 @@ a duplicate.
 
 The preconfigured records are *The Brihat Jataka of Varaha Mihira*, N.
 Chidambaram Iyer, 1885 Foster Press edition; *The Brihat Samhita of Varaha
-Mihira*, N. Chidambaram Iyer, 1884 South Indian Press edition; and
+Mihira*, N. Chidambaram Iyer, 1884 South Indian Press edition;
 *Jatakachundrika, or Moonlight to Astrology*, Venkatesha Pandita with English
-translation credited to B. Suryanarain Row, 1900 edition. Each is linked to its
-own Wikimedia Commons Public Domain Mark record and specified scan file.
-These are specific edition records, not permission to ingest other versions or
-translations of those works.
+translation credited to B. Suryanarain Row, 1900 edition; and *Sarvartha
+Chintamani*, Venkatesa Daivajna, translated by B. Suryanarain Row, 1899.
+The Sarvartha record is explicitly limited to Chapters I-III, the scope of its
+verified English scan. Each record is tied to its specified provenance and scan
+file. These are specific edition records, not permission to ingest other
+versions or translations of those works.
 
 ## Rule engine and RAG boundary
 

@@ -7,6 +7,7 @@ from app.knowledge_library import (
     BRIHAT_JATAKA_SOURCE,
     BRIHAT_SAMHITA_SOURCE,
     JATAKA_CHANDRIKA_SOURCE,
+    SARVARTHA_CHINTAMANI_SOURCE,
     _is_approved_download_host,
     _automatic_approval_hold_reason,
     _split_page,
@@ -52,6 +53,20 @@ def test_jataka_chandrika_seed_has_specific_public_domain_provenance():
     assert "Public Domain Mark" in source["license_reference"]
     assert source["download_url"].startswith("https://archive.org/download/")
     assert "Jataka%20Chandrika" in source["download_url"]
+    _validate_source_urls(source["source_url"], source["download_url"])
+
+
+def test_sarvartha_chintamani_seed_records_its_limited_verified_english_scope():
+    source = SARVARTHA_CHINTAMANI_SOURCE
+
+    assert source["work_title"] == "Sarvartha Chintamani"
+    assert source["publication_year"] == 1899
+    assert source["text_language"] == "en"
+    assert source["source_type"] == "public_domain"
+    assert source["license_status"] == "public_domain_verified"
+    assert "Chapters I-III only" in source["edition"]
+    assert "Chapters I-III only" in source["license_reference"]
+    assert source["download_url"].startswith("https://archive.org/download/")
     _validate_source_urls(source["source_url"], source["download_url"])
 
 
