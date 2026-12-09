@@ -92,7 +92,7 @@ REFERENCE_QUESTION_CATALOGUE: tuple[tuple[str, str | None, bool], ...] = (
     ("Mera khud ka ghar kab banega?", "property", True),
     ("Mujhe property ya zameen kab kharidni chahiye?", "property", True),
     ("Kya meri gaadi kharidne ka yog abhi ban raha hai?", "property", False),
-    ("Kya meri kundali mein court case ya property dispute jeetne ke yog hain?", "property", False),
+    ("Kya meri kundali mein court case ya property dispute jeetne ke yog hain?", "legal", False),
     ("Mere bhai-behnon ke saath relation kaisa rahega?", "family", False),
     ("Ghar ke Vastu ya Pitra dosh ka kya asar pad raha hai?", "family", False),
     ("Meri health itni kharab kyun rehti hai aur kab tak theek hogi?", "health", True),
@@ -100,9 +100,56 @@ REFERENCE_QUESTION_CATALOGUE: tuple[tuple[str, str | None, bool], ...] = (
     ("Abhi meri kaunsi Mahadasha aur Antardasha chal rahi hai?", None, False),
     ("Mujh par Shani ki Sade Sati kab tak chalegi?", None, True),
     ("Meri kundali mein Kaal Sarpa dosh ya Pitra dosh hai kya?", "family", False),
-    ("Mere liye kaunsa gemstone pehnna shubh hai?", None, False),
-    ("Mere liye kaunsa Rudraksha best rahega?", None, False),
-    ("Mera Ishta Devta kaun hain?", None, False),
-    ("Mera lucky colour, lucky number aur lucky day kaunsa hai?", None, False),
+    ("Mere liye kaunsa gemstone pehnna shubh hai?", "remedies", False),
+    ("Mere liye kaunsa Rudraksha best rahega?", "remedies", False),
+    ("Mera Ishta Devta kaun hain?", "remedies", False),
+    ("Mera lucky colour, lucky number aur lucky day kaunsa hai?", "remedies", False),
     ("Mere sabhi bante kaam kyun ruk jaate hain?", None, False),
+)
+
+
+# The attached visitor question bank is intentionally kept as a category-level
+# QA contract here.  Its 500 questions span these twelve life fields.  The
+# focused examples below are real phrasings from every field and protect
+# routing when keywords or answer templates change in the future.  We do not
+# hard-code a prediction for any question: the chart calculation remains the
+# source of a visitor-specific answer.
+QUESTION_BANK_500_CATEGORY_COUNTS: tuple[tuple[str, int], ...] = (
+    ("career", 50),
+    ("career", 50),  # business and startup use the career calculation scope
+    ("wealth", 50),
+    ("relationships", 50),
+    ("relationships", 50),
+    ("education", 45),
+    ("foreign", 40),
+    ("health", 40),
+    ("property", 35),
+    ("family", 35),
+    ("legal", 25),
+    ("remedies", 30),
+)
+
+QUESTION_BANK_500_ROUTING_SAMPLES: tuple[tuple[str, str], ...] = (
+    ("Kya meri current job safe hai ya layoff ka khatra hai?", "career"),
+    ("Kya mujhe freelancing mein full-time career banana chahiye?", "career"),
+    ("Mera business loss mein kyun chal raha hai?", "career"),
+    ("Kya mujhe business loan lena chahiye?", "career"),
+    ("Kya meri income ke naye sources ban sakte hain?", "wealth"),
+    ("Kya mujhe share market ya trading se profit hoga?", "wealth"),
+    ("Kya mera partner loyal rahega?", "relationships"),
+    ("Meri shaadi ke liye shubh samay kab banega?", "relationships"),
+    ("Kya mera competitive exam clear hoga?", "education"),
+    ("Mujhe 10th/12th ke baad kaunsi stream leni chahiye?", "education"),
+    ("Kya mujhe foreign mein job ya study visa milega?", "foreign"),
+    ("Agle 2 saal mein abroad settle hone ke chances hain?", "foreign"),
+    ("Mere health aur lifestyle ke liye kis baat par dhyan dena chahiye?", "health"),
+    ("Meri health itni kharab kyun rehti hai aur kab tak theek hogi?", "health"),
+    ("Kya ghar ya property lene ka samay theek rahega?", "property"),
+    ("Kya meri gaadi kharidne ka yog abhi ban raha hai?", "property"),
+    ("Mere family ke saath relation aur ghar ka mahaul kaisa rahega?", "family"),
+    ("Mere mata-pita ke saath matbhed kyun rehte hain?", "family"),
+    ("Mera court case kab tak khatam hoga aur jeet kiski hogi?", "legal"),
+    ("Kya mujhe bail ya court se relief mil jayega?", "legal"),
+    ("Kya meri kundali mein Kaal Sarp Dosh hai?", "yoga"),
+    ("Mere liye kaun-sa ratna pehenna sabse shubh rahega?", "remedies"),
 )

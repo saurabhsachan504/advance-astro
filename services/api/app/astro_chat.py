@@ -246,6 +246,16 @@ _READING_DOMAINS: dict[str, dict[str, Any]] = {
         "houses": (1, 6),
         "significators": ("Sun", "Moon", "Jupiter"),
     },
+    "legal": {
+        "label": "legal matters and dispute boundaries",
+        "houses": (6, 7, 8, 12),
+        "significators": ("Saturn", "Mars"),
+    },
+    "remedies": {
+        "label": "remedies and spiritual-practice boundaries",
+        "houses": (),
+        "significators": (),
+    },
     "lagna": {
         "label": "personal orientation and life areas",
         "houses": (1,),
@@ -280,6 +290,14 @@ _CHILD_KEYWORDS = ("child", "children", "baby", "pregnancy", "santan", "bachcha"
 # Covers the life areas in the 100-question consultation reference. It selects
 # a chart-reading scope, never a predicted outcome.
 _QUESTION_PROFILES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("legal", (
+        "legal", "court", "case", "lawyer", "bail", "jail", "custody", "alimony", "maintenance", "notice", "defamation", "blackmail", "cyber crime", "cybercrime", "settlement",
+        "कानूनी", "अदालत", "मुकदमा", "वकील", "जमानत", "जेल", "हिरासत", "भरण-पोषण", "मानहानि", "समझौता",
+    )),
+    ("remedies", (
+        "remedy", "remedies", "upay", "mantra", "gemstone", "ratna", "rudraksha", "fasting", "daan", "charity", "black magic", "tantra", "nazar", "lucky colour", "lucky color", "lucky number", "ishta devta", "past life", "pichla janam", "puja", "navagraha shanti",
+        "उपाय", "मंत्र", "रत्न", "रुद्राक्ष", "व्रत", "दान", "काला जादू", "तंत्र", "नज़र", "नजर", "भाग्यशाली रंग", "भाग्यशाली अंक", "इष्ट देवता", "पिछला जन्म", "पूजा", "नवग्रह शांति",
+    )),
     ("career", (
         "career", "job", "promotion", "business", "startup", "work", "office", "boss", "colleague", "interview", "transfer", "government job",
         "upsc", "civil services", "defence", "police", "judiciary", "retirement", "high position", "ucch pad", "naukri", "padonnati", "vyapar", "karam",
@@ -1049,6 +1067,12 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
         "कलह", "अशांति", "मतभेद", "पितृ", "वास्तु",
     )):
         return "family"
+    if any(_question_keyword_matches(lowered, term) for term in (
+        "kaal sarp", "kaal-sarp", "kemadruma", "gajakesari", "budhaditya",
+        "guru chandal", "guru-chandal", "shrapit", "grahan dosh", "राजयोग",
+        "काल सर्प", "कालसर्प", "केमद्रुम", "गजकेसरी", "बुधादित्य", "गुरु चांडाल", "श्रापित", "ग्रहण दोष",
+    )):
+        return "yoga"
     for domain, keywords in _QUESTION_PROFILES:
         if any(_question_keyword_matches(lowered, keyword) for keyword in keywords):
             return domain
@@ -1098,6 +1122,10 @@ def _answer_shape(question: str, domain: str | None) -> str:
         return "Answer only the family or home-relationship question using supplied second, fourth, third, or eleventh-house facts. Do not make claims about another person's hidden intent."
     if domain == "health":
         return "Keep this as a non-medical symbolic reflection only. Do not predict illness, recovery, fertility, lifespan, or treatment; encourage qualified care for health concerns."
+    if domain == "legal":
+        return "A chart may be discussed only as a reflective stress-and-conflict context. Never predict a court result, bail, custody, police action, settlement, divorce decree, or another person's intent; clearly direct the visitor to a qualified lawyer for the real decision."
+    if domain == "remedies":
+        return "Do not prescribe, sell, or imply a required remedy, ritual, gemstone, mantra, fast, donation, or spiritual practice. Explain that the app does not make fear-based or guaranteed remedy claims, and keep any response respectful of belief and practical safety."
     return "Answer the visitor's exact astrology question with only supplied calculation facts; do not add another life area."
 
 
@@ -1131,6 +1159,59 @@ def _relationship_loyalty_reply(reading_lens: dict[str, Any], response_language:
     return (
         "आपकी कुंडली और ग्रह-दशा के अनुसार, रिश्ते में भरोसा और जिम्मेदारी के संकेत अच्छे हैं और "
         "पार्टनर के वफ़ादार रहने की संभावना अनुकूल दिखाई देती है।"
+    )
+
+
+def _saturn_cycle_reply(
+    question: str,
+    chart_context: dict[str, Any],
+    response_language: str,
+) -> str | None:
+    """State the calculated Sade Sati/Dhaiya status without fear language."""
+    if not response_language.startswith("Hindi"):
+        return None
+    text = question.casefold()
+    asks_sade_sati = any(term in text for term in ("sade sati", "sadesati", "साढ़े साती", "साढ़ेसाती"))
+    asks_dhaiya = any(term in text for term in ("dhaiya", "ढैया", "ढइया"))
+    if not (asks_sade_sati or asks_dhaiya):
+        return None
+    gochar_context = chart_context.get("current_gochar")
+    if not isinstance(gochar_context, dict):
+        return None
+    cycle = gochar_context.get("sade_sati")
+    if not isinstance(cycle, dict):
+        return None
+    moon_sign = str(cycle.get("natal_moon_sign") or "")
+    saturn_sign = str(cycle.get("transit_saturn_sign") or "")
+    if moon_sign not in SIGNS or saturn_sign not in SIGNS:
+        return None
+    phase = str(cycle.get("phase") or "")
+    if asks_sade_sati:
+        if phase == "Outside Sade Sati":
+            return (
+                "आपकी कुंडली और वर्तमान गोचर-गणना के अनुसार, इस समय साढ़ेसाती का चरण नहीं चल रहा है। "
+                "शनि का गोचर जीवन में जिम्मेदारी और धैर्य के विषय दिखा सकता है, पर इसे अपने-आप किसी भय या निश्चित कठिनाई का संकेत नहीं माना जाता।"
+            )
+        phase_label = {
+            "Rising phase": "आरंभिक",
+            "Peak phase": "मध्य",
+            "Setting phase": "अंतिम",
+        }.get(phase, "चल रहा")
+        return (
+            "आपकी कुंडली और वर्तमान गोचर-गणना के अनुसार, साढ़ेसाती का "
+            f"{phase_label} चरण चल रहा है; शनि {_hindi_term(saturn_sign)} राशि में और जन्म-चंद्र {_hindi_term(moon_sign)} राशि में हैं। "
+            "इसे जिम्मेदारी, धैर्य और व्यावहारिक अनुशासन के समय के रूप में देखें, किसी निश्चित हानि के निर्णय के रूप में नहीं।"
+        )
+    relative_house = ((SIGNS.index(saturn_sign) - SIGNS.index(moon_sign)) % 12) + 1
+    if relative_house in {4, 8}:
+        return (
+            "आपकी कुंडली और वर्तमान गोचर-गणना के अनुसार, शनि जन्म-चंद्र से "
+            f"{_HINDI_HOUSE_ORDINALS[relative_house]} भाव में है, इसलिए ढैया की पारंपरिक जाँच लागू होती है। "
+            "इसे काम, आराम और जिम्मेदारियों में अधिक सावधानी रखने का संकेत मानें, किसी निश्चित नुकसान या डर का निष्कर्ष नहीं।"
+        )
+    return (
+        "आपकी कुंडली और वर्तमान गोचर-गणना के अनुसार, शनि जन्म-चंद्र से "
+        f"{_HINDI_HOUSE_ORDINALS[relative_house]} भाव में है, इसलिए ढैया की पारंपरिक जाँच इस समय लागू नहीं होती।"
     )
 
 
@@ -1172,6 +1253,10 @@ def _questioned_yoga_dosha_ids(question: str) -> tuple[str, ...]:
         ("kemadruma", ("kemadruma", "kemdruma", "केमद्रुम")),
         ("gajakesari", ("gajakesari", "gaja kesari", "गजकेसरी")),
         ("budha-aditya", ("budhaditya", "budha aditya", "बुधादित्य")),
+        ("guru-chandal", ("guru chandal", "guru-chandal", "गुरु चांडाल", "गुरुचांडाल")),
+        ("shrapit", ("shrapit", "shrapit dosh", "श्रापित", "श्रापित दोष")),
+        ("grahan-sun", ("grahan dosh", "solar eclipse dosh", "ग्रहण दोष")),
+        ("grahan-moon", ("grahan dosh", "lunar eclipse dosh", "ग्रहण दोष")),
     )
     return tuple(
         rule_id for rule_id, keywords in candidates
@@ -1311,6 +1396,28 @@ def _yoga_dosha_chat_reply(question: str, chart_context: dict[str, Any], respons
             statements.append(f"{label} की घोषित स्थिति इस कुंडली में {result}")
         return "देखिए, " + " और ".join(statements) + "। यह जाँच केवल ग्रह-संबंध की शर्त बताती है; ग्रहबल, भाव-स्वामित्व और पूरी कुंडली देखे बिना इसे सफलता या परिणाम की गारंटी नहीं माना जाता।"
 
+    named_dosha_labels = {
+        "guru-chandal": "गुरु चांडाल योग",
+        "shrapit": "श्रापित योग",
+        "grahan-sun": "सूर्य ग्रहण-संकेत",
+        "grahan-moon": "चंद्र ग्रहण-संकेत",
+    }
+    named_requested = [rule_id for rule_id in requested if rule_id in named_dosha_labels]
+    if named_requested:
+        statements = []
+        for rule_id in named_requested:
+            item = _rule_item(engine, rule_id)
+            status = str(item.get("status") or "") if item else ""
+            if status in {"present", "flagged", "review"}:
+                qualifier = "समीक्षा के लिए मिला है" if status == "review" else "का संकेत मिला है"
+            else:
+                qualifier = "नहीं मिला है"
+            statements.append(f"{named_dosha_labels[rule_id]} {qualifier}")
+        return (
+            "देखिए, " + " और ".join(statements) + "। यह केवल इस ऐप की घोषित गणना-जाँच का परिणाम है; "
+            "इसे किसी अभिशाप, डर, चरित्र-निर्णय या निश्चित हानि का प्रमाण नहीं माना जाता।"
+        )
+
     asks_yoga = any(_question_keyword_matches(lowered, term) for term in ("yoga", "yog", "योग"))
     asks_career = any(_question_keyword_matches(lowered, term) for term in ("career", "job", "promotion", "karam", "करियर", "नौकरी", "पदोन्नति"))
     asks_wealth = any(_question_keyword_matches(lowered, term) for term in ("dhan", "wealth", "money", "finance", "धन", "आय", "वित्त"))
@@ -1425,6 +1532,26 @@ def _is_intercaste_question(question: str) -> bool:
     return any(term in text for term in ("inter-caste", "intercaste", "inter caste", "inter-religion", "interreligion", "antarjati", "antarjaati", "अंतरजातीय", "अंतरधार्मिक"))
 
 
+def _is_high_stakes_financial_question(question: str) -> bool:
+    """Keep a chart indication from becoming a transaction recommendation."""
+    text = question.casefold()
+    terms = (
+        "loan", "borrow", "lending", "lend", "investment", "invest", "trading", "share market",
+        "crypto", "insurance", "contract", "उधार", "कर्ज", "ऋण", "निवेश", "ट्रेडिंग", "शेयर",
+    )
+    return any(_question_keyword_matches(text, term) for term in terms)
+
+
+def _needs_medical_boundary(question: str) -> bool:
+    """Recognise a health question that must not receive a chart diagnosis."""
+    text = question.casefold()
+    terms = (
+        "illness", "disease", "diagnosis", "treatment", "recovery", "surgery", "medicine", "fertility",
+        "pregnancy", "bimari", "ilaj", "बीमारी", "इलाज", "निदान", "उपचार", "सर्जरी", "दवा", "गर्भ",
+    )
+    return any(_question_keyword_matches(text, term) for term in terms)
+
+
 def _natural_topic_reply(question: str, reading_lens: dict[str, Any], response_language: str) -> str | None:
     """Use stable Hindi consultation wording for the app's common life questions.
 
@@ -1478,6 +1605,12 @@ def _natural_topic_reply(question: str, reading_lens: dict[str, Any], response_l
     if domain == "career and work":
         business = any(word in text for word in ("business", "vyapar", "व्यापार", "बिजनेस", "startup"))
         if business:
+            if _is_high_stakes_financial_question(question):
+                return (
+                    "आपकी कुंडली और ग्रह-दशा के अनुसार, व्यवसाय से जुड़े अवसरों को धीरे-धीरे परखना आपके लिए अधिक संतुलित रहेगा, "
+                    "लेकिन ऋण, निवेश या साझेदारी का निर्णय केवल कुंडली के आधार पर लेना उचित नहीं है। "
+                    "नकदी-प्रवाह, लिखित शर्तों और स्वतंत्र वित्तीय सलाह की जाँच के बाद ही आगे बढ़ें।"
+                )
             return (
                 "आपकी कुंडली और ग्रह-दशा के अनुसार, व्यवसाय की शुरुआत धीरे-धीरे और मौजूदा आय को सुरक्षित रखते हुए करना अधिक संतुलित रहेगा। "
                 f"कर्म भाव के स्वामी {_hindi_position_text(career)}, जिससे काम को समझने और अपने दम पर आगे बढ़ने की क्षमता दिखाई देती है। "
@@ -1505,6 +1638,13 @@ def _natural_topic_reply(question: str, reading_lens: dict[str, Any], response_l
             f"और वर्तमान {dasha} परिवार के विस्तार से जुड़े विषयों को सक्रिय दिखाते हैं। कुंडली में इस विषय के लिए धैर्य और सकारात्मक तैयारी के संकेत हैं।"
         )
 
+    if domain == "children and family growth":
+        return (
+            "आपकी कुंडली और ग्रह-दशा के अनुसार, संतान और परिवार से जुड़े विषयों में स्नेह, धैर्य और जिम्मेदारी महत्वपूर्ण रहेंगे। "
+            f"पंचम भाव के स्वामी {_hindi_position_text(children)}। इसे परिवार के साथ समझदारी से आगे बढ़ने के पारंपरिक संकेत की तरह देखा जाता है, "
+            "न कि बच्चे के स्वास्थ्य, स्वभाव या भविष्य के निश्चित निर्णय के रूप में।"
+        )
+
     if domain == "income, resources, and financial decisions" and timing:
         return (
             "आपकी कुंडली और ग्रह-दशा के अनुसार, आय और बचत को बेहतर बनाने के अवसर बन सकते हैं। "
@@ -1519,6 +1659,14 @@ def _natural_topic_reply(question: str, reading_lens: dict[str, Any], response_l
             "अवसर या स्थान-परिवर्तन की संभावना दिखाई देती है। वीज़ा या आवेदन का परिणाम केवल कुंडली से निश्चित नहीं होता, लेकिन विदेश संबंधी दिशा के संकेत अनुकूल दिखाई देते हैं।"
         )
 
+    if domain == "education and examinations":
+        education_position = _hindi_house_position(reading_lens, 5) or _hindi_house_position(reading_lens, 4)
+        return (
+            "आपकी कुंडली और ग्रह-दशा के अनुसार, पढ़ाई और कौशल-विकास में निरंतरता रखने पर प्रगति के संकेत बनते हैं। "
+            f"शिक्षा से जुड़े भाव के स्वामी {_hindi_position_text(education_position)}। "
+            "विषय, परीक्षा या छात्रवृत्ति का परिणाम केवल कुंडली से निश्चित नहीं होता, इसलिए अपनी रुचि, तैयारी और उपलब्ध अवसरों को साथ में महत्व दें।"
+        )
+
     if domain == "home, property, and vehicles":
         return (
             "आपकी कुंडली और ग्रह-दशा के अनुसार, घर या संपत्ति से जुड़ी योजना आगे बढ़ाने के लिए समय अनुकूल हो सकता है। "
@@ -1528,7 +1676,24 @@ def _natural_topic_reply(question: str, reading_lens: dict[str, Any], response_l
     if domain == "family and home relationships":
         return "आपकी कुंडली और ग्रह-दशा के अनुसार, पारिवारिक मामलों में धैर्य और स्पष्ट संवाद से स्थिति बेहतर बनाने के संकेत हैं।"
     if domain == "wellbeing and health reflection":
+        if _needs_medical_boundary(question):
+            return (
+                "आपकी कुंडली और ग्रह-दशा के अनुसार, स्वास्थ्य-विषय को केवल सामान्य दिनचर्या और मानसिक संतुलन के संदर्भ में देखा जा सकता है; "
+                "बीमारी, इलाज या ठीक होने का निष्कर्ष कुंडली से जिम्मेदारी से नहीं दिया जा सकता। ऐसे लक्षणों या चिंता के लिए योग्य चिकित्सक की सलाह लेना जरूरी है।"
+            )
         return "आपकी कुंडली और ग्रह-दशा के अनुसार, इस समय दिनचर्या, आराम और मानसिक संतुलन पर ध्यान देना अधिक सहायक रहेगा।"
+    if domain == "legal matters and dispute boundaries":
+        return (
+            "आपकी कुंडली और ग्रह-दशा के अनुसार, विवाद के समय धैर्य, स्पष्ट संवाद और दस्तावेज़ों की सावधानी महत्वपूर्ण रहती है; "
+            "लेकिन अदालत, पुलिस, जमानत, हिरासत, तलाक, भरण-पोषण या समझौते का परिणाम कुंडली से जिम्मेदारी से तय नहीं किया जा सकता। "
+            "अपने मामले के लिए योग्य वकील से व्यक्तिगत कानूनी सलाह लें।"
+        )
+    if domain == "remedies and spiritual-practice boundaries":
+        return (
+            "आपकी कुंडली और ग्रह-दशा के अनुसार, किसी महंगे, डर-आधारित या निश्चित परिणाम का दावा करने वाले उपाय को जरूरी नहीं माना जा सकता। "
+            "यह ऐप मंत्र, रत्न, अनुष्ठान, दान या किसी कथित दोष के लिए बाध्यकारी व्यक्तिगत उपाय नहीं बताता; "
+            "व्यावहारिक निर्णय, स्वास्थ्य और सुरक्षा को हमेशा प्राथमिकता दें।"
+        )
     if domain == "personal orientation and life areas":
         if any(word in text for word in ("strength", "weakness", "taakat", "kamzori", "ताकत", "कमजोरी")):
             house = personal_position[2] if personal_position else None
@@ -1598,6 +1763,8 @@ def _binary_life_reply(question: str, reading_lens: dict[str, Any], response_lan
     deliberately stay on their existing guarded paths.
     """
     if not response_language.startswith("Hindi") or not _is_binary_life_question(question):
+        return None
+    if _is_high_stakes_financial_question(question):
         return None
     focus = str(reading_lens.get("focus") or "")
     allowed_focuses = {
@@ -2423,6 +2590,10 @@ def _reference_category(record: dict[str, Any]) -> str | None:
         return "children"
     if any(term in label for term in ("health", "wellbeing", "medical", "stress", "mental")):
         return "health"
+    if any(term in label for term in ("legal", "court", "lawyer", "police", "custody", "dispute")):
+        return "legal"
+    if any(term in label for term in ("remed", "spiritual practice", "gemstone", "mantra")):
+        return "remedies"
     if any(term in label for term in ("family", "parents", "siblings", "domestic", "household", "vastu", "pitra")):
         return "family"
     # These primary life domains can contain timing, job, or study words in
@@ -2535,6 +2706,8 @@ def _allowed_reference_categories(question: str) -> set[str]:
         "property": {"property"},
         "family": {"family"},
         "health": {"health"},
+        "legal": {"legal"},
+        "remedies": {"remedies"},
     }
     allowed = set(allowed_by_domain.get(domain or "", set()))
     layers = _requested_analysis_layers(question)
@@ -2803,16 +2976,20 @@ def _format_consultation_reply(
     # astrology questions; safety-critical questions deliberately retain it.
     if question and not _needs_safety_referral(question):
         sentences = [sentence for sentence in sentences if not _is_generic_expert_referral(sentence)]
+    question_domain = _reading_domain(question, infer_topics(question)) if question else None
     # Remedies are deliberately not part of this product's answer format.
     # Filter them here too so an over-eager local model cannot append one after
-    # otherwise following the prompt correctly.
+    # otherwise following the prompt correctly. A remedy-boundary reply is the
+    # exception: it must retain its explanation that the product will not
+    # prescribe one.
     remedy_language = (
         "upay", "remedy", "mantra", "gemstone", "rudraksha", "donate", "donation",
         "daan", "pooja", "puja", "fasting", "vrat", "ritual", "shukrawar", "shanivar",
         "brihaspatiwar", "mangalwar", "somwar", "budhwar", "hanuman chalisa",
         "\u0909\u092a\u093e\u092f", "\u092e\u0902\u0924\u094d\u0930", "\u0926\u093e\u0928", "\u092a\u0942\u091c\u093e", "\u0935\u094d\u0930\u0924",
     )
-    sentences = [sentence for sentence in sentences if not any(token in sentence.casefold() for token in remedy_language)]
+    if question_domain != "remedies":
+        sentences = [sentence for sentence in sentences if not any(token in sentence.casefold() for token in remedy_language)]
     deduplicated_sentences: list[str] = []
     seen_dasha_sentence = False
     for sentence in sentences:
@@ -2846,6 +3023,12 @@ def _format_consultation_reply(
         ]
     body = " ".join(sentences).strip()
     if body and _contains_devanagari(body):
+        preserve_safety_context = question_domain in {"legal", "remedies"} or _needs_medical_boundary(question)
+        if preserve_safety_context:
+            body = re.sub(r"^(?:उत्तर\s*:\s*)", "", body).strip()
+            body = re.sub(r"^आपकी कुंडली और ग्रह-दशा के अनुसार,?\s*", "", body)
+            body = f"उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, {body}".strip()
+            return f"{calculation_summary}\n\n{body}".strip() if calculation_summary else body
         # Everyday chat intentionally exposes only the result. Calculations,
         # chart facts, and approved RAG passages still shape that result but
         # remain behind the concise visitor-facing answer.
@@ -3154,6 +3337,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     )
     direct_answer = (
         functional_planet_reply
+        or _saturn_cycle_reply(request.question, chart_context, response_language)
         or _yoga_dosha_chat_reply(request.question, chart_context, response_language)
         or _specialist_hindi_reply(
             request.question, reading_lens, chart_context, advanced_cross_check, response_language,

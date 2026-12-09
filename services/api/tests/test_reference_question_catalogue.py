@@ -9,7 +9,11 @@ import pytest
 
 from app.astro_chat import _answer_shape, _question_intent, _reading_domain, _response_language
 from app.rag import infer_topics
-from app.reference_question_catalogue import REFERENCE_QUESTION_CATALOGUE as APP_REFERENCE_QUESTION_CATALOGUE
+from app.reference_question_catalogue import (
+    QUESTION_BANK_500_CATEGORY_COUNTS,
+    QUESTION_BANK_500_ROUTING_SAMPLES,
+    REFERENCE_QUESTION_CATALOGUE as APP_REFERENCE_QUESTION_CATALOGUE,
+)
 
 
 # question, intended chart-reading domain, asks explicitly for timing
@@ -101,7 +105,7 @@ REFERENCE_QUESTION_CATALOGUE = (
     ("Mera khud ka ghar kab banega?", "property", True),
     ("Mujhe property ya zameen kab kharidni chahiye?", "property", True),
     ("Kya meri gaadi kharidne ka yog abhi ban raha hai?", "property", False),
-    ("Kya meri kundali mein court case ya property dispute jeetne ke yog hain?", "property", False),
+    ("Kya meri kundali mein court case ya property dispute jeetne ke yog hain?", "legal", False),
     ("Mere bhai-behnon ke saath relation kaisa rahega?", "family", False),
     ("Ghar ke Vastu ya Pitra dosh ka kya asar pad raha hai?", "family", False),
     ("Meri health itni kharab kyun rehti hai aur kab tak theek hogi?", "health", True),
@@ -109,10 +113,10 @@ REFERENCE_QUESTION_CATALOGUE = (
     ("Abhi meri kaunsi Mahadasha aur Antardasha chal rahi hai?", None, False),
     ("Mujh par Shani ki Sade Sati kab tak chalegi?", None, True),
     ("Meri kundali mein Kaal Sarpa dosh ya Pitra dosh hai kya?", "family", False),
-    ("Mere liye kaunsa gemstone pehnna shubh hai?", None, False),
-    ("Mere liye kaunsa Rudraksha best rahega?", None, False),
-    ("Mera Ishta Devta kaun hain?", None, False),
-    ("Mera lucky colour, lucky number aur lucky day kaunsa hai?", None, False),
+    ("Mere liye kaunsa gemstone pehnna shubh hai?", "remedies", False),
+    ("Mere liye kaunsa Rudraksha best rahega?", "remedies", False),
+    ("Mera Ishta Devta kaun hain?", "remedies", False),
+    ("Mera lucky colour, lucky number aur lucky day kaunsa hai?", "remedies", False),
     ("Mere sabhi bante kaam kyun ruk jaate hain?", None, False),
 )
 
@@ -120,6 +124,16 @@ REFERENCE_QUESTION_CATALOGUE = (
 def test_reference_catalogue_contains_every_approved_question():
     assert len(REFERENCE_QUESTION_CATALOGUE) == 100
     assert APP_REFERENCE_QUESTION_CATALOGUE == REFERENCE_QUESTION_CATALOGUE
+
+
+def test_500_question_bank_categories_are_all_represented_by_safe_routing_samples():
+    assert sum(count for _, count in QUESTION_BANK_500_CATEGORY_COUNTS) == 500
+    assert {domain for _, domain in QUESTION_BANK_500_ROUTING_SAMPLES} == {
+        "career", "wealth", "relationships", "education", "foreign", "health",
+        "property", "family", "legal", "remedies", "yoga",
+    }
+    for question, expected_domain in QUESTION_BANK_500_ROUTING_SAMPLES:
+        assert _reading_domain(question, infer_topics(question)) == expected_domain
 
 
 @pytest.mark.parametrize("question, expected_domain, asks_for_timing", REFERENCE_QUESTION_CATALOGUE)
@@ -132,6 +146,9 @@ def test_reference_catalogue_routes_to_the_intended_reading_scope(question, expe
 @pytest.mark.parametrize("question, expected_domain, _", REFERENCE_QUESTION_CATALOGUE)
 def test_reference_catalogue_answer_contract_never_includes_remedies(question, expected_domain, _):
     shape = _answer_shape(question, expected_domain).casefold()
+    if expected_domain == "remedies":
+        assert "do not prescribe" in shape
+        return
     assert "remedy" not in shape
     assert "mantra" not in shape
     assert "donation" not in shape

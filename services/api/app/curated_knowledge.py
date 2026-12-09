@@ -369,4 +369,19 @@ Jaimini dasha पर तभी बात करें जब system उसके
     ),
 ]
 
+CURATED_PRACTITIONER_KNOWLEDGE.extend([
+    _entry(
+        "legal-boundaries",
+        "Legal: court, dispute, and decision boundaries",
+        "legal court case dispute lawyer police custody settlement safety",
+        """A horoscope may be discussed as a symbolic reflection on stress, conflict, responsibility, or preparation, but it cannot determine a court judgment, police action, bail, custody, settlement, tax notice, or another person's intent. Never use a chart to delay a deadline, ignore evidence, or replace a qualified lawyer. Keep the answer calm, avoid fear, and direct the visitor to obtain case-specific legal advice.\n\nकुंडली तनाव, विवाद, जिम्मेदारी या तैयारी के प्रतीकात्मक संकेतों के लिए देखी जा सकती है, पर यह अदालत का फैसला, पुलिस कार्रवाई, जमानत, हिरासत, समझौता, कर-नोटिस या किसी दूसरे की मंशा तय नहीं कर सकती। किसी समय-सीमा को टालने, प्रमाण की अनदेखी करने या योग्य वकील की सलाह को बदलने के लिए कुंडली का उपयोग न करें। उत्तर शांत हो और मामले-विशेष के लिए कानूनी सलाह लेने को कहे।""",
+    ),
+    _entry(
+        "remedy-boundaries",
+        "Remedies: belief, consent, and no fear-based claims",
+        "remedies upay mantra gemstone rudraksha black magic tantra safety",
+        """Astrological remedies, gemstones, rituals, mantras, donations, and fasting practices should never be sold or prescribed through fear, secrecy, pressure, or a promise of a guaranteed result. A chart cannot prove black magic, a curse, or that harm will occur without a paid remedy. Respect a visitor's beliefs while keeping health, legal, financial, and safety decisions grounded in evidence and qualified support.\n\nज्योतिषीय उपाय, रत्न, अनुष्ठान, मंत्र, दान या व्रत को भय, गोपनीयता, दबाव या निश्चित परिणाम के वादे के साथ नहीं बेचना या बताना चाहिए। कुंडली काला जादू, श्राप या उपाय न करने पर होने वाली हानि सिद्ध नहीं कर सकती। व्यक्ति की आस्था का सम्मान रखें, पर स्वास्थ्य, कानूनी, वित्तीय और सुरक्षा के निर्णय प्रमाण व योग्य सहायता पर आधारित रहें।""",
+    ),
+])
+
 CURATED_PRACTITIONER_KNOWLEDGE.extend(DEEP_METHOD_KNOWLEDGE)

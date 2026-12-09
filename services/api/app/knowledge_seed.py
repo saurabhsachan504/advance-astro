@@ -11,7 +11,7 @@ from .curated_knowledge import CURATED_PRACTITIONER_KNOWLEDGE
 from .knowledge_citations import original_editorial_citation
 
 
-STARTER_KNOWLEDGE_VERSION = "veda-editorial-topic-packs-2026-15"
+STARTER_KNOWLEDGE_VERSION = "veda-editorial-topic-packs-2026-16"
 """Human-readable release label returned by the protected seed endpoint."""
 
 # This value intentionally remains stable across editorial releases.  Existing

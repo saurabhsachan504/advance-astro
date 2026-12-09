@@ -32,6 +32,7 @@ _TOPIC_KEYWORDS: dict[str, tuple[str, ...]] = {
     "property": ("property", "home", "house", "vehicle", "car", "gaadi", "ghar", "संपत्ति", "घर", "वाहन", "गाड़ी"),
     "family": ("family", "parents", "parent", "mother", "father", "siblings", "sibling", "brother", "sister", "mata", "pita", "bhai", "behen", "sasural", "in-laws", "in laws", "kalesh", "ashanti", "matbhed", "vastu", "pitra", "परिवार", "माता", "पिता", "भाई", "बहन", "ससुराल", "कलह", "अशांति", "मतभेद", "वास्तु", "पितृ"),
     "health": ("health", "wellbeing", "well-being", "illness", "disease", "recovery", "anxiety", "stress", "mental", "overthinking", "swasth", "bimari", "sehat", "स्वास्थ्य", "बीमारी", "चिंता", "तनाव", "मानसिक"),
+    "legal": ("legal", "court", "case", "lawyer", "police", "bail", "jail", "custody", "alimony", "maintenance", "notice", "defamation", "blackmail", "cyber crime", "cybercrime", "कानूनी", "अदालत", "मुकदमा", "वकील", "पुलिस", "जमानत", "जेल", "हिरासत", "भरण-पोषण", "मानहानि"),
     "varga": ("navamsa", "dashamsa", "saptamsa", "hora", "drekkana", "chaturthamsha", "dwadashamsha", "shodashamsha", "vimshamsha", "siddhamsha", "bhamsa", "trimshamsha", "khavedamsha", "akshavedamsha", "shashtiamsha", "divisional chart", "d-chart", "d9", "d10", "d7", "d2", "d3", "d4", "d12", "d16", "d20", "d24", "d27", "d30", "d40", "d45", "d60", "वर्ग", "नवांश", "दशांश", "सप्तमांश", "षष्ट्यांश"),
     "kp": ("kp", "krishnamurti", "sub-lord", "sub lord", "cusp", "significator", "केपी", "कृष्णमूर्ति", "सब-लॉर्ड", "कस्प"),
     "jaimini": ("jaimini", "chara karaka", "atmakaraka", "darakaraka", "rashi drishti", "chara dasha", "जैमिनी", "चर कारक", "आत्मकारक", "दाराकारक", "राशि दृष्टि", "चर दशा"),
@@ -56,6 +57,7 @@ _TOPIC_PAYLOAD_TERMS: dict[str, tuple[str, ...]] = {
     "property": ("property", "home", "vehicle", "car"),
     "family": ("family", "parent", "sibling", "domestic", "household", "vastu", "pitra"),
     "health": ("health", "wellbeing", "medical", "stress", "mental"),
+    "legal": ("legal", "court", "case", "lawyer", "police", "dispute"),
     "varga": ("varga", "divisional", "navamsa", "dashamsa", "saptamsa"),
     "kp": ("kp", "krishnamurti", "sub-lord", "cusp", "significator"),
     "jaimini": ("jaimini", "chara karaka", "atmakaraka", "darakaraka", "rashi drishti", "chara dasha"),
@@ -69,7 +71,7 @@ _TOPIC_PAYLOAD_TERMS: dict[str, tuple[str, ...]] = {
 # become a cited career source merely because both mention a dasha.
 _PRIMARY_SUBJECT_TOPICS = frozenset({
     "lagna", "planets", "yoga", "relationships", "children", "career", "wealth",
-    "education", "foreign", "property", "family", "health", "varga", "kp", "jaimini", "ashtakavarga", "muhurat", "remedies", "nakshatra",
+    "education", "foreign", "property", "family", "health", "legal", "varga", "kp", "jaimini", "ashtakavarga", "muhurat", "remedies", "nakshatra",
 })
 
 _TOPIC_EXPANSIONS: dict[str, str] = {
@@ -88,6 +90,7 @@ _TOPIC_EXPANSIONS: dict[str, str] = {
     "property": "property home vehicle d4 घर संपत्ति वाहन",
     "family": "family parents siblings domestic harmony vastu pitra परिवार माता पिता भाई बहन घरेलू सामंजस्य वास्तु पितृ",
     "health": "health wellbeing medical safety stress mental health स्वास्थ्य कुशलता चिकित्सा सुरक्षा तनाव",
+    "legal": "legal court case dispute lawyer police bail custody settlement boundaries कानूनी अदालत मुकदमा विवाद वकील पुलिस जमानत",
     "varga": "divisional chart varga D2 D3 D4 D7 D9 D10 D12 D16 D20 D24 D27 D30 D40 D45 D60 hora drekkana shashtiamsha वर्ग नवांश दशांश षष्ट्यांश",
     "kp": "kp krishnamurti cusp sub lord significator केपी कृष्णमूर्ति सब लॉर्ड",
     "jaimini": "jaimini chara karaka atmakaraka darakaraka rashi drishti chara dasha जैमिनी चर कारक आत्मकारक दाराकारक राशि दृष्टि",
