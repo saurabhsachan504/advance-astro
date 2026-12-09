@@ -131,17 +131,14 @@ _CANONICAL_ROMAN_NUMERAL = re.compile(
 def _chapter_heading_for_source(source: KnowledgeSource, text: str) -> str | None:
     """Read a chapter heading without treating OCR noise as a Roman numeral.
 
-    Sarvartha Chintamani had an earlier OCR-derived ``Chapter ILD`` label.
-    Its native text source now supplies future pages, but this guard prevents
-    that malformed label from being written again for this source.
+    An earlier OCR pass produced ``Chapter ILD``. This guard prevents malformed
+    Roman chapter labels from being written for any reviewed source.
     """
     heading = re.search(r"\bCH(?:APTER)?\.?\s*([IVXLCDM]+|\d+)\b", text[:500], re.IGNORECASE)
     if not heading:
         return None
     chapter = heading.group(1).upper()
-    if source.slug == SARVARTHA_CHINTAMANI_SOURCE["slug"] and not (
-        chapter.isdigit() or _CANONICAL_ROMAN_NUMERAL.fullmatch(chapter)
-    ):
+    if not (chapter.isdigit() or _CANONICAL_ROMAN_NUMERAL.fullmatch(chapter)):
         return None
     return f"Chapter {chapter}"
 

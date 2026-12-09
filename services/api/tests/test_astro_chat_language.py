@@ -246,7 +246,7 @@ def test_strong_approved_classic_is_shown_for_a_normal_question_with_page_citati
     assert _reference_section_label(classic) == "Chapter I · p. 41"
 
 
-def test_sarvartha_invalid_ocr_chapter_is_hidden_but_other_sources_are_unchanged():
+def test_invalid_ocr_chapters_are_hidden_and_sarvartha_scope_is_enforced():
     sarvartha = {
         "source": "Sarvartha Chintamani",
         "section": "Chapter ILD",
@@ -258,10 +258,12 @@ def test_sarvartha_invalid_ocr_chapter_is_hidden_but_other_sources_are_unchanged
         },
     }
     other_classic = {**sarvartha, "source": "The Brihat Jataka of Varaha Mihira"}
+    sarvartha_out_of_scope = {**sarvartha, "section": "Chapter IV"}
 
     assert _reference_section_label(sarvartha).endswith("p. 286")
     assert "ILD" not in _reference_section_label(sarvartha)
-    assert "ILD" in _reference_section_label(other_classic)
+    assert "ILD" not in _reference_section_label(other_classic)
+    assert not astro_chat._record_is_within_verified_source_scope(sarvartha_out_of_scope)
 
 
 def test_sarvartha_finance_reply_is_used_only_when_its_approved_passage_is_retrieved():
@@ -275,9 +277,46 @@ def test_sarvartha_finance_reply_is_used_only_when_its_approved_passage_is_retri
     assert answer is not None
     assert "बचत" in answer
     assert "बजट" in answer
+    rendered = _format_consultation_reply(answer, "", False, "Meri income aur savings kaisi rahengi?")
+    assert "बजट" in rendered
     assert astro_chat._sarvartha_wealth_reply(
         "Meri income aur savings kaisi rahengi?", lens, "Hindi", [],
     ) is None
+
+
+def test_binary_life_questions_open_with_a_calculated_direct_result():
+    lens = {
+        "focus": "career and work",
+        "relevant_houses_and_lords": [
+            {"lord": "Venus", "lord_house_from_lagna": 10},
+        ],
+        "active_timing": {"lord": "Mercury", "antardasha_lord": "Venus"},
+    }
+
+    answer = astro_chat._binary_life_reply("Kya promotion ya job change ke chances hain?", lens, "Hindi")
+
+    assert answer is not None
+    assert answer.startswith("हाँ,")
+    assert "पदोन्नति या नौकरी-बदलाव" in answer
+    assert astro_chat._is_binary_life_question("क्या घर खरीदने का समय ठीक है?")
+
+
+def test_binary_reply_keeps_result_timing_and_guidance_in_one_plain_paragraph():
+    answer = "हाँ, करियर में उन्नति के संकेत अनुकूल दिखाई देते हैं।"
+    timing = "दशा के हिसाब से, मार्च 2028 से अगस्त 2028 के बीच नई नौकरी मिलने के प्रबल योग बन रहे हैं।"
+
+    completed = astro_chat._complete_binary_life_reply(answer, timing, "Kya agle 6 mahino mein job change hoga?")
+    rendered = _format_consultation_reply(completed, "", False, "Kya agle 6 mahino mein job change hoga?")
+
+    assert rendered.startswith("उत्तर: हाँ,")
+    assert timing in rendered
+    assert "अपने कौशल" in rendered
+
+
+def test_supportive_planets_question_uses_functional_planet_classification():
+    question = "Mere liye kaun-se grah zyada supportive hain?"
+
+    assert _is_functional_planet_question(question)
 
 
 def test_mixed_home_and_family_query_retries_its_primary_family_domain_for_sources(monkeypatch):

@@ -863,10 +863,11 @@ def _is_functional_planet_question(question: str) -> bool:
     lowered = question.casefold()
     asks_classification = any(term in lowered for term in (
         "yogakarak", "yog karak", "functional benefic", "functional malefic",
-        "benefic", "malefic", "shubh", "ashubh", "योगकारक", "शुभ", "अशुभ",
+        "benefic", "malefic", "supportive", "support", "sahayak", "shubh", "ashubh",
+        "योगकारक", "सहायक", "शुभ", "अशुभ",
     ))
     asks_ascendant_basis = any(term in lowered for term in (
-        "lagna", "ascendant", "लग्न", "कुंडली",
+        "lagna", "ascendant", "kundli", "mere liye", "mere", "लग्न", "कुंडली", "मेरे लिए",
     ))
     asks_planets = any(term in lowered for term in (
         "planet", "planets", "grah", "ग्रह",
@@ -1028,6 +1029,20 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
         return "children"
     if any(_question_keyword_matches(lowered, term) for term in ("foreign", "visa", "abroad", "overseas", "videsh", "citizenship", "settle", "settlement")):
         return "foreign"
+    # A family member can be part of the question without being its subject.
+    # Resolve an explicit marriage or work event before broad family wording.
+    if any(_question_keyword_matches(lowered, term) for term in ("business", "startup", "vyapar", "व्यापार")):
+        return "career"
+    if any(_question_keyword_matches(lowered, term) for term in (
+        "marriage", "relationship", "spouse", "partner", "love marriage", "arranged", "shaadi", "shadi", "vivah", "rishta",
+        "विवाह", "शादी", "रिश्ता",
+    )):
+        return "relationships"
+    if any(_question_keyword_matches(lowered, term) for term in (
+        "career", "job", "promotion", "business", "startup", "work", "office", "interview", "naukri", "padonnati", "vyapar", "karam",
+        "करियर", "नौकरी", "पदोन्नति", "व्यापार",
+    )):
+        return "career"
     if any(term in lowered for term in (
         "family", "parents", "parent", "mother", "father", "sibling", "brother", "sister",
         "kalesh", "ashanti", "matbhed", "pitra", "vastu", "परिवार", "माता", "पिता", "भाई", "बहन",
@@ -1436,6 +1451,7 @@ def _natural_topic_reply(question: str, reading_lens: dict[str, Any], response_l
     wealth = _hindi_house_position(reading_lens, 2)
     foreign = _hindi_house_position(reading_lens, 9) or _hindi_house_position(reading_lens, 12)
     property_position = _hindi_house_position(reading_lens, 4)
+    personal_position = _hindi_house_position(reading_lens, 1)
     text = question.casefold()
 
     if domain == "relationships and marriage":
@@ -1514,6 +1530,23 @@ def _natural_topic_reply(question: str, reading_lens: dict[str, Any], response_l
     if domain == "wellbeing and health reflection":
         return "आपकी कुंडली और ग्रह-दशा के अनुसार, इस समय दिनचर्या, आराम और मानसिक संतुलन पर ध्यान देना अधिक सहायक रहेगा।"
     if domain == "personal orientation and life areas":
+        if any(word in text for word in ("strength", "weakness", "taakat", "kamzori", "ताकत", "कमजोरी")):
+            house = personal_position[2] if personal_position else None
+            if house in {6, 8, 12}:
+                strength = "गहरी सोच और आत्म-चिंतन"
+                weakness = "कभी-कभी अधिक सोचना या अपने तक सीमित हो जाना"
+            else:
+                strength = "सोच-समझकर निर्णय लेने और जिम्मेदारी निभाने की क्षमता"
+                weakness = "कभी-कभी अपनी अपेक्षाएँ बहुत ऊँची रखना"
+            return (
+                f"आपकी कुंडली और ग्रह-दशा के अनुसार, आपकी प्रमुख ताकत {strength} हो सकती है; "
+                f"ध्यान देने वाली कमजोरी {weakness} रह सकती है, इसलिए अपनी ऊर्जा को नियमित और व्यावहारिक लक्ष्य में लगाना अधिक सहायक रहेगा।"
+            )
+        if any(word in text for word in ("focus", "ध्यान", "area", "क्षेत्र")):
+            return (
+                "आपकी कुंडली और ग्रह-दशा के अनुसार, आपको आत्म-विकास, कौशल को निखारने और "
+                "अपनी प्राथमिकताओं को स्पष्ट रखने पर सबसे अधिक ध्यान देना चाहिए; इससे शिक्षा, काम और पारिवारिक जीवन में संतुलन बेहतर बन सकता है।"
+            )
         return "आपकी कुंडली और ग्रह-दशा के अनुसार, आपके स्वभाव में सोच-समझकर निर्णय लेने और भीतर से स्थिरता बनाने की प्रवृत्ति प्रमुख रह सकती है।"
     if domain == "birth nakshatra and emotional pattern":
         return "आपकी कुंडली और ग्रह-दशा के अनुसार, जन्म नक्षत्र आपके भावनात्मक स्वभाव, रिश्तों और काम करने के तरीके के महत्वपूर्ण संकेत देता है।"
@@ -1542,9 +1575,115 @@ def _sarvartha_wealth_reply(
         return None
     return (
         "आपकी कुंडली और ग्रह-दशा के अनुसार, धन और आय के संकेत अनुकूल दिखाई देते हैं और "
-        "बचत की क्षमता भी धीरे-धीरे मजबूत हो सकती है। आर्थिक स्थिरता के लिए नियमित बचत, "
+        "बचत की क्षमता भी धीरे-धीरे मजबूत हो सकती है; आर्थिक स्थिरता के लिए नियमित बचत, "
         "खर्च का स्पष्ट बजट और आय के स्थिर स्रोतों पर ध्यान देना आपके लिए अधिक सहायक रहेगा।"
     )
+
+
+def _is_binary_life_question(question: str) -> bool:
+    """Recognise a visitor asking for a direct yes/no-style life indication."""
+    lowered = question.casefold().strip()
+    # ``\b`` does not reliably split Hindi matras from the following space,
+    # so keep the Devanagari check deliberately prefix-based.
+    return bool(re.match(r"^kya\b", lowered)) or lowered.startswith("क्या")
+
+
+def _binary_life_reply(question: str, reading_lens: dict[str, Any], response_language: str) -> str | None:
+    """Answer suitable 'Kya...' questions from calculated house and dasha facts.
+
+    A binary question deserves a result first, but astrology does not justify a
+    blanket guarantee. The result is therefore ``हाँ``, ``संभावना है`` or
+    ``अभी स्पष्ट हाँ नहीं`` according to the relevant calculated house lord
+    and active Vimshottari lords. Sensitive health and relationship questions
+    deliberately stay on their existing guarded paths.
+    """
+    if not response_language.startswith("Hindi") or not _is_binary_life_question(question):
+        return None
+    focus = str(reading_lens.get("focus") or "")
+    allowed_focuses = {
+        "career and work",
+        "income, resources, and financial decisions",
+        "home, property, and vehicles",
+        "education and examinations",
+        "foreign travel and relocation",
+    }
+    if focus not in allowed_focuses:
+        return None
+
+    relevant = [item for item in reading_lens.get("relevant_houses_and_lords", []) if isinstance(item, dict)]
+    primary = relevant[0] if relevant else {}
+    primary_lord = str(primary.get("lord") or "")
+    lord_house = primary.get("lord_house_from_lagna")
+    if not primary_lord or not isinstance(lord_house, int):
+        return None
+
+    score = 1 if lord_house in {1, 2, 4, 5, 7, 9, 10, 11} else -1
+    relevant_lords = {str(item.get("lord")) for item in relevant if item.get("lord")}
+    active = reading_lens.get("active_timing") or {}
+    if str(active.get("lord") or "") in relevant_lords:
+        score += 1
+    if str(active.get("antardasha_lord") or "") in relevant_lords:
+        score += 1
+
+    lowered = question.casefold()
+    if focus == "career and work":
+        subject = (
+            "पदोन्नति या नौकरी-बदलाव के संकेत"
+            if any(term in lowered for term in ("promotion", "job change", "change", "पदोन्नति", "नौकरी बदल"))
+            else "करियर में आगे बढ़ने के संकेत"
+        )
+    elif focus == "income, resources, and financial decisions":
+        subject = (
+            "आय के नए स्रोत बनने की संभावना"
+            if any(term in lowered for term in ("new source", "new income", "naye source", "nayi income", "नए स्रोत", "नई आय"))
+            else "आय और बचत में सुधार के संकेत"
+        )
+    elif focus == "home, property, and vehicles":
+        subject = "घर या संपत्ति की योजना आगे बढ़ाने के संकेत"
+    elif focus == "education and examinations":
+        subject = "पढ़ाई या परीक्षा में प्रगति के संकेत"
+    else:
+        subject = "विदेश या स्थान-परिवर्तन के अवसरों के संकेत"
+
+    is_new_income_question = (
+        focus == "income, resources, and financial decisions"
+        and any(term in lowered for term in ("new source", "new income", "naye source", "nayi income", "नए स्रोत", "नई आय"))
+    )
+    if score >= 1:
+        opening = "हाँ"
+        conclusion = "अनुकूल दिखाई देते हैं"
+    elif score == 0:
+        opening = "संभावना है"
+        conclusion = "बन सकते हैं"
+    else:
+        opening = "अभी स्पष्ट हाँ नहीं"
+        conclusion = "कमजोर दिखाई देते हैं"
+    if is_new_income_question:
+        return f"{opening}, आपकी कुंडली के धन और लाभ भाव आय के अतिरिक्त स्रोत बनने के संकेत देते हैं।"
+    return f"{opening}, {subject} {conclusion}."
+
+
+def _binary_practical_guidance(question: str) -> str:
+    """Return one non-prescriptive closing sentence for a binary life reply."""
+    domain = _reading_domain(question, infer_topics(question))
+    if domain == "wealth":
+        return "इस समय लिए गए सोच-समझकर निर्णय आपकी आमदनी और बचत को अधिक स्थिर बनाने में सहायक हो सकते हैं।"
+    if domain == "career":
+        return "इस समय अपने कौशल और आने वाले अवसरों पर ध्यान देना आपके लिए अधिक सहायक रहेगा।"
+    if domain == "property":
+        return "कागजी कार्यवाही और बजट की पूरी जाँच के बाद कदम बढ़ाना बेहतर रहेगा।"
+    if domain == "education":
+        return "नियमित तैयारी और सही अवसर पर ध्यान देना बेहतर परिणामों में सहायक रहेगा।"
+    return "व्यावहारिक तैयारी और सही अवसर पर ध्यान देना अधिक सहायक रहेगा।"
+
+
+def _complete_binary_life_reply(answer: str, timing_addendum: str, question: str) -> str:
+    """Compose the result, calculated window, and guidance in display order."""
+    parts = [answer.strip()]
+    if timing_addendum:
+        parts.append(timing_addendum.strip())
+    parts.append(_binary_practical_guidance(question))
+    return " ".join(parts)
 
 
 def _llm_failure_fallback(question: str, reading_lens: dict[str, Any], response_language: str) -> str:
@@ -1801,7 +1940,10 @@ def _timing_windows(
     """
     topics = infer_topics(question)
     domain = _reading_domain(question, topics)
-    if _question_intent(question) != "timing" or domain not in _TIMING_DOMAINS:
+    if (
+        _question_intent(question) != "timing"
+        and not _is_binary_life_question(question)
+    ) or domain not in _TIMING_DOMAINS:
         return None
 
     specification = _READING_DOMAINS[domain]
@@ -2326,31 +2468,42 @@ _CANONICAL_ROMAN_NUMERAL = re.compile(
 
 
 def _is_sarvartha_chintamani_reference(record: dict[str, Any]) -> bool:
-    """Identify the one native-text source that previously had an OCR chapter typo."""
+    """Identify Sarvartha Chintamani's verified Chapters I--III edition."""
     return str(record.get("source") or "").strip() == "Sarvartha Chintamani"
 
 
-def _safe_sarvartha_section(record: dict[str, Any], section: str) -> str:
-    """Suppress an invalid Sarvartha chapter label retained by an old OCR index.
+def _safe_classical_section(record: dict[str, Any], section: str) -> str:
+    """Suppress malformed OCR chapter labels from every public classical source.
 
-    Earlier vectors can remain in Qdrant until their next indexing pass. Only
-    this source is normalised here, so citations from every other book remain
-    exactly as stored.
+    Earlier vectors can remain in Qdrant until their next indexing pass, so a
+    display-time guard is necessary. Sarvartha's verified scan is explicitly
+    limited to Chapters I--III; a later chapter label cannot be cited from it.
     """
-    if not _is_sarvartha_chintamani_reference(record):
-        return section
     match = re.fullmatch(r"Chapter\s+([IVXLCDM]+|\d+)", section, re.IGNORECASE)
     if not match:
         return section
     chapter = match.group(1).upper()
-    if chapter.isdigit() or _CANONICAL_ROMAN_NUMERAL.fullmatch(chapter):
-        return section
-    return ""
+    if not (chapter.isdigit() or _CANONICAL_ROMAN_NUMERAL.fullmatch(chapter)):
+        return ""
+    if _is_sarvartha_chintamani_reference(record) and chapter not in {"1", "2", "3", "I", "II", "III"}:
+        return ""
+    return section
+
+
+def _record_is_within_verified_source_scope(record: dict[str, Any]) -> bool:
+    """Keep retrieval within the edition scope recorded for each source."""
+    if not _is_sarvartha_chintamani_reference(record):
+        return True
+    section = str(record.get("section") or "").strip()
+    safe_section = _safe_classical_section(record, section)
+    # A missing chapter label may still be a valid page from the verified scan;
+    # only an explicit out-of-scope chapter is excluded.
+    return not section or bool(safe_section)
 
 
 def _reference_section_label(record: dict[str, Any]) -> str:
     """Show the chapter and printed page for externally sourced RAG evidence."""
-    section = _safe_sarvartha_section(record, str(record.get("section") or "").strip())
+    section = _safe_classical_section(record, str(record.get("section") or "").strip())
     citation = record.get("citation")
     if not _is_external_classical_reference(record) or not isinstance(citation, dict):
         return section
@@ -2403,6 +2556,7 @@ def _allowed_reference_categories(question: str) -> set[str]:
 
 def _filter_references_for_question(question: str, references: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Keep only source chips whose primary pack matches the visitor's ask."""
+    references = [record for record in references if _record_is_within_verified_source_scope(record)]
     # An approved external classic has already passed the stricter semantic
     # gate in ``rag.retrieve``. Keep it visible even if its century-old
     # chapter wording does not map cleanly to our modern product categories.
@@ -2695,6 +2849,12 @@ def _format_consultation_reply(
         # Everyday chat intentionally exposes only the result. Calculations,
         # chart facts, and approved RAG passages still shape that result but
         # remain behind the concise visitor-facing answer.
+        binary_body = re.sub(r"^(?:उत्तर\s*:\s*)", "", body).strip()
+        if binary_body.startswith(("हाँ,", "संभावना है,", "अभी स्पष्ट हाँ नहीं,")):
+            # Preserve the complete three-part binary format: direct result,
+            # server-calculated period, then one practical closing sentence.
+            body = f"उत्तर: {binary_body}"
+            return f"{calculation_summary}\n\n{body}".strip() if calculation_summary else body
         direct_sentence = next(
             (part.strip() for part in re.split(r"(?<=[।.!?])\s+", body) if part.strip()),
             body,
@@ -2735,6 +2895,11 @@ def _with_timing_addendum(answer: str, timing_addendum: str, question: str = "")
     if not timing_addendum:
         return answer
     if question and should_reply_in_hindi(question):
+        # A calculated yes/no-style reply has already stated the direct result.
+        # Keep it visible and append the independently calculated time window
+        # instead of replacing it with a generic timing opener.
+        if any(marker in answer for marker in ("हाँ,", "संभावना है,", "अभी स्पष्ट हाँ नहीं,")):
+            return f"{answer.strip()} {timing_addendum.strip()}"
         no_clear_period = any(marker in timing_addendum for marker in (
             "कोई स्पष्ट प्रबल अवधि नहीं",
             "अलग समय-खंड अभी स्पष्ट नहीं",
@@ -3005,6 +3170,9 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         direct_answer = _sarvartha_wealth_reply(
             request.question, reading_lens, response_language, passages,
         )
+    binary_answer = _binary_life_reply(request.question, reading_lens, response_language)
+    if binary_answer is not None:
+        direct_answer = binary_answer
     # Retrieved classics remain part of the answer evidence and their source
     # chips are preserved below the reply. For common personal questions, a
     # calculated direct template is intentionally retained so retrieval never
@@ -3048,6 +3216,12 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         request.question,
         now=datetime.now(ZoneInfo(request.timezone)),
     )
+    timing_addendum = _timing_addendum(timing, response_language, chart_context.get("current_gochar"))
+    if binary_answer is not None:
+        direct_answer = _complete_binary_life_reply(binary_answer, timing_addendum, request.question)
+        # The complete direct reply already contains its calculated timing in
+        # the requested result → timing → guidance order.
+        timing_addendum = ""
     lowered_question = request.question.casefold()
     business_decision_question = any(keyword in lowered_question for keyword in ("business", "vyapar", "व्यापार", "बिजनेस"))
     save_evidence(
@@ -3113,7 +3287,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     return (
         messages,
         sources,
-        _timing_addendum(timing, response_language, chart_context.get("current_gochar")),
+        timing_addendum,
         calculation_summary,
         direct_answer or "",
         fallback_answer,

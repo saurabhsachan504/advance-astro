@@ -87,7 +87,7 @@ def test_sarvartha_rejects_invalid_ocr_roman_chapter_heading():
 
     assert _chapter_heading_for_source(sarvartha, "CHAPTER ILD\nText") is None
     assert _chapter_heading_for_source(sarvartha, "CHAPTER II\nText") == "Chapter II"
-    assert _chapter_heading_for_source(other_source, "CHAPTER ILD\nText") == "Chapter ILD"
+    assert _chapter_heading_for_source(other_source, "CHAPTER ILD\nText") is None
 
 
 def test_djvu_xml_parser_preserves_page_boundaries_and_words():
