@@ -1054,7 +1054,7 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
     # house, or education can take over the reply.
     # A few topics deliberately combine two life areas.  Resolve the subject
     # that the visitor is actually asking about before broad keyword matches.
-    if _is_state_pcs_career_question(question) or _is_career_healthcare_question(question) or _is_career_context_question(question) or _is_teaching_or_interview_career_question(question):
+    if _is_state_pcs_career_question(question) or _is_career_healthcare_question(question) or _is_engineering_career_question(question) or _is_career_context_question(question) or _is_teaching_or_interview_career_question(question):
         return "career"
     if _is_foreign_priority_question(question):
         return "foreign"
@@ -1173,6 +1173,7 @@ def _is_health_question(question: str) -> bool:
         "health", "sehat", "swasth", "illness", "disease", "recovery", "treatment", "doctor", "hospital",
         "digestion", "gas", "liver", "acidity", "stomach", "weight loss", "weight gain", "fitness", "workout",
         "diet", "sleep", "insomnia", "fatigue", "thyroid", "hormonal", "migraine", "anxiety", "stress",
+        "skin", "hair fall", "hairfall", "allergy",
         "health issue", "medical", "bimari", "dawai", "ilaj", "बीमारी", "स्वास्थ्य", "सेहत", "इलाज",
         "accident", "injury", "longevity", "long life", "bimar", "6th house", "8th house",
         "पाचन", "गैस", "लीवर", "वजन", "फिटनेस", "नींद", "थकान", "तनाव", "रोग", "चोट", "दुर्घटना", "आयु", "rog bhav", "रोग भाव",
@@ -1237,7 +1238,12 @@ def _is_post_marriage_financial_question(question: str) -> bool:
     has_financial_subject = any(_question_keyword_matches(text, term) for term in (
         "financial growth", "financial condition", "income", "finance", "paisa", "aamdani",
     ))
-    return has_marriage_context and has_financial_subject
+    # A direct yes/no query such as "Kya mujhe shaadi ke baad financial
+    # growth milegi?" is primarily about money.  A broader "Meri shaadi ke
+    # baad financial condition kaisi rahegi?" question is about married life
+    # and must retain the relationship lens, with finance addressed inside it.
+    asks_binary_financial_outcome = bool(re.match(r"^(?:kya|क्या)\b", text.strip()))
+    return asks_binary_financial_outcome and has_marriage_context and has_financial_subject
 
 
 def _is_wealth_business_decision(question: str) -> bool:
@@ -1375,6 +1381,28 @@ def _is_teaching_or_interview_career_question(question: str) -> bool:
         _question_keyword_matches(text, term) for term in ("exam", "college", "admission", "university", "personality test")
     )
     return has_teaching or has_job_interview
+
+
+def _is_engineering_career_question(question: str) -> bool:
+    """Treat an engineering/core-sector profession as career, not education.
+
+    A child's engineering or medical-study query remains educational.  This
+    branch is deliberately narrow so it only takes professional-sector wording
+    such as "engineering ya core sector kaisa rahega".
+    """
+    text = question.casefold()
+    has_sector = any(_question_keyword_matches(text, term) for term in (
+        "engineering", "core sector",
+    ))
+    has_study_context = any(_question_keyword_matches(text, term) for term in (
+        "child", "children", "bacha", "bache", "bachcha", "bachche",
+        "study", "padhai", "education", "exam", "college", "university", "course", "degree", "admission",
+    ))
+    has_career_intent = any(_question_keyword_matches(text, term) for term in (
+        "core sector", "sector", "field", "career", "job", "naukri", "profession", "work",
+        "kaisa rahega", "success", "safalta", "line",
+    ))
+    return has_sector and has_career_intent and not has_study_context
 
 
 def _is_foreign_primary_question(question: str) -> bool:
@@ -2030,6 +2058,7 @@ def _needs_medical_boundary(question: str) -> bool:
         "illness", "disease", "diagnosis", "treatment", "recovery", "surgery", "medicine", "fertility",
         "pregnancy", "bimari", "ilaj", "बीमारी", "इलाज", "निदान", "उपचार", "सर्जरी", "दवा", "गर्भ",
         "digestion", "gas", "liver", "acidity", "stomach", "weight loss", "weight gain", "fitness", "diet",
+        "skin", "hair fall", "hairfall", "allergy",
         "पाचन", "गैस", "लीवर", "वजन", "फिटनेस",
     )
     return any(_question_keyword_matches(text, term) for term in terms)
