@@ -1052,6 +1052,24 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
     # Explicit real-world legal, migration, relationship, and child questions
     # need their own lens before a secondary word such as job, loan, health,
     # house, or education can take over the reply.
+    # A few topics deliberately combine two life areas.  Resolve the subject
+    # that the visitor is actually asking about before broad keyword matches.
+    if _is_career_healthcare_question(question) or _is_career_context_question(question) or _is_teaching_or_interview_career_question(question):
+        return "career"
+    if _is_foreign_priority_question(question):
+        return "foreign"
+    if _is_relationship_subject_question(question):
+        return "relationships"
+    if _is_family_ceremony_question(question) or _is_family_child_foreign_question(question) or _is_family_member_health_question(question):
+        return "family"
+    if _is_education_primary_question(question):
+        return "education"
+    if _is_learning_planet_question(question):
+        return "education"
+    if _is_moon_wellbeing_question(question):
+        return "health"
+    if _is_wealth_business_decision(question) or _is_real_estate_investment_question(question):
+        return "wealth"
     if _is_business_primary_question(question):
         return "career"
     if _is_forex_question(question) or _is_wealth_primary_question(question):
@@ -1074,8 +1092,6 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
         return "children"
     if _is_child_academic_question(question):
         return "education"
-    if _is_relationship_subject_question(question):
-        return "relationships"
     if _is_government_career_question(question):
         return "career"
     if _is_teaching_or_interview_career_question(question):
@@ -1086,8 +1102,6 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
         return "legal"
     if _is_pet_companion_question(question):
         return "family"
-    if _is_education_primary_question(question):
-        return "education"
     if _is_career_field_question(question) or _is_career_context_question(question):
         return "career"
     if _is_property_primary_question(question):
@@ -1156,6 +1170,96 @@ def _is_health_question(question: str) -> bool:
     return any(_question_keyword_matches(text, term) for term in health_terms)
 
 
+def _is_career_healthcare_question(question: str) -> bool:
+    """Keep a healthcare *profession* separate from a health concern."""
+    text = question.casefold()
+    has_healthcare_field = any(_question_keyword_matches(text, term) for term in (
+        "healthcare field", "medical field", "healthcare career", "medical career",
+    ))
+    has_career_intent = any(_question_keyword_matches(text, term) for term in (
+        "career", "job", "success", "safalta", "profession", "field",
+    ))
+    return has_healthcare_field and has_career_intent
+
+
+def _is_foreign_priority_question(question: str) -> bool:
+    """Recognise migration questions even where a spouse or business is named."""
+    text = question.casefold()
+    has_foreign = any(_question_keyword_matches(text, term) for term in (
+        "foreign", "abroad", "overseas", "videsh", "visa", "work permit",
+    ))
+    if not has_foreign:
+        return False
+    return any(_question_keyword_matches(text, term) for term in (
+        "spouse visa", "foreign mein settle", "foreign-settled", "foreign settled", "abroad bula",
+        "foreign mein apna business", "foreign business", "foreign university se scholarship",
+        "work permit", "immigration", "citizenship",
+    ))
+
+
+def _is_wealth_business_decision(question: str) -> bool:
+    """Treat capital decisions as finance, not a generic business prediction."""
+    text = question.casefold()
+    has_business = any(_question_keyword_matches(text, term) for term in (
+        "business", "startup", "vyapar",
+    ))
+    # ``capital`` is an explicit funding-allocation question.  A generic
+    # business loan/investment query stays in the career lens, where the
+    # app's existing cautious business guidance is used.
+    has_money_decision = any(_question_keyword_matches(text, term) for term in (
+        "capital", "funding", "equity funding",
+    ))
+    return has_business and has_money_decision
+
+
+def _is_real_estate_investment_question(question: str) -> bool:
+    text = question.casefold()
+    return (
+        _question_keyword_matches(text, "real estate")
+        and any(_question_keyword_matches(text, term) for term in ("invest", "investment"))
+    )
+
+
+def _is_family_member_health_question(question: str) -> bool:
+    text = question.casefold()
+    has_family_member = any(_question_keyword_matches(text, term) for term in (
+        "mother", "father", "parents", "maa", "mata", "pita",
+    ))
+    return has_family_member and _is_health_question(question)
+
+
+def _is_family_ceremony_question(question: str) -> bool:
+    text = question.casefold()
+    return any(_question_keyword_matches(text, term) for term in (
+        "mangalik karya", "ghar mein puja", "family function",
+    ))
+
+
+def _is_family_child_foreign_question(question: str) -> bool:
+    text = question.casefold()
+    has_child = any(_question_keyword_matches(text, term) for term in (
+        "child", "children", "bacha", "bachcha", "bachche", "baby",
+    ))
+    has_foreign = any(_question_keyword_matches(text, term) for term in (
+        "foreign", "abroad", "overseas", "videsh",
+    ))
+    return has_child and has_foreign
+
+
+def _is_moon_wellbeing_question(question: str) -> bool:
+    """Moon questions in the wellbeing bank should mention the health lens."""
+    text = question.casefold()
+    return any(_question_keyword_matches(text, term) for term in ("chandra", "moon"))
+
+
+def _is_learning_planet_question(question: str) -> bool:
+    """Budh/Guru questions in the education bank concern learning capacity."""
+    text = question.casefold()
+    has_budh = any(_question_keyword_matches(text, term) for term in ("budh", "mercury"))
+    has_guru = any(_question_keyword_matches(text, term) for term in ("guru", "jupiter"))
+    return has_budh and has_guru
+
+
 def _is_legal_subject_question(question: str) -> bool:
     text = question.casefold()
     return any(_question_keyword_matches(text, term) for term in (
@@ -1195,9 +1299,12 @@ def _is_child_fertility_question(question: str) -> bool:
 
 def _is_teaching_or_interview_career_question(question: str) -> bool:
     text = question.casefold()
-    has_teaching = any(_question_keyword_matches(text, term) for term in ("teaching", "education line", "teaching line"))
+    has_exam_context = any(_question_keyword_matches(text, term) for term in (
+        "exam", "ctet", "net", "tgt", "pgt", "personality test",
+    ))
+    has_teaching = any(_question_keyword_matches(text, term) for term in ("teaching", "education line", "teaching line")) and not has_exam_context
     has_job_interview = _question_keyword_matches(text, "interview") and not any(
-        _question_keyword_matches(text, term) for term in ("exam", "college", "admission", "university")
+        _question_keyword_matches(text, term) for term in ("exam", "college", "admission", "university", "personality test")
     )
     return has_teaching or has_job_interview
 
@@ -1934,6 +2041,39 @@ def _natural_topic_reply(question: str, reading_lens: dict[str, Any], response_l
     text = question.casefold()
 
     if domain == "relationships and marriage":
+        if any(term in text for term in ("divorce", "separation", "mutual settlement")):
+            return (
+                "आपकी कुंडली और ग्रह-दशा के अनुसार, वैवाहिक रिश्ते में संवाद और दस्तावेज़ों की स्पष्टता महत्वपूर्ण रहेगी; "
+                "लेकिन तलाक, समझौते या अदालत के परिणाम का निश्चित निष्कर्ष केवल कुंडली से नहीं दिया जा सकता। "
+                "अपने अधिकारों और विकल्पों को समझने के लिए योग्य पारिवारिक-कानून वकील से व्यक्तिगत सलाह लें।"
+            )
+        if any(term in text for term in ("shaadi ke baad", "marriage ke baad")) and any(
+            term in text for term in ("financial", "finance", "income", "paisa", "aamdani")
+        ):
+            return (
+                "आपकी कुंडली और ग्रह-दशा के अनुसार, विवाह के बाद रिश्ते और आर्थिक स्थिरता को साथ लेकर चलने के संकेत हैं। "
+                "जीवनसाथी के साथ आय, खर्च और बचत की प्राथमिकताओं पर खुलकर बात करने से वैवाहिक जीवन में भरोसा और संतुलन मजबूत रहेगा।"
+            )
+        if any(term in text for term in ("spouse", "partner", "life partner")) and any(
+            term in text for term in ("financial", "financially", "well-settled", "income")
+        ):
+            return (
+                "आपकी कुंडली और ग्रह-दशा के अनुसार, जीवनसाथी के साथ आर्थिक स्थिरता और जिम्मेदारी के संकेतों को रिश्ते की समझ के साथ देखना अधिक उपयोगी रहेगा। "
+                "किसी व्यक्ति की वास्तविक आय या वित्तीय स्थिति के बारे में निर्णय लेने से पहले उसके काम, जिम्मेदारियों और व्यवहारिक परिस्थितियों की स्वतंत्र जाँच अवश्य करें।"
+            )
+        if any(term in text for term in ("spouse", "partner")) and any(
+            term in text for term in ("government job", "business", "career", "job")
+        ):
+            return (
+                "आपकी कुंडली और ग्रह-दशा के अनुसार, जीवनसाथी के करियर को लेकर स्थिरता और जिम्मेदारी को महत्व देना उचित रहेगा। "
+                "जीवनसाथी की नौकरी, व्यवसाय या सरकारी सेवा का निश्चित निष्कर्ष केवल कुंडली से नहीं निकाला जा सकता; रिश्ते में सहयोग और साझा अपेक्षाओं पर स्पष्ट संवाद अधिक सहायक रहेगा।"
+            )
+        if any(term in text for term in ("shaadi ke baad", "marriage ke baad")) and any(
+            term in text for term in ("health", "happiness", "sehat")):
+            return (
+                "आपकी कुंडली और ग्रह-दशा के अनुसार, विवाह के बाद रिश्ते में सहयोग, आराम और मानसिक संतुलन पर ध्यान देना महत्वपूर्ण रहेगा। "
+                "स्वास्थ्य के बारे में किसी निश्चित निष्कर्ष के बजाय नियमित दिनचर्या और जरूरत होने पर योग्य चिकित्सक की सलाह को प्राथमिकता दें।"
+            )
         if any(term in text for term in ("online dating", "dating app", "social media", "online relationship")):
             return (
                 "आपकी कुंडली और ग्रह-दशा के अनुसार, ऑनलाइन माध्यम से परिचय या रिश्ता बनने की संभावना को पूरी तरह नकारा नहीं जा सकता। "
@@ -2127,6 +2267,21 @@ def _natural_topic_reply(question: str, reading_lens: dict[str, Any], response_l
             "स्थिरता से जुड़े निर्णयों को सक्रिय कर रही है, इसलिए योजनाबद्ध तरीके से आगे बढ़ने पर अनुकूल अवसर बन सकते हैं।"
         )
     if domain == "family and home relationships":
+        if _is_family_member_health_question(question):
+            return (
+                "आपकी कुंडली और ग्रह-दशा के अनुसार, माता-पिता के सुख और परिवार की देखभाल में नियमित संवाद तथा सहयोग महत्वपूर्ण रहेगा। "
+                "उनकी सेहत के बारे में कोई निश्चित भविष्यवाणी करने के बजाय लक्षण होने पर योग्य चिकित्सक की सलाह और समय पर जाँच को प्राथमिकता दें।"
+            )
+        if _is_family_ceremony_question(question):
+            return (
+                "आपकी कुंडली और ग्रह-दशा के अनुसार, घर-परिवार में मांगलिक कार्य या पूजा की योजना के लिए पारिवारिक सहमति और व्यावहारिक तैयारी महत्वपूर्ण रहेगी। "
+                "तारीख तय करते समय सभी लोगों की उपलब्धता, बजट और आवश्यक व्यवस्थाओं को साथ लेकर चलना अधिक शुभ और सहज रहेगा।"
+            )
+        if _is_family_child_foreign_question(question):
+            return (
+                "आपकी कुंडली और ग्रह-दशा के अनुसार, संतान के विदेश में पढ़ाई या काम से जुड़े अवसरों को परिवार की तैयारी और उसकी रुचि के साथ देखना उचित रहेगा। "
+                "शिक्षा, वीज़ा और करियर के वास्तविक विकल्पों की समय पर जाँच करने से परिवार बेहतर निर्णय ले सकेगा।"
+            )
         return "आपकी कुंडली और ग्रह-दशा के अनुसार, परिवार और पारिवारिक मामलों में धैर्य और स्पष्ट संवाद से स्थिति बेहतर बनाने के संकेत हैं।"
     if domain == "wellbeing and health reflection":
         if _needs_medical_boundary(question):
