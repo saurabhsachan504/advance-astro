@@ -812,6 +812,64 @@ def _question_intent(question: str) -> str:
     return "reading"
 
 
+def _question_intent_components(question: str) -> tuple[str, ...]:
+    """Return every explicit life-subject component in a visitor question.
+
+    The reading domain chooses the calculation lens, while these components
+    preserve what the visitor actually asked inside a mixed question.  For
+    example, a question about foreign study *after which* the visitor wants a
+    job must not be reduced to travel alone; similarly, a job-versus-business
+    question is a comparison rather than a generic yes/no business question.
+    """
+    text = question.casefold()
+    components: list[str] = []
+
+    if _is_job_vs_business_question(question):
+        components.append("employment_vs_business")
+    if any(term in text for term in ("engineering", "core sector")) and _is_engineering_career_question(question):
+        components.append("engineering_core_career")
+
+    has_foreign = any(term in text for term in ("foreign", "abroad", "overseas", "videsh", "study visa"))
+    has_study = any(term in text for term in ("study", "padhai", "education", "college", "university", "degree"))
+    has_job = any(term in text for term in ("job", "naukri", "career", "work", "employment"))
+    has_study_to_work_sequence = any(term in text for term in (
+        "study ke baad", "padhai ke baad", "education ke baad", "after study", "after education",
+        "post-study", "post study", "padhai puri", "study complete",
+    ))
+    if has_foreign and has_study and has_job and has_study_to_work_sequence:
+        components.append("foreign_study_to_job")
+
+    has_marriage_after = any(term in text for term in (
+        "shaadi ke baad", "shadi ke baad", "marriage ke baad", "vivah ke baad",
+        "शादी के बाद", "विवाह के बाद",
+    ))
+    has_finance = any(term in text for term in (
+        "financial", "finance", "income", "paisa", "aamdani", "savings",
+        "आर्थिक", "आय", "बचत", "पैसा",
+    ))
+    if has_marriage_after and has_finance:
+        components.append("post_marriage_finance")
+
+    has_mnc = any(_question_keyword_matches(text, term) for term in ("mnc", "multinational"))
+    has_tech = any(_question_keyword_matches(text, term) for term in (
+        "it", "tech", "technology", "software", "developer", "engineer",
+    ))
+    if has_mnc and has_tech:
+        components.append("mnc_technology_career")
+    if has_mnc and any(term in text for term in ("remote", "work from home")):
+        components.append("remote_mnc_career")
+    if any(term in text for term in ("family business", "parivar ka business")) and any(
+        term in text for term in ("alag", "independent", "apna kaam", "own business")
+    ):
+        components.append("family_business_vs_independent")
+    if any(term in text for term in ("partnership", "business partner", "sajhedar")) and any(
+        term in text for term in ("akela", "solo", "alone")
+    ):
+        components.append("partnership_vs_solo_business")
+
+    return tuple(components)
+
+
 def _requested_timing_horizon_days(question: str) -> int | None:
     """Read an explicit visitor horizon such as ``agle 6 mahino``."""
     lowered = question.casefold()
@@ -2092,6 +2150,8 @@ def _career_question_variant(question: str) -> str | None:
         return "mnc"
     if any(_question_keyword_matches(text, term) for term in ("it", "tech", "technology", "software", "developer", "engineer")):
         return "technology"
+    if _is_engineering_career_question(question):
+        return "engineering_core"
     if (
         "business" in text
         and any(term in text for term in ("kaun-sa", "kaunsa", "which business", "sabse profitable", "most profitable"))
@@ -2136,6 +2196,7 @@ def _natural_topic_reply(question: str, reading_lens: dict[str, Any], response_l
     property_position = _hindi_house_position(reading_lens, 4)
     personal_position = _hindi_house_position(reading_lens, 1)
     text = question.casefold()
+    intent_components = _question_intent_components(question)
 
     if domain == "relationships and marriage":
         if any(term in text for term in ("divorce", "separation", "mutual settlement")):
@@ -2144,9 +2205,7 @@ def _natural_topic_reply(question: str, reading_lens: dict[str, Any], response_l
                 "लेकिन तलाक, समझौते या अदालत के परिणाम का निश्चित निष्कर्ष केवल कुंडली से नहीं दिया जा सकता। "
                 "अपने अधिकारों और विकल्पों को समझने के लिए योग्य पारिवारिक-कानून वकील से व्यक्तिगत सलाह लें।"
             )
-        if any(term in text for term in ("shaadi ke baad", "marriage ke baad")) and any(
-            term in text for term in ("financial", "finance", "income", "paisa", "aamdani")
-        ):
+        if "post_marriage_finance" in intent_components:
             return (
                 "आपकी कुंडली और ग्रह-दशा के अनुसार, विवाह के बाद रिश्ते और आर्थिक स्थिरता को साथ लेकर चलने के संकेत हैं। "
                 "जीवनसाथी के साथ आय, खर्च और बचत की प्राथमिकताओं पर खुलकर बात करने से वैवाहिक जीवन में भरोसा और संतुलन मजबूत रहेगा।"
@@ -2221,6 +2280,16 @@ def _natural_topic_reply(question: str, reading_lens: dict[str, Any], response_l
                 "व्यवसाय को धीरे-धीरे सहायक काम के रूप में शुरू करना अधिक संतुलित रहेगा। "
                 f"कर्म भाव के स्वामी {_hindi_position_text(career)}, जिससे अनुभव और आर्थिक आधार मजबूत करके "
                 "आगे बढ़ना आपके लिए अधिक उपयोगी दिखाई देता है।"
+            )
+        if "partnership_vs_solo_business" in intent_components:
+            return (
+                "आपकी कुंडली और ग्रह-दशा के अनुसार, शुरुआत में अपने निर्णय और जिम्मेदारियाँ स्पष्ट रखते हुए स्वतंत्र रूप से काम करना अधिक संतुलित रहेगा। "
+                f"कर्म भाव के स्वामी {_hindi_position_text(career)}, इसलिए साझेदारी तभी चुनें जब भूमिका, पूंजी, लाभ-वितरण और लिखित शर्तें पूरी तरह स्पष्ट हों।"
+            )
+        if "engineering_core_career" in intent_components:
+            return (
+                "आपकी कुंडली और ग्रह-दशा के अनुसार, इंजीनियरिंग या कोर क्षेत्र में व्यावहारिक, तकनीकी और जिम्मेदारी वाले कामों में आगे बढ़ने के संकेत हैं। "
+                f"कर्म भाव के स्वामी {_hindi_position_text(career)}, इसलिए कौशल, परियोजना-अनुभव और लगातार सीखने पर ध्यान देने से इस दिशा में प्रगति अधिक मजबूत हो सकती है।"
             )
         business = any(word in text for word in ("business", "vyapar", "व्यापार", "बिजनेस", "startup"))
         if business:
@@ -2323,6 +2392,11 @@ def _natural_topic_reply(question: str, reading_lens: dict[str, Any], response_l
         )
 
     if domain == "foreign travel and relocation":
+        if "foreign_study_to_job" in intent_components:
+            return (
+                "आपकी कुंडली और ग्रह-दशा के अनुसार, विदेश में पढ़ाई के बाद वहीं नौकरी या करियर का अवसर बनाने के संकेतों को अनुकूल माना जा सकता है। "
+                f"विदेश से जुड़े भावों के स्वामी {_hindi_position_text(foreign)}, इसलिए पढ़ाई के साथ कौशल, इंटर्नशिप और नौकरी की तैयारी को जोड़कर चलना अधिक सहायक रहेगा।"
+            )
         return (
             "आपकी कुंडली और ग्रह-दशा के अनुसार, विदेश या स्थान-परिवर्तन से जुड़े अवसरों की संभावना दिखाई देती है। "
             f"विदेश और लंबी यात्रा से जुड़े भावों के स्वामी {_hindi_position_text(foreign)}। इससे विदेश से जुड़े "
@@ -2471,7 +2545,14 @@ def _binary_question_subject(question: str, focus: str) -> str:
     relevant-house and active-dasha score in ``_binary_life_reply``.
     """
     text = question.casefold()
+    intent_components = _question_intent_components(question)
     if focus == "career and work":
+        if "mnc_technology_career" in intent_components:
+            return "आईटी या तकनीकी भूमिका में बड़ी या बहुराष्ट्रीय कंपनी में काम के अवसरों के संकेत"
+        if "remote_mnc_career" in intent_components:
+            return "दूरस्थ काम या बड़ी कंपनी में नौकरी के अवसरों के संकेत"
+        if "engineering_core_career" in intent_components:
+            return "इंजीनियरिंग या कोर क्षेत्र में आगे बढ़ने के संकेत"
         if _is_career_field_question(question):
             if any(term in text for term in ("banking", "finance sector", "financial sector", "accounting", "investment banking")):
                 return "बैंकिंग या वित्तीय क्षेत्र में काम के अवसरों के संकेत"
@@ -2513,6 +2594,8 @@ def _binary_question_subject(question: str, focus: str) -> str:
         if any(term in text for term in ("scholarship", "स्कॉलरशिप")):
             return "छात्रवृत्ति या शैक्षिक अवसरों के संकेत"
         return "पढ़ाई और कौशल-विकास में प्रगति के संकेत"
+    if "foreign_study_to_job" in intent_components:
+        return "विदेश में पढ़ाई पूरी करने के बाद वहीं नौकरी या करियर के अवसरों के संकेत"
     return "विदेश या स्थान-परिवर्तन के अवसरों के संकेत"
 
 
@@ -2528,6 +2611,11 @@ def _binary_life_reply(question: str, reading_lens: dict[str, Any], response_lan
     if not response_language.startswith("Hindi") or not _is_binary_life_question(question):
         return None
     if _is_high_stakes_financial_question(question):
+        return None
+    # A comparison requires both alternatives to stay visible. Let the
+    # dedicated direct template answer it rather than overwriting that answer
+    # with a generic binary result for only one option.
+    if {"employment_vs_business", "partnership_vs_solo_business"}.intersection(_question_intent_components(question)):
         return None
     focus = str(reading_lens.get("focus") or "")
     allowed_focuses = {
@@ -2566,6 +2654,7 @@ def _binary_life_reply(question: str, reading_lens: dict[str, Any], response_lan
 
     career_variant = _career_question_variant(question) if focus == "career and work" else None
     subject = _binary_question_subject(question, focus)
+    intent_components = _question_intent_components(question)
 
     is_new_income_question = (
         focus == "income, resources, and financial decisions"
@@ -2582,6 +2671,12 @@ def _binary_life_reply(question: str, reading_lens: dict[str, Any], response_lan
         conclusion = "कमजोर दिखाई देते हैं"
     if is_new_income_question:
         return f"{opening}, आपकी कुंडली के धन और लाभ भाव आय के अतिरिक्त स्रोत बनने के संकेत देते हैं।"
+    if "foreign_study_to_job" in intent_components:
+        if score >= 1:
+            return "हाँ, विदेश में पढ़ाई पूरी करने के बाद वहीं नौकरी या करियर के अवसर मिलने के संकेत अनुकूल दिखाई देते हैं।"
+        if score == 0:
+            return "संभावना है, विदेश में पढ़ाई के बाद वहीं नौकरी या करियर का अवसर बन सकता है; कौशल और आवेदन की तैयारी महत्वपूर्ण रहेगी।"
+        return "अभी स्पष्ट हाँ नहीं, इसलिए विदेश में पढ़ाई के बाद नौकरी के लिए कौशल, अनुभव और आवेदन की तैयारी को प्राथमिकता देना बेहतर रहेगा।"
     if career_variant == "career_relocation":
         if score >= 1:
             return "हाँ, नौकरी के लिए घर से बाहर जाने या स्थान-परिवर्तन की संभावना अनुकूल दिखाई देती है।"
@@ -4232,6 +4327,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     )
     answer_blueprint = {
         "intent": _question_intent(request.question),
+        "intent_components": list(_question_intent_components(request.question)),
         "question_domain": question_domain,
         "requested_analysis_layers": list(_requested_analysis_layers(request.question)),
         "answer_shape": _answer_shape(request.question, question_domain),
@@ -4252,6 +4348,11 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
             "Never include an upay, remedy, donation, mantra, gemstone, Rudraksha, ritual, fasting, prayer practice, or paid service.",
         ],
     }
+    if answer_blueprint["intent_components"]:
+        answer_blueprint["intent_component_contract"] = (
+            "Answer every listed intent component directly. Do not collapse a comparison into one option, "
+            "or reduce a combined study, career, relationship, finance, or foreign question to only one keyword."
+        )
     if business_decision_question:
         answer_blueprint["business_decision_rule"] = (
             "Start with a cautious direct recommendation about exploring business, employment, or a gradual side-business route. "

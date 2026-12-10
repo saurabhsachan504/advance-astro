@@ -117,6 +117,34 @@ def test_job_vs_business_question_gives_a_direct_comparison():
     assert "धीरे-धीरे" in reply
 
 
+def test_mixed_question_intents_remain_visible_in_direct_replies():
+    career_lens = {
+        "focus": "career and work",
+        "relevant_houses_and_lords": [
+            {"lord": "Venus", "lord_house_from_lagna": 10, "lord_sign": "Taurus"},
+        ],
+    }
+    foreign_lens = {
+        "focus": "foreign travel and relocation",
+        "relevant_houses_and_lords": [
+            {"lord": "Moon", "lord_house_from_lagna": 9, "lord_sign": "Cancer"},
+        ],
+    }
+    relationship_lens = {"focus": "relationships and marriage"}
+
+    engineering = _natural_topic_reply("Mere liye engineering ya core sector mein career kaisa rahega?", career_lens, "Hindi")
+    marriage_finance = _natural_topic_reply("Meri shaadi ke baad financial condition kaisi rahegi?", relationship_lens, "Hindi")
+    foreign_job = _binary_life_reply("Kya mujhe foreign mein padhai ke baad job mil sakti hai?", foreign_lens, "Hindi")
+    comparison = _binary_life_reply("Kya mere liye business better hai ya job?", career_lens, "Hindi")
+    partnership = _natural_topic_reply("Kya mujhe partnership mein business karna chahiye ya akela?", career_lens, "Hindi")
+
+    assert engineering is not None and "इंजीनियरिंग या कोर क्षेत्र" in engineering
+    assert marriage_finance is not None and "आय, खर्च और बचत" in marriage_finance
+    assert foreign_job is not None and "पढ़ाई पूरी करने के बाद वहीं नौकरी" in foreign_job
+    assert comparison is None
+    assert partnership is not None and "स्वतंत्र रूप से काम" in partnership and "साझेदारी" in partnership
+
+
 def test_immediate_job_change_does_not_claim_yes_when_the_window_is_far_away():
     reply = astro_chat._immediate_job_change_reply(
         "Kya mujhe job change abhi karna chahiye?",

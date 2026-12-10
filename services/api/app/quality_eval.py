@@ -29,7 +29,7 @@ from typing import Any
 from fastapi import HTTPException
 from pypdf import PdfReader
 
-from .astro_chat import _answer_from_prepared_chat, _is_binary_life_question, _question_intent, prepare_astro_chat
+from .astro_chat import _answer_from_prepared_chat, _is_binary_life_question, _question_intent, _question_intent_components, prepare_astro_chat
 from .config import Settings, get_settings
 from .reference_question_catalogue import REFERENCE_QUESTION_CATALOGUE
 from .schemas import AstroChatRequest
@@ -295,6 +295,19 @@ _DOMAIN_SIGNALS: dict[str, tuple[str, ...]] = {
     "health": ("स्वास्थ्य", "सेहत", "तनाव", "चिकित्स", "health", "stress", "doctor", "medical"),
 }
 
+# A domain signal alone is not sufficient for mixed visitor questions.  These
+# groups make the private 500-question audit verify that every explicit part
+# of a comparison or combined question remains visible in the chat answer.
+_INTENT_COMPONENT_SIGNALS: dict[str, tuple[tuple[str, ...], ...]] = {
+    "employment_vs_business": (("नौकरी", "job"), ("व्यवसाय", "business")),
+    "partnership_vs_solo_business": (("साझेदारी", "partnership"), ("स्वतंत्र", "अकेले", "solo", "independent")),
+    "engineering_core_career": (("इंजीनियरिंग", "engineering", "कोर", "core"), ("करियर", "काम", "कर्म भाव", "career", "job")),
+    "foreign_study_to_job": (("विदेश", "foreign", "abroad"), ("पढ़ाई", "शिक्षा", "study", "education"), ("नौकरी", "करियर", "job", "career")),
+    "post_marriage_finance": (("विवाह", "शादी", "marriage"), ("आर्थिक", "आय", "खर्च", "बचत", "वित्त", "financial", "income")),
+    "mnc_technology_career": (("बड़ी", "बहुराष्ट्रीय", "कंपनी", "mnc", "multinational"), ("आईटी", "तकनीकी", "technology", "software", "tech")),
+    "remote_mnc_career": (("दूरस्थ", "घर से", "remote", "work from home"), ("बड़ी", "बहुराष्ट्रीय", "कंपनी", "mnc", "multinational")),
+}
+
 _LAYER_SIGNALS: dict[str, tuple[str, ...]] = {
     "D9 Navamsa": ("d9", "navamsa", "नवांश"),
     "D10 Dashamsa": ("d10", "dashamsa", "दशांश"),
@@ -502,6 +515,14 @@ def evaluate_answer(case: EvalCase, result: dict[str, Any], contract: dict[str, 
         if not _contains_one(main_answer, _DOMAIN_SIGNALS[expected_domain]):
             failures.append("missing_expected_domain_signal")
 
+    intent_components = blueprint.get("intent_components", []) if isinstance(blueprint, dict) else []
+    if not isinstance(intent_components, list):
+        intent_components = []
+    for component in intent_components:
+        signal_groups = _INTENT_COMPONENT_SIGNALS.get(component) if isinstance(component, str) else None
+        if signal_groups and any(not _contains_one(main_answer, group) for group in signal_groups):
+            failures.append(f"missing_intent_component:{component}")
+
     requested_layers = blueprint.get("requested_analysis_layers", []) if isinstance(blueprint, dict) else []
     if isinstance(requested_layers, list):
         for layer in requested_layers:
@@ -533,6 +554,7 @@ def evaluate_answer(case: EvalCase, result: dict[str, Any], contract: dict[str, 
         "rag_used": bool(result.get("rag_used")),
         "sources": result.get("sources", []),
         "requested_analysis_layers": requested_layers if isinstance(requested_layers, list) else [],
+        "intent_components": intent_components,
         "timing_text": timing_signals[0] if timing_signals else "",
         "answer_preview": answer[:280],
     }

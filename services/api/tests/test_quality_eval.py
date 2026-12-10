@@ -98,6 +98,30 @@ def test_500_question_bank_allows_one_server_timing_window_for_a_direct_kya_answ
     assert "unexpected_server_timing" not in result["failures"]
 
 
+def test_quality_check_requires_every_component_of_a_mixed_question():
+    case = EvalCase("mixed-foreign", "hinglish", "Kya mujhe foreign mein padhai ke baad job mil sakti hai?")
+    contract = {
+        "answer_blueprint": {
+            "question_domain": "foreign",
+            "intent_components": ["foreign_study_to_job"],
+            "requested_analysis_layers": [],
+        },
+    }
+    incomplete = evaluate_answer(
+        case,
+        {"answer": "उत्तर: हाँ, विदेश यात्रा और स्थान-परिवर्तन के अवसरों के संकेत अनुकूल दिखाई देते हैं।", "rag_used": False, "sources": []},
+        contract,
+    )
+    complete = evaluate_answer(
+        case,
+        {"answer": "उत्तर: हाँ, विदेश में पढ़ाई पूरी करने के बाद वहीं नौकरी या करियर के अवसर मिलने के संकेत अनुकूल दिखाई देते हैं।", "rag_used": False, "sources": []},
+        contract,
+    )
+
+    assert "missing_intent_component:foreign_study_to_job" in incomplete["failures"]
+    assert "missing_intent_component:foreign_study_to_job" not in complete["failures"]
+
+
 def test_hindi_quality_check_rejects_latin_text_and_accepts_grounded_reply():
     case = EvalCase("hindi-01", "hindi", "मेरा प्रश्न")
     rejected = evaluate_answer(case, {"answer": "यह answer बहुत छोटा है", "rag_used": True, "sources": []})
