@@ -1049,26 +1049,35 @@ def _requested_analysis_layers(question: str) -> tuple[str, ...]:
 def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
     """Choose the one chart domain that answers the visitor's stated subject."""
     lowered = question.casefold()
-    if any(keyword in lowered for keyword in _CHILD_KEYWORDS):
-        return "children"
+    if _is_career_field_question(question):
+        return "career"
+    if _is_education_business_question(question):
+        return "career"
+    if _is_property_legal_dispute_question(question):
+        return "legal"
+    if _is_pet_companion_question(question):
+        return "family"
+    if _is_education_primary_question(question):
+        return "education"
+    if _is_wealth_primary_question(question):
+        return "wealth"
+    if _is_property_primary_question(question):
+        return "property"
+    if any(_question_keyword_matches(lowered, term) for term in ("business", "startup", "vyapar", "व्यापार", "बिजनेस")):
+        return "career"
     # A health concern remains a health concern even when it mentions a spouse,
     # parent, diet, or fitness. Resolve this before relationship/family terms
     # so a wellbeing question cannot turn into marriage timing.
     if _is_health_question(question):
         return "health"
-    # Some questions include a career or marriage word only as context, while
-    # their actual decision is about money. Financial stakes must use the
-    # wealth safety boundary rather than a generic job/marriage reply.
-    if _is_wealth_primary_question(question):
-        return "wealth"
-    # A property dispute needs legal-care language, not a property-purchase
-    # window. Keep ordinary business tax/staff questions in the career lens.
-    if _is_property_legal_dispute_question(question):
-        return "legal"
+    if _is_relationship_subject_question(question):
+        return "relationships"
     if _is_career_field_change_question(question):
         return "career"
-    if any(_question_keyword_matches(lowered, term) for term in ("foreign", "visa", "abroad", "overseas", "videsh", "citizenship", "settle", "settlement")):
+    if any(_question_keyword_matches(lowered, term) for term in ("foreign", "visa", "abroad", "overseas", "videsh", "citizenship", "settle", "settlement", "onsite", "on-site")):
         return "foreign"
+    if any(keyword in lowered for keyword in _CHILD_KEYWORDS):
+        return "children"
     # Finance can describe money management, but "banking/finance sector" is
     # a career-field question. Resolve it before the broad wealth catalogue
     # so its chart lens and direct result stay about the requested profession.
@@ -1114,7 +1123,7 @@ def _is_health_question(question: str) -> bool:
         "digestion", "gas", "liver", "acidity", "stomach", "weight loss", "weight gain", "fitness", "workout",
         "diet", "sleep", "insomnia", "fatigue", "thyroid", "hormonal", "migraine", "anxiety", "stress",
         "health issue", "medical", "bimari", "dawai", "ilaj", "बीमारी", "स्वास्थ्य", "सेहत", "इलाज",
-        "पाचन", "गैस", "लीवर", "वजन", "फिटनेस", "नींद", "थकान", "तनाव",
+        "पाचन", "गैस", "लीवर", "वजन", "फिटनेस", "नींद", "थकान", "तनाव", "rog bhav", "रोग भाव",
     )
     return any(_question_keyword_matches(text, term) for term in health_terms)
 
@@ -1122,17 +1131,30 @@ def _is_health_question(question: str) -> bool:
 def _is_wealth_primary_question(question: str) -> bool:
     """Detect financial decisions that should not be swallowed by other domains."""
     text = question.casefold()
-    if any(term in text for term in ("lakshmi yog", "लक्ष्मी योग", "rajyog", "राजयोग")):
+    # Lakshmi yoga explicitly asks about finances; a generic Rajyog question is
+    # an astrological-yoga question and should retain that broader lens.
+    if any(term in text for term in ("lakshmi yog", "लक्ष्मी योग")):
         return True
     wealth_terms = (
-        "capital", "invest", "investment", "loan", "debt", "financial", "finance", "income", "savings",
-        "profit", "loss", "paisa", "dhan", "aamdani", "bachat", "paitrik", "ancestral",
+        "capital", "invest", "investment", "loan", "debt", "financial", "financially", "finance", "income", "savings",
+        "profit", "loss", "paisa", "dhan", "aamdani", "bachat", "paitrik", "ancestral", "forex", "currency", "trading",
+        "daridra", "poverty", "wealthy", "luxury", "luxurious",
         "निवेश", "पूंजी", "ऋण", "कर्ज", "आय", "बचत", "धन", "पैतृक",
     )
     if not any(_question_keyword_matches(text, term) for term in wealth_terms):
         return False
     # Banking/finance *sector* is a profession, not a personal money query.
     if _is_career_field_question(question):
+        return False
+    if any(_question_keyword_matches(text, term) for term in ("home loan", "housing loan", "property loan", "mortgage", "home", "property", "house", "flat", "land", "zameen", "ghar")):
+        return False
+    if any(_question_keyword_matches(text, term) for term in ("videsh", "foreign", "abroad", "overseas")) and not any(
+        _question_keyword_matches(text, term) for term in ("forex", "currency", "trading")
+    ):
+        return False
+    if any(_question_keyword_matches(text, term) for term in ("job", "naukri", "career")) and any(
+        _question_keyword_matches(text, term) for term in ("side income", "side hustle", "freelancing")
+    ):
         return False
     if any(_question_keyword_matches(text, term) for term in ("business", "startup", "vyapar", "व्यापार", "बिजनेस")):
         # A named industry or ordinary business question stays under the career
@@ -1148,6 +1170,45 @@ def _is_property_legal_dispute_question(question: str) -> bool:
     has_property = any(_question_keyword_matches(text, term) for term in ("property", "land", "house", "flat", "zameen", "ghar", "संपत्ति", "जमीन", "मकान"))
     has_dispute = any(_question_keyword_matches(text, term) for term in ("dispute", "vivad", "court", "case", "legal", "विवाद", "मुकदमा", "अदालत"))
     return has_property and has_dispute
+
+
+def _is_property_primary_question(question: str) -> bool:
+    text = question.casefold()
+    return any(_question_keyword_matches(text, term) for term in (
+        "property", "home loan", "house", "flat", "land", "vehicle", "car", "bike", "zameen", "ghar",
+        "commercial property", "वाहन", "गाड़ी", "संपत्ति", "जमीन", "मकान",
+    ))
+
+
+def _is_education_primary_question(question: str) -> bool:
+    text = question.casefold()
+    education_terms = (
+        "study", "padhai", "education", "exam", "neet", "jee", "upsc", "ias", "ips", "school", "college",
+        "university", "coaching", "course", "scholarship", "student", "memory", "focus", "vidya bhav", "5th house",
+        "पढ़ाई", "शिक्षा", "परीक्षा", "छात्रवृत्ति", "स्मरण", "एकाग्रता", "विद्या भाव",
+    )
+    return any(_question_keyword_matches(text, term) for term in education_terms)
+
+
+def _is_education_business_question(question: str) -> bool:
+    text = question.casefold()
+    has_education_business = any(_question_keyword_matches(text, term) for term in ("education institute", "coaching", "school", "academy", "institute"))
+    return has_education_business and any(_question_keyword_matches(text, term) for term in ("kholna", "open", "business", "startup", "व्यवसाय", "खोलना"))
+
+
+def _is_pet_companion_question(question: str) -> bool:
+    text = question.casefold()
+    has_pet = any(_question_keyword_matches(text, term) for term in ("pet", "dog", "cat", "puppy", "kitten", "पालतू"))
+    return has_pet and any(_question_keyword_matches(text, term) for term in ("palna", "rakhna", "lucky", "पालना", "रखना"))
+
+
+def _is_relationship_subject_question(question: str) -> bool:
+    text = question.casefold()
+    relationship_terms = (
+        "marriage", "shaadi", "shadi", "vivah", "relationship", "partner", "spouse", "dating", "in-law", "sasural",
+        "life partner", "jeevan-saathi", "rishta", "विवाह", "शादी", "रिश्ता", "जीवनसाथी", "ससुराल",
+    )
+    return any(_question_keyword_matches(text, term) for term in relationship_terms)
 
 
 def _is_career_field_change_question(question: str) -> bool:
@@ -1166,7 +1227,9 @@ def _is_career_field_question(question: str) -> bool:
         "teaching", "education sector", "medical field", "healthcare", "media", "marketing",
         "sales", "manufacturing", "logistics", "hospitality", "aviation", "law field",
     )
-    return any(term in text for term in field_markers) and any(term in text for term in sector_terms)
+    return any(_question_keyword_matches(text, term) for term in field_markers) and any(
+        _question_keyword_matches(text, term) for term in sector_terms
+    )
 
 
 def _question_keyword_matches(question: str, keyword: str) -> bool:
@@ -1718,6 +1781,23 @@ def _natural_topic_reply(question: str, reading_lens: dict[str, Any], response_l
     text = question.casefold()
 
     if domain == "relationships and marriage":
+        if any(term in text for term in ("online dating", "dating app", "social media", "online relationship")):
+            return (
+                "आपकी कुंडली और ग्रह-दशा के अनुसार, ऑनलाइन माध्यम से परिचय या रिश्ता बनने की संभावना को पूरी तरह नकारा नहीं जा सकता। "
+                f"विवाह के सप्तम भाव के स्वामी {_hindi_position_text(relationship)}, इसलिए परिचय के माध्यम से अधिक महत्वपूर्ण आपसी संवाद, सम्मान और व्यवहारिक समझ रहेगी। "
+                "सिर्फ ऑनलाइन प्रोफ़ाइल के आधार पर भरोसा करने के बजाय, समय लेकर पहचान और सुरक्षा की पुष्टि करना जरूरी रहेगा।"
+            )
+        if any(term in text for term in ("foreign-settled", "foreign settled", "abroad settled", "videsh mein settled", "विदेश में बसे")):
+            return (
+                "आपकी कुंडली और ग्रह-दशा के अनुसार, दूसरे शहर या विदेश से जुड़े जीवनसाथी की संभावना को पूरी तरह नकारा नहीं जा सकता। "
+                f"विवाह के सप्तम भाव के स्वामी {_hindi_position_text(relationship)}, जो रिश्ते में समझदारी और जिम्मेदारी को महत्वपूर्ण बनाते हैं। "
+                "लेकिन किसी व्यक्ति का देश, वीज़ा या स्थायी निवास केवल कुंडली से निश्चित नहीं होता; रिश्ता तय करते समय आपसी समझ और वास्तविक परिस्थितियों को प्राथमिकता दें।"
+            )
+        if any(term in text for term in ("sasural", "in-law", "ससुराल")):
+            return (
+                "आपकी कुंडली और ग्रह-दशा के अनुसार, ससुराल और वैवाहिक रिश्तों में धैर्य तथा स्पष्ट संवाद सबसे अधिक सहायक रहेंगे। "
+                f"विवाह के सप्तम भाव के स्वामी {_hindi_position_text(relationship)}, इसलिए अपेक्षाओं और जिम्मेदारियों को खुलकर समझना रिश्ते में संतुलन बनाए रखेगा।"
+            )
         if _is_intercaste_question(question):
             return (
                 "आपकी कुंडली और ग्रह-दशा के अनुसार, अलग पृष्ठभूमि वाले संबंध की संभावना को पूरी तरह नकारा नहीं जा सकता। "
@@ -1775,7 +1855,7 @@ def _natural_topic_reply(question: str, reading_lens: dict[str, Any], response_l
                 )
             if business_variant == "business_model":
                 return (
-                    "आपकी कुंडली और ग्रह-दशा के अनुसार, थोक या खुदरा में से किसी एक को केवल कुंडली के आधार पर निश्चित रूप से बेहतर नहीं कहा जा सकता। "
+                    "आपकी कुंडली और ग्रह-दशा के अनुसार, थोक या खुदरा व्यवसाय में से किसी एक को केवल कुंडली के आधार पर निश्चित रूप से बेहतर नहीं कहा जा सकता। "
                     f"कर्म भाव के स्वामी {_hindi_position_text(career)}, इसलिए आपकी कार्यशैली के लिए व्यवस्थित योजना और अनुभव उपयोगी रहेंगे। "
                     "थोक के लिए पूंजी और मार्जिन, तथा खुदरा के लिए ग्राहक-स्थान और दैनिक संचालन की तुलना करके छोटे स्तर पर परीक्षण करना अधिक संतुलित रहेगा।"
                 )
@@ -1862,6 +1942,20 @@ def _natural_topic_reply(question: str, reading_lens: dict[str, Any], response_l
         )
 
     if domain == "home, property, and vehicles":
+        if any(word in text for word in ("lucky number", "lucky no", "शुभ नंबर", "लकी नंबर")) and any(
+            word in text for word in ("vehicle", "car", "bike", "gaadi", "वाहन", "गाड़ी")
+        ):
+            return (
+                "आपकी कुंडली और ग्रह-दशा के अनुसार, वाहन के लिए कोई निश्चित ‘लकी नंबर’ बताना विश्वसनीय नहीं होगा। "
+                "वाहन चुनते समय सुरक्षा, बजट, बीमा और उपयोग की जरूरत को प्राथमिकता देना अधिक उपयोगी रहेगा। "
+                "चतुर्थ भाव से घर, संपत्ति और वाहन की सुविधा के व्यापक संकेत देखे जाते हैं, लेकिन नंबर से परिणाम निश्चित नहीं होता।"
+            )
+        if any(word in text for word in ("vastu upay", "vastu remedy", "वास्तु उपाय", "वास्तु")):
+            return (
+                "आपकी कुंडली और ग्रह-दशा के अनुसार, घर की शांति और स्थिरता के लिए किसी अनिवार्य वास्तु-उपाय का दावा करना उचित नहीं होगा। "
+                "घर में स्पष्ट संवाद, साफ़-सुथरी व्यवस्था और परिवार की जरूरतों के अनुसार व्यावहारिक सुधार अधिक उपयोगी रहते हैं। "
+                "चतुर्थ भाव घर और पारिवारिक सुविधा के व्यापक संकेत देता है, पर वह किसी निश्चित उपाय की गारंटी नहीं देता।"
+            )
         if _is_high_stakes_financial_question(question):
             return (
                 "आपकी कुंडली और ग्रह-दशा के अनुसार, घर या संपत्ति की योजना को धैर्य और पूरी तैयारी के साथ देखना बेहतर रहेगा; "
@@ -1874,14 +1968,14 @@ def _natural_topic_reply(question: str, reading_lens: dict[str, Any], response_l
             "स्थिरता से जुड़े निर्णयों को सक्रिय कर रही है, इसलिए योजनाबद्ध तरीके से आगे बढ़ने पर अनुकूल अवसर बन सकते हैं।"
         )
     if domain == "family and home relationships":
-        return "आपकी कुंडली और ग्रह-दशा के अनुसार, पारिवारिक मामलों में धैर्य और स्पष्ट संवाद से स्थिति बेहतर बनाने के संकेत हैं।"
+        return "आपकी कुंडली और ग्रह-दशा के अनुसार, परिवार और पारिवारिक मामलों में धैर्य और स्पष्ट संवाद से स्थिति बेहतर बनाने के संकेत हैं।"
     if domain == "wellbeing and health reflection":
         if _needs_medical_boundary(question):
             return (
                 "आपकी कुंडली और ग्रह-दशा के अनुसार, स्वास्थ्य-विषय को केवल सामान्य दिनचर्या और मानसिक संतुलन के संदर्भ में देखा जा सकता है; "
                 "बीमारी, इलाज या ठीक होने का निष्कर्ष कुंडली से जिम्मेदारी से नहीं दिया जा सकता। ऐसे लक्षणों या चिंता के लिए योग्य चिकित्सक की सलाह लेना जरूरी है।"
             )
-        return "आपकी कुंडली और ग्रह-दशा के अनुसार, इस समय दिनचर्या, आराम और मानसिक संतुलन पर ध्यान देना अधिक सहायक रहेगा।"
+        return "आपकी कुंडली और ग्रह-दशा के अनुसार, इस समय स्वास्थ्य, दिनचर्या, आराम और मानसिक संतुलन पर ध्यान देना अधिक सहायक रहेगा।"
     if domain == "legal matters and dispute boundaries":
         return (
             "आपकी कुंडली और ग्रह-दशा के अनुसार, विवाद के समय धैर्य, स्पष्ट संवाद और दस्तावेज़ों की सावधानी महत्वपूर्ण रहती है; "

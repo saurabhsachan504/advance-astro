@@ -429,6 +429,22 @@ def test_500_bank_ambiguous_questions_route_to_their_actual_subject():
         "Mere spouse ki health agle 1 saal mein kaisi rahegi?": "health",
         "Meri property ko lekar chal raha vivad kab suljhega?": "legal",
         "Mere liye gold, jewellery ya finance ka business kaisa rahega?": "career",
+        "Kya mujhe medical ya healthcare field mein safalta milegi?": "career",
+        "Kya main NEET clear karke doctor ban paunga?": "education",
+        "Kya mujhe education loan ya scholarship mil jayegi?": "education",
+        "Kya mujhe foreign university mein padhai karne ka mauka milega?": "education",
+        "Mere bache ka padhai mein man kaise lagega?": "education",
+        "Kya mujhe company ki taraf se onsite opportunity milegi?": "foreign",
+        "Kya mujhe home loan aasani se mil jayega?": "property",
+        "Kya mujhe pet dog ya cat palna chahiye?": "family",
+        "Kya online dating ya social media se partner mil sakta hai?": "relationships",
+        "Kya foreign-settled life partner milne ke yog hain?": "relationships",
+        "Kya forex trading se paisa ban sakta hai?": "wealth",
+        "Kya job ke saath side income shuru karni chahiye?": "career",
+        "Kya commercial property mein shop ya office lena theek rahega?": "property",
+        "Mere chhathe rog bhav se health ke kya sanket milte hain?": "health",
+        "Mere bacche ki health ke liye agla saal kaisa rahega?": "health",
+        "Meri kundali mein Gajakesari Rajyog hai kya?": "yoga",
     }
 
     for question, expected_domain in cases.items():
