@@ -7,6 +7,7 @@ from app.quality_eval import (
     EvalCase,
     _UNSOLICITED_RULE_LABELS,
     _apply_family_sequence_check,
+    _extract_question_bank_cases,
     _is_transient_request_error,
     evaluate_answer,
 )
@@ -19,6 +20,59 @@ def test_quality_suite_uses_every_approved_reference_question_and_keeps_smoke_co
     assert len(SPECIALIST_EVALUATION_CASES) == 7
     assert len(SMOKE_EVALUATION_CASES) == 36
     assert {case.language for case in SMOKE_EVALUATION_CASES} == {"hindi", "hinglish", "english"}
+
+
+def test_500_question_bank_parser_keeps_all_numbered_questions_and_batch_domains():
+    source = "\n".join(f"{number}. Kya mera sawal number {number} hai?" for number in range(1, 501))
+
+    cases = _extract_question_bank_cases(source)
+
+    assert len(cases) == 500
+    assert cases[0].identifier == "batch-001" and cases[0].expected_domain == "career"
+    assert cases[100].expected_domain == "wealth"
+    assert cases[250].expected_domain == "education"
+    assert cases[499].expected_domain is None
+    assert all(case.requires_direct_prefix for case in cases)
+
+
+def test_500_question_bank_requires_the_current_direct_answer_prefix():
+    case = EvalCase(
+        "batch-001",
+        "hinglish",
+        "Kya meri job safe hai?",
+        expected_domain="career",
+        requires_direct_prefix=True,
+    )
+    result = evaluate_answer(
+        case,
+        {"answer": "\u0926\u0947\u0916\u093f\u090f, \u0915\u0930\u093f\u092f\u0930 \u092e\u0947\u0902 \u0905\u0928\u0941\u0915\u0942\u0932 \u0938\u0902\u0915\u0947\u0924 \u0939\u0948\u0902\u0964", "rag_used": False, "sources": []},
+    )
+
+    assert "direct_answer_prefix_missing" in result["failures"]
+
+
+def test_500_question_bank_accepts_visible_server_timing_without_internal_marker():
+    case = EvalCase(
+        "batch-005",
+        "hinglish",
+        "Mera promotion kab hoga?",
+        expected_domain="career",
+        expects_timing=True,
+        requires_direct_prefix=True,
+    )
+    result = evaluate_answer(
+        case,
+        {
+            "answer": (
+                "\u0909\u0924\u094d\u0924\u0930: \u0915\u0930\u093f\u092f\u0930 \u092e\u0947\u0902 \u0905\u0928\u0941\u0915\u0942\u0932 \u092c\u0926\u0932\u093e\u0935 \u0915\u0947 \u0938\u0902\u0915\u0947\u0924 \u092c\u0928 \u0930\u0939\u0947 \u0939\u0948\u0902\u0964 "
+                "\u0926\u0936\u093e \u0915\u0947 \u0939\u093f\u0938\u093e\u092c \u0938\u0947, \u0905\u0915\u094d\u091f\u0942\u092c\u0930 2028 \u0938\u0947 \u0926\u093f\u0938\u0902\u092c\u0930 2028 \u0915\u0947 \u092c\u0940\u091a \u092a\u0926\u094b\u0928\u094d\u0928\u0924\u093f \u0915\u0947 \u092a\u094d\u0930\u092c\u0932 \u092f\u094b\u0917 \u092c\u0928 \u0930\u0939\u0947 \u0939\u0948\u0902\u0964"
+            ),
+            "rag_used": False,
+            "sources": [],
+        },
+    )
+
+    assert result["passed"] is True
 
 
 def test_hindi_quality_check_rejects_latin_text_and_accepts_grounded_reply():

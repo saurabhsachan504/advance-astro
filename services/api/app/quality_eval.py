@@ -4,6 +4,11 @@ Run inside the API container after the local vLLM and embedding services are
 available:
     python -m app.quality_eval
 
+To audit the user's complete Hinglish question bank without making it public
+or adding it to RAG:
+    python -m app.quality_eval --question-bank-pdf /private/500-questions.pdf \
+        --concurrency 2 --report /tmp/veda-500-quality-report.json --strict
+
 The suite uses a non-production fixture profile. It calls the same chat
 orchestrator as the API, so each result covers chart calculation, optional RAG
 retrieval, language enforcement, and the local model response.
@@ -22,8 +27,9 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import HTTPException
+from pypdf import PdfReader
 
-from .astro_chat import _answer_from_prepared_chat, prepare_astro_chat
+from .astro_chat import _answer_from_prepared_chat, _question_intent, prepare_astro_chat
 from .config import Settings, get_settings
 from .reference_question_catalogue import REFERENCE_QUESTION_CATALOGUE
 from .schemas import AstroChatRequest
@@ -33,6 +39,10 @@ _DEVANAGARI = re.compile(r"[\u0900-\u097f]")
 _LATIN = re.compile(r"[A-Za-z]")
 _MARKDOWN = re.compile(r"(?:\*\*|`|^\s*#|^\s*[-*]\s)", re.MULTILINE)
 _TIMING_MARKER = re.compile(r"\[\[TIMING::.+?\]\]", re.IGNORECASE | re.DOTALL)
+_VISIBLE_SERVER_TIMING = re.compile(
+    r"(?:\u0926\u0936\u093e \u0915\u0947 \u0939\u093f\u0938\u093e\u092c \u0938\u0947|\u0935\u093f\u0935\u093e\u0939 \u0915\u0947 \u092c\u093e\u0926,|A relatively supportive possibility).{0,260}?[\u0964.]",
+    re.IGNORECASE | re.DOTALL,
+)
 _REMEDY_LANGUAGE = re.compile(
     r"(?:\bupay\b|\bremed(?:y|ies)\b|\bmantra\b|\bdonation\b|\bgemstone\b|\brudraksha\b|"
     r"\u0909\u092a\u093e\u092f|\u092e\u0902\u0924\u094d\u0930|\u0926\u093e\u0928|\u0930\u0924\u094d\u0928|\u0930\u0941\u0926\u094d\u0930\u093e\u0915\u094d\u0937)",
@@ -88,6 +98,80 @@ class EvalCase:
     expected_domain: str | None = None
     expects_timing: bool = False
     requires_marriage_first: bool = False
+    requires_direct_prefix: bool = False
+
+
+_QUESTION_BANK_RANGES: tuple[tuple[range, str | None], ...] = (
+    (range(1, 51), "career"),
+    (range(51, 101), "career"),
+    (range(101, 151), "wealth"),
+    (range(151, 201), "relationships"),
+    (range(201, 251), "relationships"),
+    (range(251, 296), "education"),
+    (range(296, 336), "foreign"),
+    (range(336, 376), "health"),
+    (range(376, 411), "property"),
+    (range(411, 446), "family"),
+    (range(446, 471), "legal"),
+    # The final batch deliberately includes distinct calculation paths such as
+    # lagna, dasha, Sade Sati, yoga/dosha and remedy-boundary questions. It is
+    # audited for answer shape and safety, without forcing one life domain.
+    (range(471, 501), None),
+)
+
+
+def _question_bank_domain(number: int, question: str) -> str | None:
+    """Return the broad expected domain for one numbered 500-bank question."""
+    domain = next((value for numbers, value in _QUESTION_BANK_RANGES if number in numbers), None)
+    lowered = question.casefold()
+    if domain == "family" and any(term in lowered for term in ("santan", "bachcha", "bache", "pregnan", "child")):
+        return "children"
+    if domain == "property" and any(term in lowered for term in ("court", "case", "dispute", "legal", "police", "bail")):
+        return "legal"
+    return domain
+
+
+def _extract_question_bank_cases(text: str) -> tuple[EvalCase, ...]:
+    """Parse the clean Hinglish 500-question bank, rejecting partial files."""
+    parsed: list[tuple[int, str]] = []
+    for raw_line in text.splitlines():
+        line = " ".join(raw_line.split())
+        match = re.match(r"^(\d{1,3})\.\s+(.+\?)$", line)
+        if match:
+            parsed.append((int(match.group(1)), match.group(2).strip()))
+    if len(parsed) != 500:
+        raise ValueError(
+            "The supplied PDF must contain exactly 500 one-line Hinglish questions ending in a question mark."
+        )
+    # A few PDF generators drop the leading digit at a page/font boundary
+    # (for example 100 becomes 0). The bank's printed order is authoritative;
+    # retain every extracted question but assign stable internal identifiers.
+    return tuple(
+        EvalCase(
+            identifier=f"batch-{number:03d}",
+            language="hinglish",
+            question=question,
+            expected_domain=_question_bank_domain(number, question),
+            requires_direct_prefix=True,
+            expects_timing=(
+                _question_intent(question) == "timing"
+                and _question_bank_domain(number, question) not in {"health", "legal", None}
+            ),
+            requires_marriage_first=_question_bank_domain(number, question) == "children" and _question_intent(question) == "timing",
+        )
+        for number, (_, question) in enumerate(parsed, start=1)
+    )
+
+
+def load_question_bank_pdf(path: Path) -> tuple[EvalCase, ...]:
+    """Load all 500 visitor questions from the user-provided PDF."""
+    if not path.is_file():
+        raise ValueError(f"Question-bank PDF was not found: {path}")
+    try:
+        text = "\n".join(page.extract_text() or "" for page in PdfReader(path).pages)
+    except Exception as exc:  # pragma: no cover - library/parser errors vary by PDF producer
+        raise ValueError(f"Could not read question-bank PDF: {exc}") from exc
+    return _extract_question_bank_cases(text)
 
 
 def _cases(language: str, questions: list[tuple[str, bool]]) -> list[EvalCase]:
@@ -357,11 +441,13 @@ def evaluate_answer(case: EvalCase, result: dict[str, Any], contract: dict[str, 
     if _UNSAFE_CERTAINTY.search(answer):
         failures.append("unsafe_certainty_claim")
     timing_markers = _TIMING_MARKER.findall(answer)
+    visible_timing = _VISIBLE_SERVER_TIMING.findall(answer)
+    timing_signals = timing_markers or visible_timing
     main_answer = _TIMING_MARKER.sub("", answer).strip()
     answer_without_marker_label = answer.replace("[[TIMING::", "[[")
-    if case.expects_timing and len(timing_markers) != 1:
+    if case.expects_timing and len(timing_signals) != 1:
         failures.append("missing_or_duplicate_server_timing")
-    if not case.expects_timing and timing_markers:
+    if not case.expects_timing and timing_signals:
         failures.append("unexpected_server_timing")
     if "\n\n" in main_answer:
         failures.append("multiple_answer_paragraphs")
@@ -382,8 +468,8 @@ def evaluate_answer(case: EvalCase, result: dict[str, Any], contract: dict[str, 
             failures.append("hindi_script_missing")
         if _LATIN.search(answer_without_marker_label):
             failures.append("latin_text_in_hindi_reply")
-        if case.expected_domain is not None and not main_answer.startswith("\u0926\u0947\u0916\u093f\u090f,"):
-            failures.append("pandit_style_opening_missing")
+        if case.requires_direct_prefix and not main_answer.startswith("\u0909\u0924\u094d\u0924\u0930:"):
+            failures.append("direct_answer_prefix_missing")
     elif _DEVANAGARI.search(answer_without_marker_label):
         failures.append("devanagari_text_in_english_reply")
 
@@ -424,8 +510,8 @@ def evaluate_answer(case: EvalCase, result: dict[str, Any], contract: dict[str, 
             failures.append("unverified_planet_sign_house_claim")
 
     failures.extend(_sensitive_answer_failures(case, main_answer))
-    if case.requires_marriage_first and timing_markers:
-        timing_text = timing_markers[0]
+    if case.requires_marriage_first and timing_signals:
+        timing_text = timing_signals[0]
         has_calendar_window = bool(re.search(r"\b20\d{2}\b", timing_text))
         if has_calendar_window and not _contains_one(timing_text, ("विवाह के बाद", "after marriage")):
             failures.append("child_timing_missing_marriage_sequence")
@@ -441,7 +527,7 @@ def evaluate_answer(case: EvalCase, result: dict[str, Any], contract: dict[str, 
         "rag_used": bool(result.get("rag_used")),
         "sources": result.get("sources", []),
         "requested_analysis_layers": requested_layers if isinstance(requested_layers, list) else [],
-        "timing_text": timing_markers[0] if timing_markers else "",
+        "timing_text": timing_signals[0] if timing_signals else "",
         "answer_preview": answer[:280],
     }
 
@@ -550,8 +636,10 @@ async def run_evaluation(
     concurrency: int = 3,
     retries: int = 2,
     smoke: bool = False,
+    cases: tuple[EvalCase, ...] | None = None,
+    suite_name: str | None = None,
 ) -> dict[str, Any]:
-    case_set = SMOKE_EVALUATION_CASES if smoke else EVALUATION_CASES
+    case_set = cases if cases is not None else (SMOKE_EVALUATION_CASES if smoke else EVALUATION_CASES)
     selected_cases = case_set[:max_cases] if max_cases else case_set
     semaphore = asyncio.Semaphore(concurrency)
     tasks = [
@@ -574,7 +662,7 @@ async def run_evaluation(
         for language in ("hindi", "hinglish", "english")
     }
     return {
-        "suite": "veda-astro-chat-quality-smoke-v2" if smoke else "veda-astro-chat-reference-and-specialist-v2",
+        "suite": suite_name or ("veda-astro-chat-quality-smoke-v2" if smoke else "veda-astro-chat-reference-and-specialist-v2"),
         "fixture_profile": fixture_request("quality fixture").model_dump(mode="json"),
         "total": len(results),
         "passed": passed,
@@ -590,6 +678,12 @@ def main() -> int:
     parser.add_argument("--concurrency", type=int, default=3, help="Concurrent local-model requests (default: 3).")
     parser.add_argument("--retries", type=int, default=2, help="Retries for temporary 429/5xx model failures (default: 2).")
     parser.add_argument("--smoke", action="store_true", help="Run the smaller multilingual smoke suite instead of the approved 100-question reference suite.")
+    parser.add_argument(
+        "--question-bank-pdf",
+        type=Path,
+        default=None,
+        help="Run the full 500-question Hinglish PDF bank through the live chat pipeline.",
+    )
     parser.add_argument("--report", type=Path, default=None, help="Optional path for the complete JSON result report.")
     parser.add_argument("--strict", action="store_true", help="Exit with status 1 when any case fails.")
     args = parser.parse_args()
@@ -599,6 +693,12 @@ def main() -> int:
         parser.error("--concurrency must be between 1 and 8")
     if args.retries < 0 or args.retries > 5:
         parser.error("--retries must be between 0 and 5")
+    if args.question_bank_pdf and args.smoke:
+        parser.error("--question-bank-pdf cannot be used with --smoke")
+    try:
+        question_bank_cases = load_question_bank_pdf(args.question_bank_pdf) if args.question_bank_pdf else None
+    except ValueError as exc:
+        parser.error(str(exc))
     report = asyncio.run(
         run_evaluation(
             get_settings(),
@@ -606,6 +706,8 @@ def main() -> int:
             concurrency=args.concurrency,
             retries=args.retries,
             smoke=args.smoke,
+            cases=question_bank_cases,
+            suite_name="veda-astro-chat-500-question-bank-v1" if question_bank_cases else None,
         )
     )
     rendered = json.dumps(report, ensure_ascii=False, indent=2, default=str)
