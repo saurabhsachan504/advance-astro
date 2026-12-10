@@ -1058,6 +1058,8 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
         return "career"
     if _is_foreign_priority_question(question):
         return "foreign"
+    if _is_post_marriage_financial_question(question):
+        return "wealth"
     if _is_parents_health_question(question) or _is_relationship_health_question(question):
         return "health"
     if _is_family_ceremony_question(question) or _is_family_child_foreign_question(question) or _is_family_member_health_question(question) or _is_inlaws_and_parents_question(question):
@@ -1068,6 +1070,8 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
         return "relationships"
     if _is_education_business_question(question):
         return "career"
+    if _is_vehicle_primary_question(question):
+        return "property"
     if _is_explicit_wealth_question(question):
         return "wealth"
     if _is_education_primary_question(question):
@@ -1086,8 +1090,6 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
         return "relationships"
     if _is_foreign_primary_question(question):
         return "foreign"
-    if _is_vehicle_primary_question(question):
-        return "property"
     if _is_child_fertility_question(question):
         return "children"
     if _is_health_question(question):
@@ -1212,11 +1214,30 @@ def _is_foreign_priority_question(question: str) -> bool:
     ))
     if not has_foreign:
         return False
-    return any(_question_keyword_matches(text, term) for term in (
+    if any(_question_keyword_matches(text, term) for term in (
         "spouse visa", "foreign mein settle", "abroad bula",
         "foreign mein apna business", "foreign business", "foreign university se scholarship",
         "study visa", "work permit", "immigration", "citizenship", "abroad mein job",
+    )):
+        return True
+    if any(_question_keyword_matches(text, term) for term in ("child", "children", "bacha", "bachcha", "bachche", "bache")):
+        return False
+    # Study followed by work abroad remains a migration/career outcome, even
+    # when the two phrases are separated by a few words in a natural query.
+    return any(_question_keyword_matches(text, term) for term in ("job", "work", "naukri")) and any(
+        _question_keyword_matches(text, term) for term in ("study", "padhai", "education")
+    )
+
+
+def _is_post_marriage_financial_question(question: str) -> bool:
+    text = question.casefold()
+    has_marriage_context = any(_question_keyword_matches(text, term) for term in (
+        "shaadi ke baad", "shadi ke baad", "marriage ke baad", "vivah ke baad",
     ))
+    has_financial_subject = any(_question_keyword_matches(text, term) for term in (
+        "financial growth", "financial condition", "income", "finance", "paisa", "aamdani",
+    ))
+    return has_marriage_context and has_financial_subject
 
 
 def _is_wealth_business_decision(question: str) -> bool:
@@ -1288,7 +1309,7 @@ def _is_inlaws_and_parents_question(question: str) -> bool:
 
 def _is_child_marriage_question(question: str) -> bool:
     text = question.casefold()
-    has_child = any(_question_keyword_matches(text, term) for term in ("child", "children", "bacha", "bachcha", "bachche"))
+    has_child = any(_question_keyword_matches(text, term) for term in ("child", "children", "bacha", "bachcha", "bachche", "bache"))
     has_marriage = any(_question_keyword_matches(text, term) for term in ("shaadi", "shadi", "marriage", "vivah"))
     return has_child and has_marriage
 
@@ -1491,7 +1512,7 @@ def _is_education_primary_question(question: str) -> bool:
     education_terms = (
         "study", "padhai", "education", "exam", "exams", "neet", "jee", "upsc", "ias", "ips", "school", "college",
         "university", "coaching", "course", "scholarship", "student", "memory", "focus", "vidya bhav", "5th house",
-        "degree", "technical degree", "management degree", "interview", "personality test",
+        "degree", "technical degree", "management degree", "engineering", "medical field", "interview", "personality test",
         "पढ़ाई", "शिक्षा", "परीक्षा", "छात्रवृत्ति", "स्मरण", "एकाग्रता", "विद्या भाव",
     )
     return any(_question_keyword_matches(text, term) for term in education_terms)

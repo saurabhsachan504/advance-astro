@@ -422,7 +422,7 @@ def test_500_bank_ambiguous_questions_route_to_their_actual_subject():
         "Kya mujhe apni field change karni chahiye?": "career",
         "Kya mujhe paitrik sampatti se labh milega?": "wealth",
         "Meri kundali mein Lakshmi yog ya Rajyog hai kya?": "wealth",
-        "Kya mujhe shaadi ke baad financial growth milegi?": "relationships",
+        "Kya mujhe shaadi ke baad financial growth milegi?": "wealth",
         "Kya mujhe business mein naya capital invest karna chahiye?": "wealth",
         "Mujhe pet, gas ya liver se judi problem kab theek hogi?": "health",
         "Meri weight loss ya fitness journey kab successful hogi?": "health",
@@ -487,6 +487,7 @@ def test_500_bank_ambiguous_questions_route_to_their_actual_subject():
         "Mere parents ki health aane wale samay mein kaisi rahegi?": "health",
         "Mere sasural aur mayke ke beech balance kaise banega?": "family",
         "Kya mere bache ki shaadi samay par aur acche ghar mein hogi?": "children",
+        "Kya mujhe luxury car aur bade ghar ka sukh milega?": "property",
     }
 
     for question, expected_domain in cases.items():

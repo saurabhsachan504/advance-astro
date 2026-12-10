@@ -36,7 +36,7 @@ REFERENCE_QUESTION_CATALOGUE = (
     ("Nadi dosh ya Bhakoot dosh ka kya asar hai?", "relationships", False),
     ("Shaadi ke baad in-laws ke saath rishta kaisa rahega?", "relationships", False),
     ("Meri shaadi kis umar mein hogi?", "relationships", True),
-    ("Kya mujhe shaadi ke baad financial growth milegi?", "relationships", False),
+    ("Kya mujhe shaadi ke baad financial growth milegi?", "wealth", False),
     ("Rishta pakka hote-hote kyun toot jaata hai?", "relationships", False),
     ("Meri naukri kab lagegi?", "career", True),
     ("Meri kundali mein sarkari naukri ke yog hain?", "career", False),
