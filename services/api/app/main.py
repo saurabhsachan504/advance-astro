@@ -36,6 +36,7 @@ from .knowledge_seed import (
 )
 from .rag import ingest_chunk, ingest_curated_records, retrieve
 from .knowledge_library import begin_automatic_clean_review_and_index, begin_download, begin_english_ocr, extract_source, get_source, index_approved_chunks, list_sources, prepare_clean_review, register_brihat_jataka, register_brihat_samhita, register_jataka_chandrika, register_sarvartha_chintamani, register_source, render_source_page, review_chunk, run_automatic_index_job, run_download_job, run_english_ocr_job
+from .quality_audit_upload import read_question_bank_upload, store_question_bank_pdf
 from .reports import chart_report, premium_report
 from .profile_storage import create_profile, delete_profile, ensure_profile_owner, import_profiles, list_profiles, update_profile
 from .privacy_controls import delete_account_data, export_account_data
@@ -163,6 +164,17 @@ def admin_knowledge_sources(request: Request, response: Response) -> dict:
     response.headers["Cache-Control"] = "no-store, private"
     record_admin_action(str(admin["id"]), "knowledge_sources_viewed")
     return {"sources": list_sources()}
+
+
+@app.post("/v1/admin/quality-audits/question-bank-pdf")
+async def admin_upload_question_bank_pdf(request: Request, response: Response, pdf: UploadFile = File(...)) -> dict:
+    """Save a validated 500-question evaluation fixture outside RAG."""
+    admin = require_admin(request, settings)
+    content = await read_question_bank_upload(pdf)
+    result = store_question_bank_pdf(content, settings)
+    response.headers["Cache-Control"] = "no-store, private"
+    record_admin_action(str(admin["id"]), "quality_audit_question_bank_uploaded")
+    return result
 
 
 @app.get("/v1/admin/knowledge/sources/{source_id}")

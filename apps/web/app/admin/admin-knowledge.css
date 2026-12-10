@@ -7,6 +7,10 @@
 .admin-knowledge button { border: 1px solid #7d2ed3; border-radius: 8px; padding: 9px 12px; background: #8d2fe0; color: #fff; font: inherit; font-size: .78rem; font-weight: 750; cursor: pointer; }
 .admin-knowledge button:hover:not(:disabled) { background: #6c1fbc; }
 .admin-knowledge button:disabled { cursor: wait; opacity: .6; }
+.quality-upload-button { display: inline-flex; align-items: center; border: 1px solid #7d2ed3; border-radius: 8px; padding: 9px 12px; background: #8d2fe0; color: #fff; font: inherit; font-size: .78rem; font-weight: 750; cursor: pointer; white-space: nowrap; }
+.quality-upload-button:hover { background: #6c1fbc; }
+.quality-upload-button.disabled { cursor: wait; opacity: .6; }
+.quality-upload-button input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
 .admin-source-review > header button, .knowledge-actions button:first-child, .knowledge-chunks footer button:last-child { background: #fff; color: #6e2ab9; }
 .knowledge-source-list { margin-top: 16px; border-top: 1px solid #ece4f8; }
 .knowledge-source-list article { padding: 14px 0; border-bottom: 1px solid #ece4f8; }

@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { ChangeEvent, FormEvent, useEffect, useState } from "react";
 
 type SessionUser = { name: string; email: string };
 type AdminUser = { id: string; name: string; email: string; profile_count: number; created_at: string; last_signed_in_at: string };
@@ -20,6 +20,7 @@ type KnowledgeSource = {
   ocr_available?: boolean; ocr_page_count?: number | null; native_text_available?: boolean; text_quality_status?: string; review_notes?: string | null;
   chunk_counts?: Record<string, number>; chunks?: KnowledgeChunk[];
 };
+type QuestionBankUpload = { file_name: string; question_count: number; bytes: number; message: string };
 
 function displayDate(value: string) {
   const date = new Date(value);
@@ -145,6 +146,23 @@ export default function AdminPage() {
     finally { setKnowledgeBusy(false); }
   }
 
+  async function uploadQuestionBankPdf(event: ChangeEvent<HTMLInputElement>) {
+    const pdf = event.target.files?.[0];
+    event.target.value = "";
+    if (!pdf) return;
+    setKnowledgeBusy(true);
+    try {
+      const form = new FormData();
+      form.append("pdf", pdf);
+      const response = await fetch("/api/v1/admin/quality-audits/question-bank-pdf", { method: "POST", cache: "no-store", body: form });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload?.detail || "The private PDF could not be uploaded.");
+      const result = payload as QuestionBankUpload;
+      setMessage(`Private 500-QA PDF uploaded and validated (${result.question_count} questions). It is not in RAG or visitor chat.`);
+    } catch (error) { setMessage(error instanceof Error ? error.message : "The private PDF could not be uploaded."); }
+    finally { setKnowledgeBusy(false); }
+  }
+
   useEffect(() => {
     if (!selectedSource || !["download_processing", "indexing"].includes(selectedSource.status)) return;
     const timer = window.setTimeout(() => { void refreshSource(selectedSource.id).catch((error) => setMessage(error instanceof Error ? error.message : "Index status could not be refreshed.")); }, 3000);
@@ -181,6 +199,9 @@ export default function AdminPage() {
       <section className="admin-knowledge">
         <header><div><p>REVIEWED KNOWLEDGE LIBRARY</p><h2>Public-domain source intake</h2><span>Only reviewed chunks can reach visitor chat.</span></div><div className="knowledge-actions"><button type="button" onClick={() => registerApprovedSource("brihat-jataka")} disabled={knowledgeBusy}>Register Brihat Jataka</button><button type="button" onClick={() => registerApprovedSource("brihat-samhita")} disabled={knowledgeBusy}>Register Brihat Samhita</button><button type="button" onClick={() => registerApprovedSource("jataka-chandrika")} disabled={knowledgeBusy}>Register Jataka Chandrika</button><button type="button" onClick={() => registerApprovedSource("sarvartha-chintamani")} disabled={knowledgeBusy}>Register Sarvartha Chintamani</button></div></header>
         <div className="knowledge-source-list">{sources.map((source) => { const drafts = source.chunk_counts?.draft || 0; const approved = source.chunk_counts?.approved || 0; const canDownload = !["download_processing", "indexing", "indexed"].includes(source.status); const canOcr = !source.native_text_available && source.text_language === "en" && ["downloaded", "needs_ocr", "review", "ocr_ready"].includes(source.status) && approved === 0; const canExtract = source.native_text_available ? ["downloaded", "needs_ocr", "ocr_ready", "review"].includes(source.status) && approved === 0 : ["downloaded", "needs_ocr", "ocr_ready"].includes(source.status) && drafts === 0; return <article key={source.id}><div><b>{source.work_title}</b><span>{source.edition} · {source.text_language.toUpperCase()} · {source.status}</span><small>{drafts} draft · {approved} approved · {source.chunk_counts?.indexed || 0} indexed{source.text_quality_status ? ` · text check: ${source.text_quality_status}` : ""}</small></div><div className="knowledge-actions"><button type="button" onClick={() => refreshSource(source.id)} disabled={knowledgeBusy}>Review</button>{canDownload ? <button type="button" onClick={() => sourceAction(source, "download")} disabled={knowledgeBusy}>{source.status === "registered" ? "Download PDF" : "Re-download PDF"}</button> : null}{canOcr ? <button type="button" onClick={() => sourceAction(source, "ocr")} disabled={knowledgeBusy}>{source.ocr_available ? "Re-run English OCR" : "Run English OCR"}</button> : null}{canExtract ? <button type="button" onClick={() => sourceAction(source, "extract")} disabled={knowledgeBusy}>{source.native_text_available ? (drafts ? "Re-extract native text" : "Extract native text") : source.ocr_available ? "Extract OCR text" : "Extract text"}</button> : null}{approved > 0 ? <button type="button" onClick={() => sourceAction(source, "index")} disabled={knowledgeBusy}>Index approved</button> : null}</div></article>})}{!sources.length ? <p className="admin-empty">No external source is registered yet. Registration never publishes a book.</p> : null}</div>
+      </section>
+      <section className="admin-knowledge admin-quality-audit">
+        <header><div><p>CHAT QUALITY AUDIT · PRIVATE</p><h2>500-question audit bank</h2><span>Upload the master question PDF directly to this DGX server. It is validated, stored privately, and never added to RAG or visitor chat.</span></div><label className={`quality-upload-button${knowledgeBusy ? " disabled" : ""}`}>Upload 500 QA PDF<input type="file" accept="application/pdf,.pdf" onChange={uploadQuestionBankPdf} disabled={knowledgeBusy} /></label></header>
       </section>
       {selectedSource ? <section className="admin-knowledge admin-source-review"><header><div><p>SOURCE REVIEW · PRIVATE</p><h2>{selectedSource.work_title}</h2><span>{selectedSource.edition} · {selectedSource.license_reference}</span></div><button type="button" onClick={() => setSelectedSource(null)}>Close review</button></header><div className="knowledge-source-meta"><a href={selectedSource.source_url} target="_blank" rel="noreferrer">Open licence record ↗</a><span>SHA-256: {selectedSource.sha256 || "not downloaded"}</span><span>Original pages: {selectedSource.page_count || "not extracted"}</span>{selectedSource.ocr_available ? <span>English OCR pages: {selectedSource.ocr_page_count || "validating"}</span> : null}</div>{selectedSource.review_notes ? <p className="knowledge-quality-note">{selectedSource.review_notes}</p> : null}{selectedSource.chunks?.length ? <div className="knowledge-chunks">{selectedSource.chunks.map((chunk) => <article key={chunk.id}><header><b>Pages {chunk.page_start}{chunk.page_end !== chunk.page_start ? `–${chunk.page_end}` : ""} · chunk {chunk.ordinal}</b><span>{chunk.status}</span></header><p>{chunk.text}</p><footer>{chunk.status === "draft" ? <><button type="button" onClick={() => reviewChunk(selectedSource, chunk, "approved")} disabled={knowledgeBusy}>Approve chunk</button><button type="button" onClick={() => reviewChunk(selectedSource, chunk, "rejected")} disabled={knowledgeBusy}>Reject</button></> : <span>Reviewed by {chunk.reviewer || "administrator"}</span>}</footer></article>)}</div> : <p className="admin-empty">Download the verified PDF, run English OCR if the quality check requests it, then extract draft text for page-by-page review. No source is live yet.</p>}</section> : null}
       {selectedSource ? (() => {
