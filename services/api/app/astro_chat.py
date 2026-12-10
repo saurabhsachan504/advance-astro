@@ -1049,7 +1049,22 @@ def _requested_analysis_layers(question: str) -> tuple[str, ...]:
 def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
     """Choose the one chart domain that answers the visitor's stated subject."""
     lowered = question.casefold()
-    if _is_career_field_question(question):
+    # Explicit real-world legal, migration, relationship, and child questions
+    # need their own lens before a secondary word such as job, loan, health,
+    # house, or education can take over the reply.
+    if _is_legal_subject_question(question):
+        return "legal"
+    if _is_foreign_primary_question(question):
+        return "foreign"
+    if _is_family_primary_question(question):
+        return "family"
+    if _is_child_primary_question(question):
+        return "children"
+    if _is_child_academic_question(question):
+        return "education"
+    if _is_relationship_subject_question(question):
+        return "relationships"
+    if _is_government_career_question(question):
         return "career"
     if _is_education_business_question(question):
         return "career"
@@ -1059,6 +1074,8 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
         return "family"
     if _is_education_primary_question(question):
         return "education"
+    if _is_career_field_question(question) or _is_career_context_question(question):
+        return "career"
     if _is_wealth_primary_question(question):
         return "wealth"
     if _is_property_primary_question(question):
@@ -1070,8 +1087,6 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
     # so a wellbeing question cannot turn into marriage timing.
     if _is_health_question(question):
         return "health"
-    if _is_relationship_subject_question(question):
-        return "relationships"
     if _is_career_field_change_question(question):
         return "career"
     if any(_question_keyword_matches(lowered, term) for term in ("foreign", "visa", "abroad", "overseas", "videsh", "citizenship", "settle", "settlement", "onsite", "on-site")):
@@ -1123,9 +1138,77 @@ def _is_health_question(question: str) -> bool:
         "digestion", "gas", "liver", "acidity", "stomach", "weight loss", "weight gain", "fitness", "workout",
         "diet", "sleep", "insomnia", "fatigue", "thyroid", "hormonal", "migraine", "anxiety", "stress",
         "health issue", "medical", "bimari", "dawai", "ilaj", "बीमारी", "स्वास्थ्य", "सेहत", "इलाज",
-        "पाचन", "गैस", "लीवर", "वजन", "फिटनेस", "नींद", "थकान", "तनाव", "rog bhav", "रोग भाव",
+        "accident", "injury", "longevity", "long life", "bimar", "6th house", "8th house",
+        "पाचन", "गैस", "लीवर", "वजन", "फिटनेस", "नींद", "थकान", "तनाव", "रोग", "चोट", "दुर्घटना", "आयु", "rog bhav", "रोग भाव",
     )
     return any(_question_keyword_matches(text, term) for term in health_terms)
+
+
+def _is_legal_subject_question(question: str) -> bool:
+    text = question.casefold()
+    return any(_question_keyword_matches(text, term) for term in (
+        "legal", "court", "case", "lawyer", "check bounce", "recovery case", "financial recovery",
+        "dispute", "vivad", "कानूनी", "अदालत", "मुकदमा", "चेक बाउंस", "वसूली",
+    ))
+
+
+def _is_foreign_primary_question(question: str) -> bool:
+    text = question.casefold()
+    return any(_question_keyword_matches(text, term) for term in (
+        "foreign", "abroad", "overseas", "videsh", "visa", "study visa", "spouse visa", "work permit",
+        "foreign university", "foreign settled", "foreign-settled", "onsite", "विदेश", "वीज़ा", "पासपोर्ट",
+    ))
+
+
+def _is_child_primary_question(question: str) -> bool:
+    text = question.casefold()
+    has_child = any(_question_keyword_matches(text, term) for term in (
+        "child", "children", "baby", "santan", "bachcha", "bachche", "bacha", "bache",
+    ))
+    if has_child and any(_question_keyword_matches(text, term) for term in (
+        "engineering", "medical field", "degree", "study", "padhai", "exam", "education",
+    )):
+        return False
+    return any(_question_keyword_matches(text, term) for term in (
+        "child", "children", "baby", "santan", "bachcha", "bachche", "bacha", "bache", "ivf", "pregnancy",
+        "बच्च", "संतान", "गर्भ",
+    ))
+
+
+def _is_child_academic_question(question: str) -> bool:
+    text = question.casefold()
+    has_child = any(_question_keyword_matches(text, term) for term in (
+        "child", "children", "bachcha", "bachche", "bacha", "bache",
+    ))
+    return has_child and any(_question_keyword_matches(text, term) for term in (
+        "engineering", "medical field", "degree", "study", "padhai", "exam", "education",
+    ))
+
+
+def _is_family_primary_question(question: str) -> bool:
+    text = question.casefold()
+    return any(_question_keyword_matches(text, term) for term in (
+        "mother", "father", "parents", "family", "mayke", "maayke", "in-laws & parents",
+        "maa", "pita", "mata", "परिवार", "माता", "पिता", "मायके",
+    ))
+
+
+def _is_government_career_question(question: str) -> bool:
+    text = question.casefold()
+    return any(_question_keyword_matches(text, term) for term in (
+        "government job", "sarkari naukri", "upsc", "state pcs", "civil services", "ias", "ips",
+        "defence exams", "nda", "cds", "afcat", "सरकारी नौकरी", "लोक सेवा",
+    ))
+
+
+def _is_career_context_question(question: str) -> bool:
+    text = question.casefold()
+    has_work = any(_question_keyword_matches(text, term) for term in (
+        "job", "career", "workplace", "work", "office", "naukri", "नौकरी", "करियर",
+    ))
+    return has_work and any(_question_keyword_matches(text, term) for term in (
+        "stress", "mental stress", "tension", "pressure", "तनाव",
+    ))
 
 
 def _is_wealth_primary_question(question: str) -> bool:
@@ -1135,6 +1218,12 @@ def _is_wealth_primary_question(question: str) -> bool:
     # an astrological-yoga question and should retain that broader lens.
     if any(term in text for term in ("lakshmi yog", "लक्ष्मी योग")):
         return True
+    if any(_question_keyword_matches(text, term) for term in ("paitrik", "ancestral", "दhan bhav", "dhan bhav", "labh bhav", "पैतृक", "धन भाव", "लाभ भाव")):
+        return True
+    if any(_question_keyword_matches(text, term) for term in ("paitrik", "ancestral", "dhan bhav", "labh bhav")):
+        return True
+    if _is_health_question(question):
+        return False
     wealth_terms = (
         "capital", "invest", "investment", "loan", "debt", "financial", "financially", "finance", "income", "savings",
         "profit", "loss", "paisa", "dhan", "aamdani", "bachat", "paitrik", "ancestral", "forex", "currency", "trading",
@@ -1146,7 +1235,12 @@ def _is_wealth_primary_question(question: str) -> bool:
     # Banking/finance *sector* is a profession, not a personal money query.
     if _is_career_field_question(question):
         return False
-    if any(_question_keyword_matches(text, term) for term in ("home loan", "housing loan", "property loan", "mortgage", "home", "property", "house", "flat", "land", "zameen", "ghar")):
+    if _question_keyword_matches(text, "real estate"):
+        return False
+    property_terms = ("home loan", "housing loan", "property loan", "mortgage", "home", "property", "house", "flat", "land", "zameen", "ghar")
+    if any(_question_keyword_matches(text, term) for term in property_terms) and not (
+        any(_question_keyword_matches(text, term) for term in ("bech", "sell", "sale", "invest", "investment", "निवेश"))
+    ):
         return False
     if any(_question_keyword_matches(text, term) for term in ("videsh", "foreign", "abroad", "overseas")) and not any(
         _question_keyword_matches(text, term) for term in ("forex", "currency", "trading")
@@ -1174,10 +1268,18 @@ def _is_property_legal_dispute_question(question: str) -> bool:
 
 def _is_property_primary_question(question: str) -> bool:
     text = question.casefold()
-    return any(_question_keyword_matches(text, term) for term in (
-        "property", "home loan", "house", "flat", "land", "vehicle", "car", "bike", "zameen", "ghar",
+    if _is_health_question(question):
+        return False
+    if any(_question_keyword_matches(text, term) for term in (
+        "property", "home loan", "flat", "land", "vehicle", "car", "bike", "zameen", "ghar", "real estate",
         "commercial property", "वाहन", "गाड़ी", "संपत्ति", "जमीन", "मकान",
-    ))
+    )):
+        return True
+    # “2nd/7th/12th house” is an astrological house reference, not a home or
+    # property query. Keep an ordinary “house” question in the property lens.
+    if re.search(r"\b(?:\d+(?:st|nd|rd|th)|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth)\s+house\b", text):
+        return False
+    return _question_keyword_matches(text, "house")
 
 
 def _is_education_primary_question(question: str) -> bool:
@@ -1185,6 +1287,7 @@ def _is_education_primary_question(question: str) -> bool:
     education_terms = (
         "study", "padhai", "education", "exam", "neet", "jee", "upsc", "ias", "ips", "school", "college",
         "university", "coaching", "course", "scholarship", "student", "memory", "focus", "vidya bhav", "5th house",
+        "degree", "technical degree", "management degree", "interview", "personality test",
         "पढ़ाई", "शिक्षा", "परीक्षा", "छात्रवृत्ति", "स्मरण", "एकाग्रता", "विद्या भाव",
     )
     return any(_question_keyword_matches(text, term) for term in education_terms)
@@ -1206,7 +1309,7 @@ def _is_relationship_subject_question(question: str) -> bool:
     text = question.casefold()
     relationship_terms = (
         "marriage", "shaadi", "shadi", "vivah", "relationship", "partner", "spouse", "dating", "in-law", "sasural",
-        "life partner", "jeevan-saathi", "rishta", "विवाह", "शादी", "रिश्ता", "जीवनसाथी", "ससुराल",
+        "life partner", "jeevan-saathi", "rishta", "love", "pyaar", "vivah bhav", "7th house", "विवाह", "शादी", "रिश्ता", "जीवनसाथी", "ससुराल", "प्यार", "विवाह भाव",
     )
     return any(_question_keyword_matches(text, term) for term in relationship_terms)
 
