@@ -75,6 +75,29 @@ def test_500_question_bank_accepts_visible_server_timing_without_internal_marker
     assert result["passed"] is True
 
 
+def test_500_question_bank_allows_one_server_timing_window_for_a_direct_kya_answer():
+    case = EvalCase(
+        "batch-002",
+        "hinglish",
+        "Kya meri kundali mein sarkari naukri ka yog hai?",
+        expected_domain="career",
+        requires_direct_prefix=True,
+    )
+    result = evaluate_answer(
+        case,
+        {
+            "answer": (
+                "उत्तर: हाँ, सरकारी सेवा से जुड़े अवसरों के संकेत अनुकूल दिखाई देते हैं। "
+                "दशा के हिसाब से, सितंबर 2027 से नवंबर 2027 के बीच नई नौकरी मिलने के प्रबल योग बन रहे हैं।"
+            ),
+            "rag_used": False,
+            "sources": [],
+        },
+    )
+
+    assert "unexpected_server_timing" not in result["failures"]
+
+
 def test_hindi_quality_check_rejects_latin_text_and_accepts_grounded_reply():
     case = EvalCase("hindi-01", "hindi", "मेरा प्रश्न")
     rejected = evaluate_answer(case, {"answer": "यह answer बहुत छोटा है", "rag_used": True, "sources": []})

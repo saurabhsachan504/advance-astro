@@ -410,6 +410,24 @@ def test_supportive_planets_question_uses_functional_planet_classification():
     assert _is_functional_planet_question(question)
 
 
+def test_banking_sector_question_uses_the_career_lens_not_the_money_lens():
+    question = "Kya main banking ya finance sector mein ja sakta hoon?"
+
+    assert _reading_domain(question, ()) == "career"
+    assert "बैंकिंग या वित्तीय क्षेत्र" in astro_chat._binary_question_subject(question, "career and work")
+
+
+def test_functional_planet_reply_is_not_reduced_to_only_the_ascendant_sentence():
+    question = "Mere liye kaun-se grah (planets) sabse zyada supportive hain?"
+    answer = _functional_planet_reply({"ascendant": {"sign": "Leo"}}, "Hindi")
+
+    rendered = _format_consultation_reply(answer or "", "", False, question)
+
+    assert rendered.startswith("उत्तर:")
+    assert "योगकारक" in rendered
+    assert len(rendered) >= 80
+
+
 def test_mixed_home_and_family_query_retries_its_primary_family_domain_for_sources(monkeypatch):
     question = "Ghar mein kalesh aur ashanti kyun bani rehti hai?"
     calls = []

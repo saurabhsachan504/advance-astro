@@ -1053,6 +1053,11 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
         return "children"
     if any(_question_keyword_matches(lowered, term) for term in ("foreign", "visa", "abroad", "overseas", "videsh", "citizenship", "settle", "settlement")):
         return "foreign"
+    # Finance can describe money management, but "banking/finance sector" is
+    # a career-field question. Resolve it before the broad wealth catalogue
+    # so its chart lens and direct result stay about the requested profession.
+    if _is_career_field_question(question):
+        return "career"
     # A family member can be part of the question without being its subject.
     # Resolve an explicit marriage or work event before broad family wording.
     if any(_question_keyword_matches(lowered, term) for term in ("business", "startup", "vyapar", "व्यापार")):
@@ -1083,6 +1088,18 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
         if any(_question_keyword_matches(lowered, keyword) for keyword in keywords):
             return domain
     return next((topic for topic in _READING_DOMAINS if topic in topics), None)
+
+
+def _is_career_field_question(question: str) -> bool:
+    """Whether a named sector is being asked about as a profession, not money."""
+    text = question.casefold()
+    field_markers = ("sector", "field", "industry", "line", "career", "job", "naukri", "profession", "work")
+    sector_terms = (
+        "banking", "finance sector", "financial sector", "accounting", "investment banking",
+        "teaching", "education sector", "medical field", "healthcare", "media", "marketing",
+        "sales", "manufacturing", "logistics", "hospitality", "aviation", "law field",
+    )
+    return any(term in text for term in field_markers) and any(term in text for term in sector_terms)
 
 
 def _question_keyword_matches(question: str, keyword: str) -> bool:
@@ -1832,6 +1849,10 @@ def _binary_question_subject(question: str, focus: str) -> str:
     """
     text = question.casefold()
     if focus == "career and work":
+        if _is_career_field_question(question):
+            if any(term in text for term in ("banking", "finance sector", "financial sector", "accounting", "investment banking")):
+                return "बैंकिंग या वित्तीय क्षेत्र में काम के अवसरों के संकेत"
+            return "चुने हुए पेशेवर क्षेत्र में आगे बढ़ने के संकेत"
         if any(term in text for term in ("business", "startup", "vyapar", "व्यापार", "बिजनेस")):
             return "व्यवसाय में आगे बढ़ने के संकेत"
         if any(term in text for term in ("government job", "sarkari naukri", "civil services", "upsc", "defence", "police", "judiciary")):
@@ -3191,6 +3212,10 @@ def _format_consultation_reply(
         # Everyday chat intentionally exposes only the result. Calculations,
         # chart facts, and approved RAG passages still shape that result but
         # remain behind the concise visitor-facing answer.
+        if question and _is_functional_planet_question(question):
+            body = re.sub(r"^(?:उत्तर\s*:\s*)", "", body).strip()
+            body = f"उत्तर: {body}"
+            return f"{calculation_summary}\n\n{body}".strip() if calculation_summary else body
         binary_body = re.sub(r"^(?:उत्तर\s*:\s*)", "", body).strip()
         if binary_body.startswith(("हाँ,", "संभावना है,", "अभी स्पष्ट हाँ नहीं,", "अभी तुरंत नौकरी बदलने के बजाय")):
             # Preserve the complete three-part binary format: direct result,

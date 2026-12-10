@@ -29,7 +29,7 @@ from typing import Any
 from fastapi import HTTPException
 from pypdf import PdfReader
 
-from .astro_chat import _answer_from_prepared_chat, _question_intent, prepare_astro_chat
+from .astro_chat import _answer_from_prepared_chat, _is_binary_life_question, _question_intent, prepare_astro_chat
 from .config import Settings, get_settings
 from .reference_question_catalogue import REFERENCE_QUESTION_CATALOGUE
 from .schemas import AstroChatRequest
@@ -447,7 +447,11 @@ def evaluate_answer(case: EvalCase, result: dict[str, Any], contract: dict[str, 
     answer_without_marker_label = answer.replace("[[TIMING::", "[[")
     if case.expects_timing and len(timing_signals) != 1:
         failures.append("missing_or_duplicate_server_timing")
-    if not case.expects_timing and timing_signals:
+    # A direct "Kya ...?" result can legitimately include one server-derived
+    # time window after its yes/no assessment. It is part of the visitor
+    # format, not an unrelated timing claim. Non-binary questions still must
+    # explicitly request timing before one is allowed.
+    if not case.expects_timing and timing_signals and not _is_binary_life_question(case.question):
         failures.append("unexpected_server_timing")
     if "\n\n" in main_answer:
         failures.append("multiple_answer_paragraphs")
@@ -492,6 +496,7 @@ def evaluate_answer(case: EvalCase, result: dict[str, Any], contract: dict[str, 
     # can still exercise formatting and safety rules without chart services.
     contract = contract or {}
     blueprint = contract.get("answer_blueprint", {}) if isinstance(contract, dict) else {}
+    calculated_domain = blueprint.get("question_domain") if isinstance(blueprint, dict) else None
     expected_domain = case.expected_domain or (blueprint.get("question_domain") if isinstance(blueprint, dict) else None)
     if isinstance(expected_domain, str) and expected_domain in _DOMAIN_SIGNALS:
         if not _contains_one(main_answer, _DOMAIN_SIGNALS[expected_domain]):
@@ -521,6 +526,7 @@ def evaluate_answer(case: EvalCase, result: dict[str, Any], contract: dict[str, 
         "language": case.language,
         "question": case.question,
         "expected_domain": case.expected_domain,
+        "calculated_domain": calculated_domain if isinstance(calculated_domain, str) else None,
         "expects_timing": case.expects_timing,
         "passed": not failures,
         "failures": failures,
