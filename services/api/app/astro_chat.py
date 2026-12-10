@@ -1052,10 +1052,22 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
     # Explicit real-world legal, migration, relationship, and child questions
     # need their own lens before a secondary word such as job, loan, health,
     # house, or education can take over the reply.
-    if _is_legal_subject_question(question):
-        return "legal"
+    if _is_business_primary_question(question):
+        return "career"
+    if _is_forex_question(question) or _is_wealth_primary_question(question):
+        return "wealth"
+    if _is_relationship_foreign_question(question):
+        return "relationships"
     if _is_foreign_primary_question(question):
         return "foreign"
+    if _is_vehicle_primary_question(question):
+        return "property"
+    if _is_child_fertility_question(question):
+        return "children"
+    if _is_health_question(question):
+        return "health"
+    if _is_legal_subject_question(question):
+        return "legal"
     if _is_family_primary_question(question):
         return "family"
     if _is_child_primary_question(question):
@@ -1065,6 +1077,8 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
     if _is_relationship_subject_question(question):
         return "relationships"
     if _is_government_career_question(question):
+        return "career"
+    if _is_teaching_or_interview_career_question(question):
         return "career"
     if _is_education_business_question(question):
         return "career"
@@ -1076,8 +1090,6 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
         return "education"
     if _is_career_field_question(question) or _is_career_context_question(question):
         return "career"
-    if _is_wealth_primary_question(question):
-        return "wealth"
     if _is_property_primary_question(question):
         return "property"
     if any(_question_keyword_matches(lowered, term) for term in ("business", "startup", "vyapar", "व्यापार", "बिजनेस")):
@@ -1150,6 +1162,44 @@ def _is_legal_subject_question(question: str) -> bool:
         "legal", "court", "case", "lawyer", "check bounce", "recovery case", "financial recovery",
         "dispute", "vivad", "कानूनी", "अदालत", "मुकदमा", "चेक बाउंस", "वसूली",
     ))
+
+
+def _is_business_primary_question(question: str) -> bool:
+    text = question.casefold()
+    return any(_question_keyword_matches(text, term) for term in (
+        "business", "startup", "vyapar", "family business", "construction business", "व्यापार", "बिजनेस",
+    ))
+
+
+def _is_forex_question(question: str) -> bool:
+    text = question.casefold()
+    return any(_question_keyword_matches(text, term) for term in ("forex", "foreign currency", "currency trading"))
+
+
+def _is_relationship_foreign_question(question: str) -> bool:
+    text = question.casefold()
+    has_foreign = any(_question_keyword_matches(text, term) for term in ("foreign", "abroad", "overseas", "videsh", "visa"))
+    has_partner = any(_question_keyword_matches(text, term) for term in ("partner", "spouse", "life partner", "jeevan-saathi"))
+    return has_foreign and has_partner
+
+
+def _is_vehicle_primary_question(question: str) -> bool:
+    text = question.casefold()
+    return any(_question_keyword_matches(text, term) for term in ("vehicle", "car", "bike", "gaadi", "वाहन", "गाड़ी"))
+
+
+def _is_child_fertility_question(question: str) -> bool:
+    text = question.casefold()
+    return any(_question_keyword_matches(text, term) for term in ("santan", "ivf", "fertility", "santan prapti", "संतान", "गर्भधारण"))
+
+
+def _is_teaching_or_interview_career_question(question: str) -> bool:
+    text = question.casefold()
+    has_teaching = any(_question_keyword_matches(text, term) for term in ("teaching", "education line", "teaching line"))
+    has_job_interview = _question_keyword_matches(text, "interview") and not any(
+        _question_keyword_matches(text, term) for term in ("exam", "college", "admission", "university")
+    )
+    return has_teaching or has_job_interview
 
 
 def _is_foreign_primary_question(question: str) -> bool:
@@ -1922,6 +1972,12 @@ def _natural_topic_reply(question: str, reading_lens: dict[str, Any], response_l
         )
 
     if domain == "career and work":
+        if _is_business_primary_question(question) and _is_high_stakes_financial_question(question):
+            return (
+                "आपकी कुंडली और ग्रह-दशा के अनुसार, व्यवसाय को बढ़ाने की इच्छा और कामकाज की दिशा पर विचार किया जा सकता है; "
+                "लेकिन व्यवसाय के लिए ऋण, निवेश या पूंजी लगाने का निर्णय केवल कुंडली के आधार पर नहीं लेना चाहिए। "
+                "नकदी प्रवाह, जोखिम, चुकौती-क्षमता और योग्य वित्तीय सलाह की जाँच के बाद ही आगे बढ़ें।"
+            )
         if _is_job_vs_business_question(question):
             return (
                 "आपकी कुंडली और ग्रह-दशा के अनुसार, फिलहाल नौकरी अधिक बेहतर रहेगी; "

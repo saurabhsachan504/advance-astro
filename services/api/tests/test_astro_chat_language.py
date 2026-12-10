@@ -455,6 +455,12 @@ def test_500_bank_ambiguous_questions_route_to_their_actual_subject():
         "Mera check bounce recovery case kab solve hoga?": "legal",
         "Kya mera bacha engineering ya medical field mein jayega?": "education",
         "Kya mere bache ki shaadi samay par hogi?": "children",
+        "Mere liye teaching ya education line kaisi rahegi?": "career",
+        "Mera interview clear hoga ya nahi?": "career",
+        "Kya mujhe family business join karna chahiye?": "career",
+        "Kya mujhe foreign currency ya forex trading mein labh hoga?": "wealth",
+        "Mere spouse ki health agle 1 saal mein kaisi rahegi?": "health",
+        "Meri car ya bike mein baar-baar accident kyun hota hai?": "property",
     }
 
     for question, expected_domain in cases.items():
