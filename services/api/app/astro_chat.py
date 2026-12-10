@@ -1582,6 +1582,14 @@ def _career_question_variant(question: str) -> str | None:
     return None
 
 
+def _is_job_vs_business_question(question: str) -> bool:
+    """Recognise an explicit employment-versus-business comparison."""
+    text = question.casefold()
+    has_job = any(term in text for term in ("job", "naukri", "नौकरी"))
+    has_business = any(term in text for term in ("business", "vyapar", "व्यापार", "बिजनेस", "startup"))
+    return has_job and has_business and any(term in text for term in ("better", "ya", "or", "vs", "या", "बनाम"))
+
+
 def _natural_topic_reply(question: str, reading_lens: dict[str, Any], response_language: str) -> str | None:
     """Use stable Hindi consultation wording for the app's common life questions.
 
@@ -1633,6 +1641,13 @@ def _natural_topic_reply(question: str, reading_lens: dict[str, Any], response_l
         )
 
     if domain == "career and work":
+        if _is_job_vs_business_question(question):
+            return (
+                "आपकी कुंडली और ग्रह-दशा के अनुसार, फिलहाल नौकरी अधिक बेहतर रहेगी; "
+                "व्यवसाय को धीरे-धीरे सहायक काम के रूप में शुरू करना अधिक संतुलित रहेगा। "
+                f"कर्म भाव के स्वामी {_hindi_position_text(career)}, जिससे अनुभव और आर्थिक आधार मजबूत करके "
+                "आगे बढ़ना आपके लिए अधिक उपयोगी दिखाई देता है।"
+            )
         business = any(word in text for word in ("business", "vyapar", "व्यापार", "बिजनेस", "startup"))
         if business:
             if _career_question_variant(question) == "business_field":
@@ -1962,6 +1977,39 @@ def _complete_binary_life_reply(answer: str, timing_addendum: str, question: str
         parts.append(timing_addendum.strip())
     parts.append(_binary_practical_guidance(question))
     return " ".join(parts)
+
+
+def _immediate_job_change_reply(
+    question: str,
+    timing: dict[str, Any] | None,
+    *,
+    now: datetime | None = None,
+) -> str | None:
+    """Avoid saying "yes, now" when the calculated window is far away.
+
+    A question containing ``abhi`` is an immediate decision, not merely a
+    general prediction. When the earliest verified job-change window begins
+    more than three months later, the direct answer must advise preparation
+    rather than contradicting itself with an optimistic present-tense result.
+    """
+    text = question.casefold()
+    job_change_terms = ("job change", "naukri badal", "नौकरी बदल", "job switch", "career change")
+    immediate_terms = ("abhi", "filhal", "currently", "right now", "now", "अभी", "फिलहाल")
+    if not any(term in text for term in job_change_terms) or not any(term in text for term in immediate_terms):
+        return None
+    candidates = (timing or {}).get("candidate_windows") or []
+    if not candidates:
+        return None
+    try:
+        start = datetime.fromisoformat(str(candidates[0]["start"]))
+    except (KeyError, TypeError, ValueError):
+        return None
+    anchor = now or datetime.now(ZoneInfo("Asia/Kolkata"))
+    if start.tzinfo is None:
+        start = start.replace(tzinfo=anchor.tzinfo)
+    if start > anchor + timedelta(days=90):
+        return "अभी तुरंत नौकरी बदलने के बजाय तैयारी करना अधिक सही रहेगा।"
+    return None
 
 
 def _llm_failure_fallback(question: str, reading_lens: dict[str, Any], response_language: str) -> str:
@@ -3144,7 +3192,7 @@ def _format_consultation_reply(
         # chart facts, and approved RAG passages still shape that result but
         # remain behind the concise visitor-facing answer.
         binary_body = re.sub(r"^(?:उत्तर\s*:\s*)", "", body).strip()
-        if binary_body.startswith(("हाँ,", "संभावना है,", "अभी स्पष्ट हाँ नहीं,")):
+        if binary_body.startswith(("हाँ,", "संभावना है,", "अभी स्पष्ट हाँ नहीं,", "अभी तुरंत नौकरी बदलने के बजाय")):
             # Preserve the complete three-part binary format: direct result,
             # server-calculated period, then one practical closing sentence.
             body = f"उत्तर: {binary_body}"
@@ -3513,6 +3561,9 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     )
     timing_addendum = _timing_addendum(timing, response_language, chart_context.get("current_gochar"))
     if binary_answer is not None:
+        immediate_job_change = _immediate_job_change_reply(request.question, timing)
+        if immediate_job_change is not None:
+            binary_answer = immediate_job_change
         direct_answer = _complete_binary_life_reply(binary_answer, timing_addendum, request.question)
         # The complete direct reply already contains its calculated timing in
         # the requested result → timing → guidance order.

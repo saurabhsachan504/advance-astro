@@ -102,6 +102,36 @@ def test_business_field_question_gets_a_direct_safe_answer_instead_of_generic_bu
     assert "बाजार-जांच" in reply
 
 
+def test_job_vs_business_question_gives_a_direct_comparison():
+    lens = {
+        "focus": "career and work",
+        "relevant_houses_and_lords": [
+            {"lord": "Venus", "lord_house_from_lagna": 10, "lord_sign": "Taurus"},
+        ],
+    }
+
+    reply = _natural_topic_reply("Mere liye job better hai ya business?", lens, "Hindi")
+
+    assert reply is not None
+    assert "फिलहाल नौकरी अधिक बेहतर" in reply
+    assert "धीरे-धीरे" in reply
+
+
+def test_immediate_job_change_does_not_claim_yes_when_the_window_is_far_away():
+    reply = astro_chat._immediate_job_change_reply(
+        "Kya mujhe job change abhi karna chahiye?",
+        {"candidate_windows": [{"start": "2028-10-01T00:00:00+05:30"}]},
+        now=datetime(2026, 12, 10, tzinfo=ZoneInfo("Asia/Kolkata")),
+    )
+    rendered = _format_consultation_reply(
+        astro_chat._complete_binary_life_reply(reply or "", "", "Kya mujhe job change abhi karna chahiye?"),
+        question="Kya mujhe job change abhi karna chahiye?",
+    )
+
+    assert reply == "अभी तुरंत नौकरी बदलने के बजाय तैयारी करना अधिक सही रहेगा।"
+    assert rendered.startswith("उत्तर: अभी तुरंत नौकरी बदलने के बजाय तैयारी करना अधिक सही रहेगा।")
+
+
 def test_functional_planet_question_gets_a_specific_lagna_classification():
     question = "मेरी कुंडली में मेरे लग्न के हिसाब से कौन-से ग्रह शुभ, अशुभ या योगकारक माने जाते हैं?"
     reply = _functional_planet_reply({"ascendant": {"sign": "Leo"}}, "Hindi")
