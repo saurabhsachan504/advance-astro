@@ -145,6 +145,33 @@ def test_mixed_question_intents_remain_visible_in_direct_replies():
     assert partnership is not None and "स्वतंत्र रूप से काम" in partnership and "साझेदारी" in partnership
 
 
+def test_mixed_question_formatting_preserves_every_requested_subject():
+    partnership_question = "Kya mujhe partnership mein business karna chahiye ya akela kaam karna better rahega?"
+    partnership = (
+        "आपकी कुंडली और ग्रह-दशा के अनुसार, शुरुआत में स्वतंत्र रूप से काम करना अधिक संतुलित रहेगा। "
+        "साझेदारी तभी चुनें जब भूमिका और लिखित शर्तें स्पष्ट हों।"
+    )
+    marriage_finance_question = "Meri shaadi ke baad financial condition aur savings kaisi rahegi?"
+    marriage_finance = (
+        "आपकी कुंडली और ग्रह-दशा के अनुसार, विवाह के बाद आर्थिक स्थिरता के संकेत हैं। "
+        "आय, खर्च और बचत की प्राथमिकताओं पर खुलकर बात करना सहायक रहेगा।"
+    )
+
+    rendered_partnership = _format_consultation_reply(partnership, question=partnership_question)
+    rendered_finance = _format_consultation_reply(marriage_finance, question=marriage_finance_question)
+
+    assert "स्वतंत्र रूप से काम" in rendered_partnership
+    assert "साझेदारी तभी चुनें" in rendered_partnership
+    assert "आय, खर्च और बचत" in rendered_finance
+
+
+def test_comparison_answer_is_not_replaced_by_generic_timing_sentence():
+    question = "Kya mujhe partnership mein business karna chahiye ya akela kaam karna better rahega?"
+    direct = "उत्तर: शुरुआत में स्वतंत्र रूप से काम करना अधिक संतुलित रहेगा; साझेदारी में शर्तें स्पष्ट रखें।"
+
+    assert _with_timing_addendum(direct, "दशा के हिसाब से, अक्टूबर 2028 से दिसंबर 2028 के बीच अवसर बन सकते हैं।", question) == direct
+
+
 def test_immediate_job_change_does_not_claim_yes_when_the_window_is_far_away():
     reply = astro_chat._immediate_job_change_reply(
         "Kya mujhe job change abhi karna chahiye?",

@@ -3946,6 +3946,18 @@ def _format_consultation_reply(
             # server-calculated period, then one practical closing sentence.
             body = f"उत्तर: {binary_body}"
             return f"{calculation_summary}\n\n{body}".strip() if calculation_summary else body
+        # A mixed question has deliberately been routed through a direct
+        # template that covers more than one subject (for example,
+        # partnership *versus* working independently, or marriage together
+        # with savings).  Keeping only its first sentence silently drops the
+        # second half of what the visitor asked.  Preserve the concise full
+        # template after the normal safety filters have run.
+        if question and _question_intent_components(question):
+            body = re.sub(r"^(?:उत्तर\s*:\s*)", "", body).strip()
+            body = re.sub(r"^देखिए[,.।]?\s*", "", body).strip()
+            body = re.sub(r"^आपकी कुंडली और ग्रह-दशा के अनुसार,?\s*", "", body)
+            body = f"उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, {body}".strip()
+            return f"{calculation_summary}\n\n{body}".strip() if calculation_summary else body
         direct_sentence = next(
             (part.strip() for part in re.split(r"(?<=[।.!?])\s+", body) if part.strip()),
             body,
@@ -3986,6 +3998,12 @@ def _with_timing_addendum(answer: str, timing_addendum: str, question: str = "")
     if not timing_addendum:
         return answer
     if question and should_reply_in_hindi(question):
+        # Do not replace a direct comparison with a generic timing headline.
+        # The visitor explicitly asked which route is better, so both routes
+        # must remain visible even if the timing engine found a later window.
+        comparison_components = {"employment_vs_business", "partnership_vs_solo_business"}
+        if comparison_components.intersection(_question_intent_components(question)):
+            return answer
         # A calculated yes/no-style reply has already stated the direct result.
         # Keep it visible and append the independently calculated time window
         # instead of replacing it with a generic timing opener.
