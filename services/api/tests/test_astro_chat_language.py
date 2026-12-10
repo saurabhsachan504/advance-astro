@@ -417,6 +417,40 @@ def test_banking_sector_question_uses_the_career_lens_not_the_money_lens():
     assert "बैंकिंग या वित्तीय क्षेत्र" in astro_chat._binary_question_subject(question, "career and work")
 
 
+def test_500_bank_ambiguous_questions_route_to_their_actual_subject():
+    cases = {
+        "Kya mujhe apni field change karni chahiye?": "career",
+        "Kya mujhe paitrik sampatti se labh milega?": "wealth",
+        "Meri kundali mein Lakshmi yog ya Rajyog hai kya?": "wealth",
+        "Kya mujhe shaadi ke baad financial growth milegi?": "wealth",
+        "Kya mujhe business mein naya capital invest karna chahiye?": "wealth",
+        "Mujhe pet, gas ya liver se judi problem kab theek hogi?": "health",
+        "Meri weight loss ya fitness journey kab successful hogi?": "health",
+        "Mere spouse ki health agle 1 saal mein kaisi rahegi?": "health",
+        "Meri property ko lekar chal raha vivad kab suljhega?": "legal",
+        "Mere liye gold, jewellery ya finance ka business kaisa rahega?": "career",
+    }
+
+    for question, expected_domain in cases.items():
+        assert _reading_domain(question, ()) == expected_domain
+
+
+def test_business_subquestions_keep_their_actual_subject_in_a_direct_reply():
+    lens = {
+        "focus": "career and work",
+        "relevant_houses_and_lords": [{"lord": "Mars", "lord_house_from_lagna": 10}],
+        "active_timing": {"lord": "Mars", "antardasha_lord": "Venus"},
+    }
+
+    partnership = _natural_topic_reply("Mere business partner ke saath meri banti rahegi ya dhokha mil sakta hai?", lens, "Hindi")
+    staff = _natural_topic_reply("Mere business mein staff aur employees tikte kyun nahi hain?", lens, "Hindi")
+    compliance = _natural_topic_reply("Mere business mein legal ya tax related koi problem to nahi aayegi?", lens, "Hindi")
+
+    assert partnership is not None and "साझेदारी" in partnership and "धोखा होने या न होने" in partnership
+    assert staff is not None and "स्टाफ" in staff
+    assert compliance is not None and "कर-संबंधी" in compliance
+
+
 def test_functional_planet_reply_is_not_reduced_to_only_the_ascendant_sentence():
     question = "Mere liye kaun-se grah (planets) sabse zyada supportive hain?"
     answer = _functional_planet_reply({"ascendant": {"sign": "Leo"}}, "Hindi")

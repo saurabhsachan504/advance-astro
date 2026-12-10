@@ -285,7 +285,7 @@ def fixture_request(question: str) -> AstroChatRequest:
 
 _DOMAIN_SIGNALS: dict[str, tuple[str, ...]] = {
     "relationships": ("विवाह", "रिश्त", "जीवनसाथी", "सप्तम", "partner", "marriage", "relationship"),
-    "career": ("करियर", "नौकरी", "काम", "पदोन्नति", "कर्म भाव", "career", "job", "promotion", "business"),
+    "career": ("करियर", "नौकरी", "काम", "पदोन्नति", "कर्म भाव", "व्यवसाय", "कामकाज", "career", "job", "promotion", "business"),
     "children": ("संतान", "बच्च", "पंचम", "परिवार-विस्तार", "children", "child"),
     "wealth": ("धन", "आय", "वित्त", "पैसा", "द्वितीय", "income", "money", "financial", "wealth"),
     "education": ("पढ़", "शिक्षा", "परीक्षा", "छात्रवृत्ति", "ज्ञान", "अध्ययन", "education", "study", "exam", "scholarship"),

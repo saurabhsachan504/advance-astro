@@ -1051,6 +1051,22 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
     lowered = question.casefold()
     if any(keyword in lowered for keyword in _CHILD_KEYWORDS):
         return "children"
+    # A health concern remains a health concern even when it mentions a spouse,
+    # parent, diet, or fitness. Resolve this before relationship/family terms
+    # so a wellbeing question cannot turn into marriage timing.
+    if _is_health_question(question):
+        return "health"
+    # Some questions include a career or marriage word only as context, while
+    # their actual decision is about money. Financial stakes must use the
+    # wealth safety boundary rather than a generic job/marriage reply.
+    if _is_wealth_primary_question(question):
+        return "wealth"
+    # A property dispute needs legal-care language, not a property-purchase
+    # window. Keep ordinary business tax/staff questions in the career lens.
+    if _is_property_legal_dispute_question(question):
+        return "legal"
+    if _is_career_field_change_question(question):
+        return "career"
     if any(_question_keyword_matches(lowered, term) for term in ("foreign", "visa", "abroad", "overseas", "videsh", "citizenship", "settle", "settlement")):
         return "foreign"
     # Finance can describe money management, but "banking/finance sector" is
@@ -1088,6 +1104,57 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
         if any(_question_keyword_matches(lowered, keyword) for keyword in keywords):
             return domain
     return next((topic for topic in _READING_DOMAINS if topic in topics), None)
+
+
+def _is_health_question(question: str) -> bool:
+    """Recognise everyday health wording before relationship/family routing."""
+    text = question.casefold()
+    health_terms = (
+        "health", "sehat", "swasth", "illness", "disease", "recovery", "treatment", "doctor", "hospital",
+        "digestion", "gas", "liver", "acidity", "stomach", "weight loss", "weight gain", "fitness", "workout",
+        "diet", "sleep", "insomnia", "fatigue", "thyroid", "hormonal", "migraine", "anxiety", "stress",
+        "health issue", "medical", "bimari", "dawai", "ilaj", "बीमारी", "स्वास्थ्य", "सेहत", "इलाज",
+        "पाचन", "गैस", "लीवर", "वजन", "फिटनेस", "नींद", "थकान", "तनाव",
+    )
+    return any(_question_keyword_matches(text, term) for term in health_terms)
+
+
+def _is_wealth_primary_question(question: str) -> bool:
+    """Detect financial decisions that should not be swallowed by other domains."""
+    text = question.casefold()
+    if any(term in text for term in ("lakshmi yog", "लक्ष्मी योग", "rajyog", "राजयोग")):
+        return True
+    wealth_terms = (
+        "capital", "invest", "investment", "loan", "debt", "financial", "finance", "income", "savings",
+        "profit", "loss", "paisa", "dhan", "aamdani", "bachat", "paitrik", "ancestral",
+        "निवेश", "पूंजी", "ऋण", "कर्ज", "आय", "बचत", "धन", "पैतृक",
+    )
+    if not any(_question_keyword_matches(text, term) for term in wealth_terms):
+        return False
+    # Banking/finance *sector* is a profession, not a personal money query.
+    if _is_career_field_question(question):
+        return False
+    if any(_question_keyword_matches(text, term) for term in ("business", "startup", "vyapar", "व्यापार", "बिजनेस")):
+        # A named industry or ordinary business question stays under the career
+        # lens. Only a capital/investment/loan decision moves to wealth.
+        return any(_question_keyword_matches(text, term) for term in (
+            "capital", "invest", "investment", "loan", "debt", "निवेश", "पूंजी", "ऋण", "कर्ज",
+        ))
+    return True
+
+
+def _is_property_legal_dispute_question(question: str) -> bool:
+    text = question.casefold()
+    has_property = any(_question_keyword_matches(text, term) for term in ("property", "land", "house", "flat", "zameen", "ghar", "संपत्ति", "जमीन", "मकान"))
+    has_dispute = any(_question_keyword_matches(text, term) for term in ("dispute", "vivad", "court", "case", "legal", "विवाद", "मुकदमा", "अदालत"))
+    return has_property and has_dispute
+
+
+def _is_career_field_change_question(question: str) -> bool:
+    text = question.casefold()
+    if not any(term in text for term in ("field change", "apni field", "career change", "field badal", "field switch")):
+        return False
+    return not any(term in text for term in ("study", "college", "course", "stream", "padhai", "education", "पढ़ाई", "शिक्षा"))
 
 
 def _is_career_field_question(question: str) -> bool:
@@ -1571,6 +1638,8 @@ def _needs_medical_boundary(question: str) -> bool:
     terms = (
         "illness", "disease", "diagnosis", "treatment", "recovery", "surgery", "medicine", "fertility",
         "pregnancy", "bimari", "ilaj", "बीमारी", "इलाज", "निदान", "उपचार", "सर्जरी", "दवा", "गर्भ",
+        "digestion", "gas", "liver", "acidity", "stomach", "weight loss", "weight gain", "fitness", "diet",
+        "पाचन", "गैस", "लीवर", "वजन", "फिटनेस",
     )
     return any(_question_keyword_matches(text, term) for term in terms)
 
@@ -1585,6 +1654,18 @@ def _career_question_variant(question: str) -> str | None:
     text = question.casefold()
     if any(term in text for term in ("family business", "parivar ka business", "पारिवारिक व्यवसाय", "फैमिली बिजनेस")):
         return "family_business"
+    if any(term in text for term in ("business partner", "business partnership", "sajhedar", "partnership", "साझेदार", "साझेदारी")):
+        return "business_partnership"
+    if any(term in text for term in ("staff", "employee", "employees", "worker", "कर्मचारी", "स्टाफ")):
+        return "business_staff"
+    if any(term in text for term in ("tax", "gst", "legal problem", "legal issue", "compliance", "कानूनी", "टैक्स")):
+        return "business_compliance"
+    if any(term in text for term in ("business ka naam", "business name", "lucky letter", "akshar", "नाम किस", "अक्षर")):
+        return "business_name"
+    if any(term in text for term in ("wholesale", "retail", "थोक", "खुदरा")):
+        return "business_model"
+    if any(term in text for term in ("business mein nuksan", "business loss", "loss ko", "नुकसान")):
+        return "business_loss"
     if any(term in text for term in ("hometown", "home town", "ghar se bahar", "घर से बाहर", "city change", "relocate", "relocation", "स्थान परिवर्तन")):
         return "career_relocation"
     if any(_question_keyword_matches(text, term) for term in ("mnc", "multinational")):
@@ -1667,7 +1748,44 @@ def _natural_topic_reply(question: str, reading_lens: dict[str, Any], response_l
             )
         business = any(word in text for word in ("business", "vyapar", "व्यापार", "बिजनेस", "startup"))
         if business:
-            if _career_question_variant(question) == "business_field":
+            business_variant = _career_question_variant(question)
+            if business_variant == "business_partnership":
+                return (
+                    "आपकी कुंडली और ग्रह-दशा के अनुसार, व्यवसायिक साझेदारी में भरोसे के साथ जिम्मेदारियों और हिसाब-किताब की स्पष्टता सबसे महत्वपूर्ण रहेगी। "
+                    f"कर्म भाव के स्वामी {_hindi_position_text(career)}, जो काम में व्यावहारिकता और जिम्मेदारी का संकेत देते हैं। "
+                    "सिर्फ कुंडली से धोखा होने या न होने का निश्चित निष्कर्ष नहीं दिया जा सकता; लिखित भूमिका, भुगतान की शर्तें और नियमित संवाद साझेदारी को अधिक सुरक्षित रखेंगे।"
+                )
+            if business_variant == "business_staff":
+                return (
+                    "आपकी कुंडली और ग्रह-दशा के अनुसार, व्यवसाय में स्टाफ के साथ स्थिरता स्पष्ट भूमिका, सम्मानजनक संवाद और काम की निश्चित व्यवस्था से बेहतर बन सकती है। "
+                    f"कर्म भाव के स्वामी {_hindi_position_text(career)}, इसलिए टीम को जिम्मेदारी और सीखने का स्पष्ट अवसर देना उपयोगी रहेगा। "
+                    "कर्मचारियों के बार-बार जाने का सटीक कारण केवल कुंडली से तय नहीं किया जा सकता; वेतन, कार्यभार और प्रबंधन प्रक्रिया की व्यावहारिक समीक्षा भी जरूरी है।"
+                )
+            if business_variant == "business_compliance":
+                return (
+                    "आपकी कुंडली और ग्रह-दशा के अनुसार, व्यवसाय में कानूनी और कर-संबंधी सावधानी रखना महत्वपूर्ण रहेगा। "
+                    f"कर्म भाव के स्वामी {_hindi_position_text(career)}, इसलिए रिकॉर्ड, समय-सीमा और जिम्मेदारियों को व्यवस्थित रखने से काम में स्थिरता बन सकती है। "
+                    "कर या कानूनी समस्या होगी या नहीं, इसका निश्चित निष्कर्ष कुंडली से नहीं दिया जा सकता; लेखाकार या योग्य वकील से दस्तावेज़ और अनुपालन की जांच कराएं।"
+                )
+            if business_variant == "business_name":
+                return (
+                    "आपकी कुंडली और ग्रह-दशा के अनुसार, व्यवसाय के नाम का केवल एक ‘शुभ’ अक्षर बताना विश्वसनीय निर्णय नहीं होगा। "
+                    "नाम ऐसा रखें जो आपके काम, ग्राहकों और ब्रांड की पहचान से साफ़ जुड़ता हो तथा पंजीकरण और ट्रेडमार्क की जांच में भी सही हो। "
+                    "कर्म भाव से काम को निरंतरता और जिम्मेदारी से आगे बढ़ाने के संकेत देखना अधिक उपयोगी है, न कि केवल नाम के आधार पर सफलता तय करना।"
+                )
+            if business_variant == "business_model":
+                return (
+                    "आपकी कुंडली और ग्रह-दशा के अनुसार, थोक या खुदरा में से किसी एक को केवल कुंडली के आधार पर निश्चित रूप से बेहतर नहीं कहा जा सकता। "
+                    f"कर्म भाव के स्वामी {_hindi_position_text(career)}, इसलिए आपकी कार्यशैली के लिए व्यवस्थित योजना और अनुभव उपयोगी रहेंगे। "
+                    "थोक के लिए पूंजी और मार्जिन, तथा खुदरा के लिए ग्राहक-स्थान और दैनिक संचालन की तुलना करके छोटे स्तर पर परीक्षण करना अधिक संतुलित रहेगा।"
+                )
+            if business_variant == "business_loss":
+                return (
+                    "आपकी कुंडली और ग्रह-दशा के अनुसार, व्यवसाय में बार-बार होने वाले नुकसान के समय जल्दबाजी के बजाय व्यवस्थित समीक्षा आवश्यक रहेगी। "
+                    f"कर्म भाव के स्वामी {_hindi_position_text(career)}, जो अनुभव से काम की दिशा सुधारने का संकेत देते हैं। "
+                    "नुकसान का वास्तविक कारण बिक्री, लागत, उधारी, स्टॉक या नकदी-प्रवाह में हो सकता है; इनकी मासिक जांच और योग्य वित्तीय सलाह के साथ सुधार करना अधिक उपयोगी रहेगा।"
+                )
+            if business_variant == "business_field":
                 return (
                     "आपकी कुंडली और ग्रह-दशा के अनुसार, किसी एक व्यवसाय को सबसे अधिक लाभदायक बताना केवल कुंडली के आधार पर विश्वसनीय नहीं होगा। "
                     f"कर्म भाव के स्वामी {_hindi_position_text(career)}, जिससे अपने काम को समझने और धीरे-धीरे आगे बढ़ने की क्षमता दिखाई देती है। "
@@ -1871,6 +1989,12 @@ def _binary_question_subject(question: str, focus: str) -> str:
             return "पदोन्नति या नौकरी-बदलाव के संकेत"
         return "करियर में आगे बढ़ने के संकेत"
     if focus == "income, resources, and financial decisions":
+        if any(term in text for term in ("lakshmi yog", "लक्ष्मी योग", "rajyog", "राजयोग")):
+            return "धन, प्रतिष्ठा और उन्नति से जुड़े योगों के संकेत"
+        if any(term in text for term in ("paitrik", "ancestral", "पैतृक")):
+            return "पैतृक संपत्ति या उससे लाभ के संकेत"
+        if any(term in text for term in ("shaadi ke baad", "marriage ke baad", "विवाह के बाद", "शादी के बाद")):
+            return "विवाह के बाद आर्थिक प्रगति के संकेत"
         if any(term in text for term in ("new source", "new income", "naye source", "nayi income", "नए स्रोत", "नई आय")):
             return "आय के नए स्रोत बनने की संभावना"
         return "आय और बचत में सुधार के संकेत"
