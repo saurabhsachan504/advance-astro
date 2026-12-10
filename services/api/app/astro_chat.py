@@ -1054,14 +1054,22 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
     # house, or education can take over the reply.
     # A few topics deliberately combine two life areas.  Resolve the subject
     # that the visitor is actually asking about before broad keyword matches.
-    if _is_career_healthcare_question(question) or _is_career_context_question(question) or _is_teaching_or_interview_career_question(question):
+    if _is_state_pcs_career_question(question) or _is_career_healthcare_question(question) or _is_career_context_question(question) or _is_teaching_or_interview_career_question(question):
         return "career"
     if _is_foreign_priority_question(question):
         return "foreign"
+    if _is_parents_health_question(question) or _is_relationship_health_question(question):
+        return "health"
+    if _is_family_ceremony_question(question) or _is_family_child_foreign_question(question) or _is_family_member_health_question(question) or _is_inlaws_and_parents_question(question):
+        return "family"
+    if _is_child_marriage_question(question):
+        return "children"
     if _is_relationship_subject_question(question):
         return "relationships"
-    if _is_family_ceremony_question(question) or _is_family_child_foreign_question(question) or _is_family_member_health_question(question):
-        return "family"
+    if _is_education_business_question(question):
+        return "career"
+    if _is_explicit_wealth_question(question):
+        return "wealth"
     if _is_education_primary_question(question):
         return "education"
     if _is_learning_planet_question(question):
@@ -1177,9 +1185,23 @@ def _is_career_healthcare_question(question: str) -> bool:
         "healthcare field", "medical field", "healthcare career", "medical career",
     ))
     has_career_intent = any(_question_keyword_matches(text, term) for term in (
-        "career", "job", "success", "safalta", "profession", "field",
+        "career", "job", "success", "safalta", "profession",
     ))
     return has_healthcare_field and has_career_intent
+
+
+def _is_state_pcs_career_question(question: str) -> bool:
+    text = question.casefold()
+    return any(_question_keyword_matches(text, term) for term in (
+        "state pcs", "civil services",
+    ))
+
+
+def _is_explicit_wealth_question(question: str) -> bool:
+    text = question.casefold()
+    return any(_question_keyword_matches(text, term) for term in (
+        "wealthy", "luxury", "luxurious", "daridra", "poverty", "ameer", "crorepati",
+    ))
 
 
 def _is_foreign_priority_question(question: str) -> bool:
@@ -1191,9 +1213,9 @@ def _is_foreign_priority_question(question: str) -> bool:
     if not has_foreign:
         return False
     return any(_question_keyword_matches(text, term) for term in (
-        "spouse visa", "foreign mein settle", "foreign-settled", "foreign settled", "abroad bula",
+        "spouse visa", "foreign mein settle", "abroad bula",
         "foreign mein apna business", "foreign business", "foreign university se scholarship",
-        "work permit", "immigration", "citizenship",
+        "study visa", "work permit", "immigration", "citizenship", "abroad mein job",
     ))
 
 
@@ -1207,7 +1229,7 @@ def _is_wealth_business_decision(question: str) -> bool:
     # business loan/investment query stays in the career lens, where the
     # app's existing cautious business guidance is used.
     has_money_decision = any(_question_keyword_matches(text, term) for term in (
-        "capital", "funding", "equity funding",
+        "capital", "equity funding",
     ))
     return has_business and has_money_decision
 
@@ -1228,10 +1250,21 @@ def _is_family_member_health_question(question: str) -> bool:
     return has_family_member and _is_health_question(question)
 
 
+def _is_parents_health_question(question: str) -> bool:
+    text = question.casefold()
+    return _question_keyword_matches(text, "parents") and _is_health_question(question)
+
+
+def _is_relationship_health_question(question: str) -> bool:
+    text = question.casefold()
+    has_partner = any(_question_keyword_matches(text, term) for term in ("spouse", "partner", "life partner"))
+    return has_partner and _is_health_question(question)
+
+
 def _is_family_ceremony_question(question: str) -> bool:
     text = question.casefold()
     return any(_question_keyword_matches(text, term) for term in (
-        "mangalik karya", "ghar mein puja", "family function",
+        "mangalik karya", "mangalik", "ghar mein puja", "family function",
     ))
 
 
@@ -1244,6 +1277,20 @@ def _is_family_child_foreign_question(question: str) -> bool:
         "foreign", "abroad", "overseas", "videsh",
     ))
     return has_child and has_foreign
+
+
+def _is_inlaws_and_parents_question(question: str) -> bool:
+    text = question.casefold()
+    has_inlaws = any(_question_keyword_matches(text, term) for term in ("sasural", "in-laws", "mayke", "maayke"))
+    has_parents = any(_question_keyword_matches(text, term) for term in ("parents", "mata-pita", "family"))
+    return has_inlaws and has_parents
+
+
+def _is_child_marriage_question(question: str) -> bool:
+    text = question.casefold()
+    has_child = any(_question_keyword_matches(text, term) for term in ("child", "children", "bacha", "bachcha", "bachche"))
+    has_marriage = any(_question_keyword_matches(text, term) for term in ("shaadi", "shadi", "marriage", "vivah"))
+    return has_child and has_marriage
 
 
 def _is_moon_wellbeing_question(question: str) -> bool:
@@ -1442,7 +1489,7 @@ def _is_property_primary_question(question: str) -> bool:
 def _is_education_primary_question(question: str) -> bool:
     text = question.casefold()
     education_terms = (
-        "study", "padhai", "education", "exam", "neet", "jee", "upsc", "ias", "ips", "school", "college",
+        "study", "padhai", "education", "exam", "exams", "neet", "jee", "upsc", "ias", "ips", "school", "college",
         "university", "coaching", "course", "scholarship", "student", "memory", "focus", "vidya bhav", "5th house",
         "degree", "technical degree", "management degree", "interview", "personality test",
         "पढ़ाई", "शिक्षा", "परीक्षा", "छात्रवृत्ति", "स्मरण", "एकाग्रता", "विद्या भाव",

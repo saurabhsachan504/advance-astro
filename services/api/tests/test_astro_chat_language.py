@@ -438,7 +438,7 @@ def test_500_bank_ambiguous_questions_route_to_their_actual_subject():
         "Kya mujhe home loan aasani se mil jayega?": "property",
         "Kya mujhe pet dog ya cat palna chahiye?": "family",
         "Kya online dating ya social media se partner mil sakta hai?": "relationships",
-        "Kya foreign-settled life partner milne ke yog hain?": "foreign",
+        "Kya foreign-settled life partner milne ke yog hain?": "relationships",
         "Kya forex trading se paisa ban sakta hai?": "wealth",
         "Kya job ke saath side income shuru karni chahiye?": "career",
         "Kya commercial property mein shop ya office lena theek rahega?": "property",
@@ -479,6 +479,14 @@ def test_500_bank_ambiguous_questions_route_to_their_actual_subject():
         "Meri shaadi ke baad health aur happiness kaisi rahegi?": "relationships",
         "Kya mujhe UPSC, IAS ya IPS banne ka yog hai?": "education",
         "Meri kundali mein Chandra ki sthiti kaisi hai?": "health",
+        "UPSC ya State PCS clear karne ke yog meri kundali mein hain?": "career",
+        "Mere startup ko funding ya investors kab milenge?": "career",
+        "Mere liye education institute, coaching ya school kholna kaisa rahega?": "career",
+        "Kya main study visa par abroad ja sakta hoon?": "foreign",
+        "Abroad mein padhai ke baad mujhe wahan job mil jayegi kya?": "foreign",
+        "Mere parents ki health aane wale samay mein kaisi rahegi?": "health",
+        "Mere sasural aur mayke ke beech balance kaise banega?": "family",
+        "Kya mere bache ki shaadi samay par aur acche ghar mein hogi?": "children",
     }
 
     for question, expected_domain in cases.items():
