@@ -98,7 +98,7 @@ def test_curated_practitioner_packs_cover_the_rule_engine_reading_domains():
         if record["source"] == "VEDA Astro curated practitioner knowledge packs"
     ]
 
-    assert len(curated) == 46
+    assert len(curated) == 48
     corpus = "\n".join(str(record["topic"]) for record in curated)
     for expected_topic in (
         "marriage", "career", "children", "dasha", "varga", "kp",

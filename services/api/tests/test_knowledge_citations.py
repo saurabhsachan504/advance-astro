@@ -15,7 +15,7 @@ from app.config import Settings
 
 
 def test_every_approved_starter_pack_has_complete_first_party_citation_metadata():
-    assert len(APPROVED_STARTER_KNOWLEDGE) == 85
+    assert len(APPROVED_STARTER_KNOWLEDGE) == 87
     for record in APPROVED_STARTER_KNOWLEDGE:
         citation = record["citation"]
         assert citation["metadata_version"] == CITATION_METADATA_VERSION

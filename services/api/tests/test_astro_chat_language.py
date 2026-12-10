@@ -61,6 +61,32 @@ def test_career_subquestions_keep_the_requested_subject_in_a_binary_reply():
     assert family_business is not None and family_business.startswith("हाँ") and "परिवार के व्यवसाय" in family_business
 
 
+def test_binary_templates_keep_exam_vehicle_and_visa_subjects_specific_and_safe():
+    education_lens = {
+        "focus": "education and examinations",
+        "relevant_houses_and_lords": [{"lord": "Mercury", "lord_house_from_lagna": 5}],
+        "active_timing": {"lord": "Mercury", "antardasha_lord": "Venus"},
+    }
+    property_lens = {
+        "focus": "home, property, and vehicles",
+        "relevant_houses_and_lords": [{"lord": "Mars", "lord_house_from_lagna": 4}],
+        "active_timing": {"lord": "Mars", "antardasha_lord": "Moon"},
+    }
+    foreign_lens = {
+        "focus": "foreign travel and relocation",
+        "relevant_houses_and_lords": [{"lord": "Jupiter", "lord_house_from_lagna": 9}],
+        "active_timing": {"lord": "Jupiter", "antardasha_lord": "Venus"},
+    }
+
+    exam = _binary_life_reply("Kya mera NEET ya JEE exam clear hoga?", education_lens, "Hindi")
+    vehicle = _binary_life_reply("Kya meri gaadi kharidne ka yog abhi ban raha hai?", property_lens, "Hindi")
+    visa = _binary_life_reply("Kya mera visa ya work permit approve hoga?", foreign_lens, "Hindi")
+
+    assert exam is not None and exam.startswith("हाँ") and "परीक्षा और चयन" in exam
+    assert vehicle is not None and vehicle.startswith("हाँ") and "वाहन" in vehicle
+    assert visa is not None and visa.startswith("संभावना है") and "अधिकारी" in visa
+
+
 def test_business_field_question_gets_a_direct_safe_answer_instead_of_generic_business_copy():
     lens = {
         "focus": "career and work",

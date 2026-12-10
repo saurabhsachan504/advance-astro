@@ -285,7 +285,7 @@ _TIMING_KEYWORDS = (
     "कब", "कब तक", "किस महीने", "किस माह", "किस साल", "किस वर्ष", "समय-सीमा", "समय सीमा",
     "संभावित अवधि",
 )
-_CHILD_KEYWORDS = ("child", "children", "baby", "pregnancy", "santan", "bachcha", "bachche", "bachchon", "बच्च", "संतान", "गर्भ")
+_CHILD_KEYWORDS = ("child", "children", "baby", "pregnancy", "santan", "bachcha", "bachche", "bachchon", "bacha", "bache", "बच्च", "संतान", "गर्भ")
 
 # Covers the life areas in the 100-question consultation reference. It selects
 # a chart-reading scope, never a predicted outcome.
@@ -295,18 +295,20 @@ _QUESTION_PROFILES: tuple[tuple[str, tuple[str, ...]], ...] = (
         "कानूनी", "अदालत", "मुकदमा", "वकील", "जमानत", "जेल", "हिरासत", "भरण-पोषण", "मानहानि", "समझौता",
     )),
     ("remedies", (
-        "remedy", "remedies", "upay", "mantra", "gemstone", "ratna", "rudraksha", "fasting", "daan", "charity", "black magic", "tantra", "nazar", "lucky colour", "lucky color", "lucky number", "ishta devta", "past life", "pichla janam", "puja", "navagraha shanti",
+        "remedy", "remedies", "upay", "mantra", "gemstone", "ratna", "rudraksha", "fasting", "daan", "charity", "black magic", "tantra", "nazar", "lucky colour", "lucky color", "lucky number", "lucky day", "lucky month", "ishta devta", "past life", "pichla janam", "puja", "navagraha shanti", "neelam", "pukhraj", "numerology", "name change", "spiritual growth", "meditation", "dhatu",
         "उपाय", "मंत्र", "रत्न", "रुद्राक्ष", "व्रत", "दान", "काला जादू", "तंत्र", "नज़र", "नजर", "भाग्यशाली रंग", "भाग्यशाली अंक", "इष्ट देवता", "पिछला जन्म", "पूजा", "नवग्रह शांति",
     )),
     ("career", (
         "career", "job", "promotion", "business", "startup", "work", "office", "boss", "colleague", "interview", "transfer", "government job",
         "upsc", "civil services", "defence", "police", "judiciary", "retirement", "high position", "ucch pad", "naukri", "padonnati", "vyapar", "karam",
         "it", "tech", "technology", "software", "developer", "engineer", "mnc", "multinational", "remote job", "hometown", "relocate", "relocation", "family business",
+        "job gap", "salary hike", "appraisal", "layoff", "internship", "permanent offer", "work from home", "freelancing", "leadership", "management", "mentor", "side income", "career field", "job offer", "corporate", "medical field", "healthcare field", "media", "acting", "creative field", "company", "sales", "marketing", "engineering", "core sector", "authority", "political post", "manufacturing", "logistics", "travel agency", "brand", "entrepreneur",
         "करियर", "नौकरी", "पदोन्नति", "व्यापार", "साक्षात्कार", "तबादला", "सरकारी नौकरी",
     )),
     ("relationships", (
         "marriage", "relationship", "spouse", "partner", "in-law", "love marriage", "arranged", "nadi dosh", "bhakoot", "guna milan", "manglik",
-        "shaadi", "shadi", "vivah", "rishta", "jeevan-saathi", "विवाह", "शादी", "रिश्ता", "ससुराल", "नाड़ी दोष", "भकूट",
+        "shaadi", "shadi", "vivah", "rishta", "jeevan-saathi", "love", "love life", "ex", "crush", "breakup", "patch-up", "dating", "commitment", "compatibility", "no contact", "no-contact", "communication gap", "soulmate", "engagement", "ego clash", "married life", "extra-marital", "pati", "patni", "emotional bond", "physical bond", "sukoon", "khushhali", "pyaar",
+        "विवाह", "शादी", "रिश्ता", "ससुराल", "नाड़ी दोष", "भकूट",
     )),
     ("children", ("\u092c\u091a\u094d\u091a", "\u0938\u0902\u0924\u093e\u0928", "\u0917\u0930\u094d\u092d")),
     ("foreign", ("\u0935\u093f\u0926\u0947\u0936", "\u0935\u0940\u091c\u093e", "\u0928\u093e\u0917\u0930\u093f\u0915\u0924\u093e")),
@@ -315,16 +317,19 @@ _QUESTION_PROFILES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("health", ("\u0938\u094d\u0935\u093e\u0938\u094d\u0925\u094d\u092f", "\u092c\u0940\u092e\u093e\u0930", "\u091a\u093f\u0902\u0924\u093e", "\u0924\u0928\u093e\u0935", "\u092e\u093e\u0928\u0938\u093f\u0915")),
     ("family", ("\u092e\u093e\u0924\u093e", "\u092a\u093f\u0924\u093e", "\u092d\u093e\u0908", "\u092c\u0939\u0928", "\u092a\u0930\u093f\u0935\u093e\u0930", "\u0938\u0938\u0941\u0930\u093e\u0932")),
     ("wealth", ("\u092a\u0948\u0938\u093e", "\u0927\u0928", "\u0906\u092f", "\u0935\u0947\u0924\u0928", "\u0915\u0930\u094d\u091c", "\u0928\u093f\u0935\u0947\u0936")),
-    ("children", ("child", "children", "baby", "pregnancy", "santan", "bachcha", "bachche")),
-    ("foreign", ("foreign", "visa", "abroad", "overseas", "videsh", "citizenship", "settle", "settlement", "country", "pr")),
-    ("property", ("property", "house", "home", "flat", "land", "vehicle", "car", "zameen", "ghar", "gaadi")),
-    ("education", ("study", "studies", "education", "exam", "school", "college", "course", "stream", "field change", "neet", "jee", "cat", "gate", "upsc", "scholarship", "masters", "phd", "research", "padhai", "pariksha")),
-    ("health", ("health", "illness", "disease", "recovery", "anxiety", "stress", "mental", "wellbeing", "swasth", "bimari", "sehat")),
-    ("family", ("parents", "parent", "mother", "father", "sibling", "brother", "sister", "family", "sasural", "in-law", "mata", "pita", "bhai", "behen")),
+    ("children", ("child", "children", "baby", "pregnancy", "fertility", "ivf", "second child", "santan", "bachcha", "bachche")),
+    ("foreign", ("foreign", "visa", "abroad", "overseas", "videsh", "citizenship", "settle", "settlement", "country", "pr", "passport", "immigration", "work permit", "onsite", "gulf", "dubai", "saudi", "qatar")),
+    ("property", ("property", "house", "home", "flat", "land", "vehicle", "car", "zameen", "ghar", "gaadi", "home loan", "rental", "builder", "renovation", "griha pravesh")),
+    ("education", ("study", "studies", "education", "exam", "school", "college", "course", "stream", "field change", "neet", "jee", "cat", "gate", "upsc", "scholarship", "masters", "phd", "research", "padhai", "pariksha", "ielts", "toefl", "gre", "ca", "cs", "cma", "ctet", "net", "drop year", "admission", "back-paper", "creative courses", "academic life", "skill development", "result", "attempt")),
+    ("health", ("health", "illness", "disease", "recovery", "anxiety", "stress", "mental", "wellbeing", "swasth", "bimari", "sehat", "treatment", "doctor", "hospital", "medicine", "surgery", "checkup", "diagnosis", "dawai", "insomnia", "fatigue", "immunity", "energy", "joint pain", "back pain", "bones", "eyesight", "migraine", "thyroid", "hormonal", "addiction", "driving", "diet", "routine", "sinus", "breathing")),
+    ("family", ("parents", "parent", "mother", "father", "sibling", "brother", "sister", "family", "sasural", "in-law", "mata", "pita", "bhai", "behen", "relative", "relatives", "home environment", "pet", "parivar", "child name", "hobby", "sport")),
     ("wealth", (
         "money", "wealth", "income", "salary", "loan", "debt", "investment", "trading", "share market", "finance", "financial", "profit", "loss", "dhana yog",
-        "rich", "crorepati", "property dispute", "paitrik", "paisa", "dhan", "karz", "aamdani", "munafa", "nuksan",
+        "rich", "crorepati", "property dispute", "paitrik", "paisa", "dhan", "karz", "aamdani", "munafa", "nuksan", "mutual fund", "sip", "emi", "expense", "expenses", "credit card", "personal loan", "stock", "stocks", "bank balance", "financial condition", "financial stability", "arthik", "kharche",
     )),
+    ("legal", ("false allegation", "hidden enemy", "shatru", "enemy", "dispute", "vivad", "tax notice", "agreement", "check bounce", "recovery case", "court matter")),
+    ("lagna", ("personality", "strength", "weakness", "life focus", "life area")),
+    ("planets", ("career planet", "supportive planet", "turning point", "varshaphal", "struggle")),
 )
 
 _HINDI_ASTRO_TERMS = {
@@ -1684,6 +1689,13 @@ def _natural_topic_reply(question: str, reading_lens: dict[str, Any], response_l
             "निर्णयों को सक्रिय कर रही है, इसलिए धीरे-धीरे आर्थिक स्थिति बेहतर बनाने के अवसर बन सकते हैं।"
         )
 
+    if domain == "income, resources, and financial decisions" and _is_high_stakes_financial_question(question):
+        return (
+            "आपकी कुंडली और ग्रह-दशा के अनुसार, धन से जुड़े विषयों में अनुशासन और जोखिम को समझकर चलना महत्वपूर्ण रहेगा; "
+            "लेकिन निवेश, ट्रेडिंग, ऋण, बीमा या किसी वित्तीय अनुबंध का हाँ/नहीं निर्णय केवल कुंडली के आधार पर जिम्मेदारी से नहीं दिया जा सकता। "
+            "बजट, जोखिम, लिखित शर्तों और योग्य वित्तीय सलाह के आधार पर ही निर्णय लें।"
+        )
+
     if domain == "foreign travel and relocation":
         return (
             "आपकी कुंडली और ग्रह-दशा के अनुसार, विदेश या स्थान-परिवर्तन से जुड़े अवसरों की संभावना दिखाई देती है। "
@@ -1700,6 +1712,12 @@ def _natural_topic_reply(question: str, reading_lens: dict[str, Any], response_l
         )
 
     if domain == "home, property, and vehicles":
+        if _is_high_stakes_financial_question(question):
+            return (
+                "आपकी कुंडली और ग्रह-दशा के अनुसार, घर या संपत्ति की योजना को धैर्य और पूरी तैयारी के साथ देखना बेहतर रहेगा; "
+                "लेकिन होम लोन, खरीद-बिक्री, निवेश या दस्तावेज़ पर हस्ताक्षर का निर्णय केवल कुंडली के आधार पर नहीं लेना चाहिए। "
+                "बजट, कानूनी जाँच और स्वतंत्र पेशेवर सलाह के बाद ही आगे बढ़ें।"
+            )
         return (
             "आपकी कुंडली और ग्रह-दशा के अनुसार, घर या संपत्ति से जुड़ी योजना आगे बढ़ाने के लिए समय अनुकूल हो सकता है। "
             f"चतुर्थ भाव के स्वामी {_hindi_position_text(property_position)}। वर्तमान {dasha} घर, संपत्ति और "
@@ -1791,6 +1809,48 @@ def _is_binary_life_question(question: str) -> bool:
     )
 
 
+def _binary_question_subject(question: str, focus: str) -> str:
+    """Keep a yes/no reply attached to the visitor's actual subject.
+
+    This is wording only: the result itself still comes from the calculated
+    relevant-house and active-dasha score in ``_binary_life_reply``.
+    """
+    text = question.casefold()
+    if focus == "career and work":
+        if any(term in text for term in ("business", "startup", "vyapar", "व्यापार", "बिजनेस")):
+            return "व्यवसाय में आगे बढ़ने के संकेत"
+        if any(term in text for term in ("government job", "sarkari naukri", "civil services", "upsc", "defence", "police", "judiciary")):
+            return "सरकारी या प्रतिस्पर्धी सेवा से जुड़े अवसरों के संकेत"
+        if any(term in text for term in ("interview", "internship", "permanent offer", "job offer")):
+            return "इंटरव्यू या नौकरी-प्रस्ताव से जुड़े अवसरों के संकेत"
+        if any(term in text for term in ("remote", "work from home", "freelancing")):
+            return "लचीले या स्वतंत्र काम के अवसरों के संकेत"
+        if any(term in text for term in ("transfer", "hometown", "ghar se bahar", "relocate", "relocation")):
+            return "नौकरी के लिए स्थान-परिवर्तन की संभावना"
+        if any(_question_keyword_matches(text, term) for term in ("mnc", "multinational")):
+            return "बड़ी संस्था या बहुराष्ट्रीय कंपनी में काम के अवसरों के संकेत"
+        if any(_question_keyword_matches(text, term) for term in ("it", "tech", "technology", "software", "developer", "engineer")):
+            return "आईटी या तकनीकी क्षेत्र में आगे बढ़ने के संकेत"
+        if any(term in text for term in ("promotion", "job change", "change", "पदोन्नति", "नौकरी बदल")):
+            return "पदोन्नति या नौकरी-बदलाव के संकेत"
+        return "करियर में आगे बढ़ने के संकेत"
+    if focus == "income, resources, and financial decisions":
+        if any(term in text for term in ("new source", "new income", "naye source", "nayi income", "नए स्रोत", "नई आय")):
+            return "आय के नए स्रोत बनने की संभावना"
+        return "आय और बचत में सुधार के संकेत"
+    if focus == "home, property, and vehicles":
+        if any(term in text for term in ("car", "bike", "vehicle", "gaadi", "वाहन", "गाड़ी")):
+            return "वाहन से जुड़ी योजना आगे बढ़ाने के संकेत"
+        return "घर या संपत्ति की योजना आगे बढ़ाने के संकेत"
+    if focus == "education and examinations":
+        if any(term in text for term in ("exam", "neet", "jee", "upsc", "gate", "cat", "ca", "cs", "cma", "ctet", "net", "परीक्षा")):
+            return "परीक्षा और चयन में प्रगति के संकेत"
+        if any(term in text for term in ("scholarship", "स्कॉलरशिप")):
+            return "छात्रवृत्ति या शैक्षिक अवसरों के संकेत"
+        return "पढ़ाई और कौशल-विकास में प्रगति के संकेत"
+    return "विदेश या स्थान-परिवर्तन के अवसरों के संकेत"
+
+
 def _binary_life_reply(question: str, reading_lens: dict[str, Any], response_language: str) -> str | None:
     """Answer suitable 'Kya...' questions from calculated house and dasha facts.
 
@@ -1815,6 +1875,15 @@ def _binary_life_reply(question: str, reading_lens: dict[str, Any], response_lan
     if focus not in allowed_focuses:
         return None
 
+    lowered = question.casefold()
+    if focus == "foreign travel and relocation" and any(
+        term in lowered for term in ("visa", "citizenship", "immigration", "pr", "work permit", "passport", "वीज़ा", "नागरिकता")
+    ):
+        return (
+            "संभावना है, विदेश से जुड़े अवसरों के संकेत बन सकते हैं; "
+            "लेकिन वीज़ा, नागरिकता, पासपोर्ट या आव्रजन का निर्णय संबंधित अधिकारी और आपके दस्तावेज़ तय करते हैं।"
+        )
+
     relevant = [item for item in reading_lens.get("relevant_houses_and_lords", []) if isinstance(item, dict)]
     primary = relevant[0] if relevant else {}
     primary_lord = str(primary.get("lord") or "")
@@ -1830,31 +1899,8 @@ def _binary_life_reply(question: str, reading_lens: dict[str, Any], response_lan
     if str(active.get("antardasha_lord") or "") in relevant_lords:
         score += 1
 
-    lowered = question.casefold()
     career_variant = _career_question_variant(question) if focus == "career and work" else None
-    if focus == "career and work":
-        subject = {
-            "technology": "आईटी या तकनीकी क्षेत्र में आगे बढ़ने के संकेत",
-            "mnc": "बड़ी संस्था या बहुराष्ट्रीय कंपनी में काम के अवसरों के संकेत",
-            "career_relocation": "नौकरी के लिए घर से बाहर या स्थान-परिवर्तन की संभावना",
-        }.get(
-            career_variant,
-            "पदोन्नति या नौकरी-बदलाव के संकेत"
-            if any(term in lowered for term in ("promotion", "job change", "change", "पदोन्नति", "नौकरी बदल"))
-            else "करियर में आगे बढ़ने के संकेत",
-        )
-    elif focus == "income, resources, and financial decisions":
-        subject = (
-            "आय के नए स्रोत बनने की संभावना"
-            if any(term in lowered for term in ("new source", "new income", "naye source", "nayi income", "नए स्रोत", "नई आय"))
-            else "आय और बचत में सुधार के संकेत"
-        )
-    elif focus == "home, property, and vehicles":
-        subject = "घर या संपत्ति की योजना आगे बढ़ाने के संकेत"
-    elif focus == "education and examinations":
-        subject = "पढ़ाई या परीक्षा में प्रगति के संकेत"
-    else:
-        subject = "विदेश या स्थान-परिवर्तन के अवसरों के संकेत"
+    subject = _binary_question_subject(question, focus)
 
     is_new_income_question = (
         focus == "income, resources, and financial decisions"
