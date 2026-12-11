@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 from fastapi import HTTPException
 
 import app.astro_chat as astro_chat
-from app.astro_chat import SYSTEM_PROMPT, _answer_shape, _apply_family_timing_sequence, _binary_life_reply, _clean_chat_markdown, _completion_max_tokens, _contains_devanagari, _context_budget, _english_fallback, _estimate_prompt_tokens, _filter_references_for_question, _first_paragraph_verified_facts, _fit_messages_to_context, _format_consultation_reply, _functional_planet_reply, _is_functional_planet_question, _is_partner_loyalty_question, _knowledge_context, _llm_failure_fallback, _model_chart_facts, _muhurat_finder_guidance, _natural_topic_reply, _profile_life_context, _question_intent, _rank_timing_windows_with_transits, _reading_domain, _reference_category, _reference_section_label, _relationship_loyalty_reply, _requested_analysis_layers, _response_language, _retrieval_query, _specialist_hindi_reply, _timing_addendum, _timing_windows, _transit_support_for_candidate, _with_timing_addendum, answer_astro_question
+from app.astro_chat import SYSTEM_PROMPT, _answer_shape, _apply_family_timing_sequence, _binary_life_reply, _clean_chat_markdown, _completion_max_tokens, _contains_devanagari, _context_budget, _english_fallback, _estimate_prompt_tokens, _filter_references_for_question, _first_paragraph_verified_facts, _fit_messages_to_context, _format_consultation_reply, _functional_planet_reply, _is_functional_planet_question, _is_partner_loyalty_question, _knowledge_context, _llm_failure_fallback, _model_chart_facts, _muhurat_dates_from_message, _muhurat_event_from_text, _muhurat_finder_guidance, _muhurat_followup_reply, _natural_topic_reply, _profile_life_context, _question_intent, _rank_timing_windows_with_transits, _reading_domain, _reference_category, _reference_section_label, _relationship_loyalty_reply, _requested_analysis_layers, _response_language, _retrieval_query, _specialist_hindi_reply, _timing_addendum, _timing_windows, _transit_support_for_candidate, _with_timing_addendum, answer_astro_question
 from app.config import Settings
 from app.schemas import AstroChatRequest
 
@@ -40,6 +40,51 @@ def test_muhurat_question_requests_location_and_date_range_in_both_languages():
     assert hindi is not None and "शहर/स्थान" in hindi and "31 दिन" in hindi
     assert english is not None and "city or location" in english and "date range" in english
     assert _muhurat_finder_guidance("Meri shaadi kab hogi?", "Hindi (Hinglish)") is None
+
+
+def test_muhurat_event_detection_covers_each_supported_chat_event():
+    assert _muhurat_event_from_text("Shaadi ke liye shubh tareekh bataye") == "marriage"
+    assert _muhurat_event_from_text("Griha pravesh ka shubh muhurat") == "griha_pravesh"
+    assert _muhurat_event_from_text("Property purchase ke liye muhurat") == "property_purchase"
+    assert _muhurat_event_from_text("Vehicle purchase ka shubh time") == "vehicle_purchase"
+    assert _muhurat_event_from_text("Business launch ke liye muhurat") == "business_launch"
+    assert _muhurat_event_from_text("Yatra ka shubh muhurat") == "travel"
+    assert _muhurat_event_from_text("Naming ceremony ke liye auspicious date") == "naming_ceremony"
+
+
+def test_muhurat_followup_accepts_indian_and_iso_date_ranges():
+    assert _muhurat_dates_from_message("Kanpur, 16-12-2026 to 31-12-2026") == (datetime(2026, 12, 16).date(), datetime(2026, 12, 31).date())
+    assert _muhurat_dates_from_message("Kanpur, 2026-12-16") == (datetime(2026, 12, 16).date(), datetime(2026, 12, 16).date())
+
+
+def test_muhurat_followup_uses_prior_event_city_and_date_to_calculate(monkeypatch):
+    captured = {}
+
+    async def fake_search_locations(query):
+        assert query == "Kanpur"
+        return [{"label": "Kanpur, Uttar Pradesh, India", "latitude": 26.4499, "longitude": 80.3319, "timezone": "Asia/Kolkata"}]
+
+    def fake_muhurat(plan_request):
+        captured["event"] = plan_request.event
+        captured["date"] = plan_request.date.isoformat()
+        captured["timezone"] = plan_request.timezone
+        return {
+            "event_label": "Griha Pravesh / housewarming",
+            "windows": [{"start": "2026-12-16T10:24:00+05:30", "end": "2026-12-16T11:48:00+05:30", "choghadiya": "Amrit"}],
+        }
+
+    monkeypatch.setattr(astro_chat, "search_locations", fake_search_locations)
+    monkeypatch.setattr(astro_chat, "muhurat", fake_muhurat)
+    request = AstroChatRequest(
+        birth_datetime=datetime(1995, 8, 15, 10, 30), timezone="Asia/Kolkata", latitude=28.6139, longitude=77.2090,
+        question="Kanpur, 16-12-2026",
+        history=[{"role": "user", "content": "Griha pravesh ka shubh muhurat bataye"}],
+    )
+
+    answer = asyncio.run(_muhurat_followup_reply(request, "English", [{"role": "user", "content": "Griha pravesh ka shubh muhurat bataye"}]))
+
+    assert captured == {"event": "griha_pravesh", "date": "2026-12-16", "timezone": "Asia/Kolkata"}
+    assert answer is not None and "16 दिसंबर 2026" in answer and "10:24" in answer
 
 
 def test_english_question_with_dasha_term_remains_english():

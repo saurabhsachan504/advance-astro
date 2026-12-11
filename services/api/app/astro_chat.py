@@ -6,20 +6,21 @@ import asyncio
 import json
 import logging
 import re
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, AsyncIterator
 from zoneinfo import ZoneInfo
 
 import httpx
 from fastapi import HTTPException
 
-from .advanced import SIGN_LORDS, gochar, kp_studio, kundli, planet_transit_timeline, saturn_cycle_timeline, vimshottari_dasha
+from .advanced import SIGN_LORDS, gochar, kp_studio, kundli, muhurat, planet_transit_timeline, saturn_cycle_timeline, vimshottari_dasha
 from .astrology import SIGNS, VIMSHOTTARI_LORDS, VIMSHOTTARI_YEARS, calculate_chart
 from .config import Settings
+from .locations import search_locations
 from .profile_ledger import chart_fingerprint, evidence_by_domain, load_evidence, save_evidence
 from .rag import expand_query, infer_topics, is_configured, retrieve
 from .rule_engine import evaluate_rule_engine, focus_rule_summary
-from .schemas import AstroChatRequest, DashaRequest, KPRequest, KundliRequest, TransitRequest
+from .schemas import AstroChatRequest, DashaRequest, KPRequest, KundliRequest, MuhuratRequest, TransitRequest
 
 
 logger = logging.getLogger(__name__)
@@ -2495,8 +2496,180 @@ def _muhurat_finder_guidance(question: str, response_language: str) -> str | Non
         )
     return (
         "स्थानीय मुहूर्त निकालने के लिए कृपया आयोजन, जिस शहर/स्थान पर वह होगा, और अपनी पसंद की तारीख-सीमा "
-        "(अधिकतम 31 दिन) भेजें। फिर मैं उसी स्थान के पंचांग से event-favourable चौघड़िया और राहु काल से बाहर के "
-        "calculated समय बताऊँगा।"
+        "(अधिकतम 31 दिन) भेजें। फिर मैं उसी स्थान के पंचांग से आयोजन के अनुकूल चौघड़िया और राहु काल से बाहर के "
+        "गणना किए हुए समय बताऊँगा।"
+    )
+
+
+_MUHURAT_DATE_PATTERN = re.compile(r"(?<!\d)(\d{1,2})[/-](\d{1,2})[/-](\d{4})(?!\d)")
+_MUHURAT_ISO_DATE_PATTERN = re.compile(r"(?<!\d)(\d{4})-(\d{1,2})-(\d{1,2})(?!\d)")
+_MUHURAT_EVENT_LABELS_HI = {
+    "marriage": "विवाह",
+    "griha_pravesh": "गृह-प्रवेश",
+    "property_purchase": "संपत्ति खरीद",
+    "vehicle_purchase": "वाहन खरीद",
+    "business_launch": "व्यवसाय शुरू करना",
+    "travel": "यात्रा",
+    "naming_ceremony": "नामकरण समारोह",
+}
+
+
+def _muhurat_event_from_text(question: str) -> str | None:
+    """Map an explicit auspicious-date request to the planner event key."""
+    text = question.casefold()
+    is_selection = any(term in text for term in ("muhurat", "muhurta", "auspicious", "shubh", "शुभ", "मुहूर्त", "तारीख"))
+    if any(term in text for term in ("griha pravesh", "गृह प्रवेश", "housewarming")):
+        return "griha_pravesh"
+    if any(term in text for term in ("vehicle purchase", "वाहन खरीद", "गाड़ी खरीद", "car purchase", "bike purchase")) or (is_selection and any(term in text for term in ("vehicle", "car", "bike", "gaadi", "वाहन", "गाड़ी"))):
+        return "vehicle_purchase"
+    if any(term in text for term in ("property purchase", "property kharid", "संपत्ति खरीद", "प्रॉपर्टी खरीद")) or (is_selection and any(term in text for term in ("property", "flat", "land", "home", "ghar", "संपत्ति", "प्रॉपर्टी", "घर"))):
+        return "property_purchase"
+    if any(term in text for term in ("business launch", "business start", "व्यवसाय शुरू", "बिजनेस शुरू")) or (is_selection and any(term in text for term in ("business", "startup", "व्यवसाय", "बिजनेस"))):
+        return "business_launch"
+    if any(term in text for term in ("naming ceremony", "naamkaran", "नामकरण")) or (is_selection and "naming" in text):
+        return "naming_ceremony"
+    if any(term in text for term in ("travel muhurat", "travel auspicious", "yatra muhurat", "यात्रा मुहूर्त", "यात्रा का शुभ")) or (is_selection and any(term in text for term in ("travel", "journey", "trip", "yatra", "यात्रा"))):
+        return "travel"
+    is_marriage = any(term in text for term in ("marriage", "wedding", "shaadi", "shadi", "विवाह", "शादी"))
+    return "marriage" if is_marriage and is_selection else None
+
+
+def _pending_muhurat_event(question: str, history: list[dict[str, str]]) -> str | None:
+    """Recover the event from the visitor's immediately preceding chat turn."""
+    current = _muhurat_event_from_text(question)
+    if current:
+        return current
+    for item in reversed(history[-3:]):
+        if item.get("role") != "user":
+            continue
+        event = _muhurat_event_from_text(str(item.get("content") or ""))
+        if event:
+            return event
+    return None
+
+
+def _muhurat_dates_from_message(message: str) -> tuple[date, date] | None:
+    values: list[tuple[int, date]] = []
+    for found in _MUHURAT_DATE_PATTERN.finditer(message):
+        raw_day, raw_month, raw_year = found.groups()
+        try:
+            values.append((found.start(), date(int(raw_year), int(raw_month), int(raw_day))))
+        except ValueError:
+            return None
+    for found in _MUHURAT_ISO_DATE_PATTERN.finditer(message):
+        raw_year, raw_month, raw_day = found.groups()
+        try:
+            values.append((found.start(), date(int(raw_year), int(raw_month), int(raw_day))))
+        except ValueError:
+            return None
+    if not values:
+        return None
+    ordered = [item[1] for item in sorted(values, key=lambda item: item[0])]
+    start, end = ordered[0], ordered[1] if len(ordered) > 1 else ordered[0]
+    if end < start or (end - start).days > 31:
+        return None
+    return start, end
+
+
+def _muhurat_location_query(message: str) -> str | None:
+    """Extract the city-sized part of a compact follow-up such as Kanpur, 16-12-2026."""
+    without_dates = _MUHURAT_ISO_DATE_PATTERN.sub(" ", _MUHURAT_DATE_PATTERN.sub(" ", message))
+    for segment in re.split(r"[,;|]", without_dates):
+        candidate = re.sub(
+            r"\b(?:in|at|city|location|for|on|from|to|between|and|please|muhurat|muhurta|shubh|auspicious)\b",
+            " ",
+            segment,
+            flags=re.IGNORECASE,
+        )
+        candidate = re.sub(r"(?:में|शहर|स्थान|के लिए|का|की|के)", " ", candidate)
+        candidate = re.sub(r"\s+", " ", candidate).strip(" .:-")
+        if candidate and len(candidate) <= 80 and re.search(r"[A-Za-z\u0900-\u097F]", candidate):
+            return candidate
+    return None
+
+
+def _muhurat_local_datetime(value: str, timezone: str, hindi: bool) -> tuple[str, str]:
+    moment = datetime.fromisoformat(value).astimezone(ZoneInfo(timezone))
+    month_names = (
+        "जनवरी", "फ़रवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितंबर", "अक्टूबर", "नवंबर", "दिसंबर",
+    )
+    day = f"{moment.day} {month_names[moment.month - 1]} {moment.year}" if hindi else moment.strftime("%-d %B %Y")
+    clock = f"{moment.hour:02d}:{moment.minute:02d}" if hindi else moment.strftime("%-I:%M %p")
+    return day, clock
+
+
+async def _muhurat_followup_reply(
+    request: AstroChatRequest,
+    response_language: str,
+    history: list[dict[str, str]],
+) -> str | None:
+    """Turn a city/date follow-up into a calculated local Panchang answer.
+
+    This intentionally acts only when a preceding user turn established a
+    Muhurat event. Ordinary city/date questions must keep their normal chart
+    conversation flow.
+    """
+    event = _pending_muhurat_event(request.question, history)
+    if event is None or _muhurat_event_from_text(request.question):
+        return None
+    reply_language = response_language
+    # A compact follow-up such as "Kanpur, 16-12-2026" has no language
+    # markers of its own. Preserve the language established by the Muhurat
+    # question instead of unexpectedly switching a Hinglish visitor to English.
+    if reply_language == "English":
+        for item in reversed(history):
+            if item.get("role") != "user":
+                continue
+            previous_language = _response_language(str(item.get("content") or ""))
+            if previous_language.startswith("Hindi"):
+                reply_language = previous_language
+                break
+    dates = _muhurat_dates_from_message(request.question)
+    location_query = _muhurat_location_query(request.question)
+    if dates is None or location_query is None:
+        return None
+    try:
+        matches = await search_locations(location_query)
+    except ValueError:
+        if reply_language == "English":
+            return "I could not confirm that event location. Please send the city again, or provide latitude, longitude, and timezone with the date range."
+        return "मैं उस आयोजन-स्थान की पुष्टि नहीं कर पाया। कृपया शहर दोबारा भेजें, या तारीख-सीमा के साथ अक्षांश, देशांतर और समय-क्षेत्र भेजें।"
+    if not matches:
+        if reply_language == "English":
+            return "I could not find that event location. Please send a city with its country, or provide latitude, longitude, and timezone."
+        return "मुझे वह आयोजन-स्थान नहीं मिला। कृपया देश के साथ शहर भेजें, या अक्षांश, देशांतर और समय-क्षेत्र दें।"
+    location = matches[0]
+    start, end = dates
+    try:
+        plan = muhurat(MuhuratRequest(
+            date=start,
+            end_date=end,
+            timezone=str(location["timezone"]),
+            latitude=float(location["latitude"]),
+            longitude=float(location["longitude"]),
+            event=event,
+        ))
+    except ValueError:
+        return None
+    windows = list(plan.get("windows") or [])
+    if not windows:
+        if reply_language == "English":
+            return "No configured local Panchang window was found in that range. Please try another date range of up to 31 days."
+        return "इस तारीख-सीमा में स्थानीय पंचांग के अनुसार कोई अनुकूल समय नहीं मिला। कृपया अधिकतम 31 दिनों की दूसरी तारीख-सीमा भेजें।"
+    priority = {"Amrit": 0, "Shubh": 1, "Labh": 2, "Char": 3}
+    best = min(windows, key=lambda item: (priority.get(str(item.get("choghadiya")), 9), str(item.get("start"))))
+    hindi = reply_language.startswith("Hindi")
+    local_day, start_clock = _muhurat_local_datetime(str(best["start"]), str(location["timezone"]), hindi)
+    _, end_clock = _muhurat_local_datetime(str(best["end"]), str(location["timezone"]), hindi)
+    location_label = str(location.get("label") or location_query)
+    if hindi:
+        return (
+            f"उत्तर: आपकी कुंडली और ग्रह-दशा के व्यक्तिगत संदर्भ तथा {location_label} के स्थानीय पंचांग के अनुसार, "
+            f"{_MUHURAT_EVENT_LABELS_HI[event]} के लिए उपलब्ध सबसे अनुकूल मुहूर्त {local_day} को {start_clock} से {end_clock} तक है।"
+        )
+    return (
+        f"Based on your chart and active dasha context, together with the local Panchang for {location_label}, "
+        f"the strongest available {str(plan['event_label']).lower()} window is {local_day}, from {start_clock} to {end_clock}."
     )
 
 
@@ -4896,9 +5069,11 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         if _is_functional_planet_question(request.question)
         else None
     )
+    muhurat_followup = await _muhurat_followup_reply(request, response_language, history)
     muhurat_guidance = _muhurat_finder_guidance(request.question, response_language)
     direct_answer = (
         functional_planet_reply
+        or muhurat_followup
         or muhurat_guidance
         or _sensitive_timing_boundary_reply(request.question, response_language)
         or _dasha_period_reply(request.question, chart_context, response_language)
@@ -4922,7 +5097,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
             request.question, reading_lens, response_language, passages,
         )
     binary_answer = _binary_life_reply(request.question, reading_lens, response_language)
-    if binary_answer is not None and muhurat_guidance is None:
+    if binary_answer is not None and muhurat_guidance is None and muhurat_followup is None:
         direct_answer = binary_answer
     # Retrieved classics remain part of the answer evidence and their source
     # chips are preserved below the reply. For common personal questions, a
