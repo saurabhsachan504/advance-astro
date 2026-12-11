@@ -1806,6 +1806,41 @@ def _cycle_window_at_or_next(windows: list[dict[str, Any]], reference: datetime)
     return current, next_window, previous
 
 
+def _merged_saturn_cycle_windows(windows: list[dict[str, Any]], max_reentry_gap_days: int = 366) -> list[dict[str, str]]:
+    """Combine short Saturn retrograde exits and re-entries into full cycles.
+
+    A Sade Sati or Dhaiya transit can briefly leave the relevant sign during
+    retrograde motion and return a few months later. Visitors asking for their
+    *complete* life cycles need the overall cycle dates, not each technical
+    ingress fragment as a separate numbered event.
+    """
+    parsed: list[tuple[datetime, datetime, str, str]] = []
+    for window in windows:
+        try:
+            start_value, end_value = str(window["start"]), str(window["end"])
+            start, end = datetime.fromisoformat(start_value), datetime.fromisoformat(end_value)
+        except (KeyError, TypeError, ValueError):
+            continue
+        if end > start:
+            parsed.append((start, end, start_value, end_value))
+    parsed.sort(key=lambda item: item[0])
+    if not parsed:
+        return []
+
+    merged: list[dict[str, str]] = []
+    current_start, current_end, current_start_value, current_end_value = parsed[0]
+    for start, end, start_value, end_value in parsed[1:]:
+        if start - current_end <= timedelta(days=max_reentry_gap_days):
+            if end > current_end:
+                current_end, current_end_value = end, end_value
+            continue
+        merged.append({"start": current_start_value, "end": current_end_value})
+        current_start, current_end = start, end
+        current_start_value, current_end_value = start_value, end_value
+    merged.append({"start": current_start_value, "end": current_end_value})
+    return merged
+
+
 def _asks_saturn_cycle(question: str) -> bool:
     text = question.casefold()
     return any(term in text for term in (
@@ -2093,10 +2128,7 @@ def _saturn_cycle_reply(
             current_window, next_window, previous_window = _cycle_window_at_or_next(windows, reference)
             hindi = response_language.startswith("Hindi")
             if _asks_lifetime_saturn_timeline(question):
-                dated_windows = [
-                    window for window in windows
-                    if isinstance(window, dict) and window.get("start") and window.get("end")
-                ]
+                dated_windows = _merged_saturn_cycle_windows(windows)
                 if dated_windows:
                     date_separator = "से" if hindi else "to"
                     items = [
@@ -2106,11 +2138,11 @@ def _saturn_cycle_reply(
                     ]
                     if asks_sade_sati:
                         if hindi:
-                            return "उत्तर: जन्म से 100 वर्ष की गणना-सीमा तक आपकी साढ़ेसाती के पूरे चक्र ये हैं: " + "; ".join(items) + "।"
-                        return "Your calculated Sade Sati cycles from birth through the age-100 calculation horizon are: " + "; ".join(items) + "."
+                            return "उत्तर: जन्म से 100 वर्ष की गणना-सीमा तक आपकी साढ़ेसाती के पूरे चक्र ये हैं: " + "; ".join(items) + "। वक्री चाल से बने छोटे अंतराल उसी पूर्ण चक्र में शामिल हैं।"
+                        return "Your calculated Sade Sati cycles from birth through the age-100 calculation horizon are: " + "; ".join(items) + ". Short retrograde exits and re-entries are included within the same complete cycle."
                     if hindi:
-                        return "उत्तर: जन्म से 100 वर्ष की गणना-सीमा तक आपके ढैया के चरण ये हैं: " + "; ".join(items) + "।"
-                    return "Your calculated Dhaiya periods from birth through the age-100 calculation horizon are: " + "; ".join(items) + "."
+                        return "उत्तर: जन्म से 100 वर्ष की गणना-सीमा तक आपके ढैया के पूरे चक्र ये हैं: " + "; ".join(items) + "। वक्री चाल से बने छोटे अंतराल उसी पूर्ण चक्र में शामिल हैं।"
+                    return "Your calculated Dhaiya periods from birth through the age-100 calculation horizon are: " + "; ".join(items) + ". Short retrograde exits and re-entries are included within the same complete cycle."
             if current_window is not None:
                 start = _format_exact_timing_date(str(current_window["start"]), hindi)
                 end = _format_exact_timing_date(str(current_window["end"]), hindi)
@@ -2884,6 +2916,20 @@ def _is_calculated_muhurat_reply(value: str) -> bool:
         "स्थानीय पंचांग के अनुसार" in value and "मुहूर्त" in value
     ) or (
         "local panchang" in lowered and "window is" in lowered
+    )
+
+
+def _is_calculated_rahu_kaal_reply(value: str) -> bool:
+    """Recognise a deterministic daily-Panchang Rahu Kaal response.
+
+    Follow-up messages contain only a city and date, so checking the current
+    question alone cannot identify this direct answer in the final formatter.
+    """
+    lowered = value.casefold()
+    return (
+        "राहु काल" in value and "स्थानीय पंचांग के अनुसार" in value
+    ) or (
+        "rahu kaal" in lowered and "local panchang" in lowered
     )
 
 
@@ -4989,7 +5035,7 @@ def _format_consultation_reply(
     # normal open-ended consultation paragraph.  It already has its intended
     # language, direct opening, city and time window, so the generic Hindi
     # formatter must not add a second "आपकी कुंडली..." prefix around it.
-    if _is_calculated_muhurat_reply(body):
+    if _is_calculated_muhurat_reply(body) or _is_calculated_rahu_kaal_reply(body):
         if _contains_devanagari(body):
             return f"उत्तर: {body}".strip()
         return body

@@ -325,6 +325,31 @@ def test_lifetime_saturn_and_rahu_dasha_questions_list_all_calculated_periods():
     assert single_rahu_dasha is not None and "एक ही बार" in single_rahu_dasha
 
 
+def test_lifetime_saturn_cycles_group_short_retrograde_reentry_intervals():
+    context = {
+        "current_gochar": {"sade_sati": {"natal_moon_sign": "Cancer", "transit_saturn_sign": "Pisces", "phase": "Outside Sade Sati"}},
+        "saturn_cycle_timeline": {
+            "reference_datetime": "2026-12-11T12:00:00+05:30",
+            "sade_sati_cycles": [
+                {"start": "2002-07-23T00:00:00+05:30", "end": "2003-01-08T00:00:00+05:30"},
+                {"start": "2003-04-07T00:00:00+05:30", "end": "2009-09-10T00:00:00+05:30"},
+            ],
+        },
+    }
+
+    reply = astro_chat._saturn_cycle_reply("List all my Sade Sati periods in my lifetime", context, "English")
+
+    assert reply is not None
+    assert "1. 23 July 2002 to 10 September 2009" in reply
+    assert "2. 7 April 2003" not in reply
+
+
+def test_calculated_rahu_kaal_followup_keeps_its_direct_local_panchang_format():
+    answer = "उत्तर: कानपुर के स्थानीय पंचांग के अनुसार, 12 दिसंबर 2026 को राहु काल 09:25 से 10:43 तक है।"
+
+    assert _format_consultation_reply(answer, question="Kanpur, 12-12-2026") == answer
+
+
 def test_rahu_kaal_distinguishes_daily_panchang_from_personal_cycles(monkeypatch):
     async def fake_search_locations(query):
         assert query == "Kanpur"
