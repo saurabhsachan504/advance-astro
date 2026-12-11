@@ -126,6 +126,18 @@ def test_english_timing_and_now_questions_keep_a_direct_result_and_exact_window(
     assert "new job or career move" in timing_text
 
 
+def test_english_marriage_timing_rendering_rejects_a_model_recap_and_raw_timestamp():
+    rendered = _format_consultation_reply(
+        "Your chart shows that Mercury and Jupiter influence your partnership path. "
+        "2027-10-20T07:06:36.042312+05:30",
+        has_server_timing=True,
+        question="When am I likely to get married?",
+    )
+
+    assert rendered == "Marriage prospects look supportive, with the clearest calculated period given below."
+    assert "2027-10-20" not in rendered
+
+
 def test_binary_templates_keep_exam_vehicle_and_visa_subjects_specific_and_safe():
     education_lens = {
         "focus": "education and examinations",

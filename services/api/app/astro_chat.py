@@ -4097,6 +4097,20 @@ def _format_consultation_reply(
     # the browser always shows the requested single direct-answer paragraph.
     body = re.sub(r"\s+", " ", body).strip()
 
+    # The main preparation path normally supplies this compact answer before
+    # any model call.  Keep a final server-side guard here as well because the
+    # streamed and non-streamed renderers both pass through this function.  A
+    # common English timing question must never expose an LLM chart recap or a
+    # raw ISO timestamp instead of its calculated month-year window.
+    if question and _response_language(question) == "English" and _question_intent(question) == "timing":
+        direct_timing_reply = _english_direct_life_reply(
+            question,
+            {"focus": "current timing and the whole-chart context"},
+            "English",
+        )
+        if direct_timing_reply is not None:
+            return direct_timing_reply
+
     # Smaller local models occasionally restate the factual lines even though
     # the browser has already rendered them immediately above the answer.
     marker = "देखिए,"
