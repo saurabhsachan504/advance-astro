@@ -2564,15 +2564,24 @@ def _muhurat_event_from_text(question: str) -> str | None:
     return "marriage" if is_marriage and is_selection else None
 
 
-def _pending_muhurat_event(question: str, history: list[dict[str, str]]) -> str | None:
+def _history_message_value(item: Any, field: str) -> str:
+    """Read chat history from either the API dict form or a Pydantic test model."""
+    if isinstance(item, dict):
+        value = item.get(field)
+    else:
+        value = getattr(item, field, None)
+    return str(value or "")
+
+
+def _pending_muhurat_event(question: str, history: list[Any]) -> str | None:
     """Recover the event from the visitor's immediately preceding chat turn."""
     current = _muhurat_event_from_text(question)
     if current:
         return current
     for item in reversed(history[-3:]):
-        if item.get("role") != "user":
+        if _history_message_value(item, "role") != "user":
             continue
-        event = _muhurat_event_from_text(str(item.get("content") or ""))
+        event = _muhurat_event_from_text(_history_message_value(item, "content"))
         if event:
             return event
     return None
@@ -2696,7 +2705,7 @@ def _is_calculated_muhurat_reply(value: str) -> bool:
 async def _muhurat_followup_reply(
     request: AstroChatRequest,
     response_language: str,
-    history: list[dict[str, str]],
+    history: list[Any],
 ) -> str | None:
     """Turn a city/date follow-up into a calculated local Panchang answer.
 
@@ -2713,9 +2722,9 @@ async def _muhurat_followup_reply(
     # question instead of unexpectedly switching a Hinglish visitor to English.
     if reply_language == "English":
         for item in reversed(history):
-            if item.get("role") != "user":
+            if _history_message_value(item, "role") != "user":
                 continue
-            previous_language = _response_language(str(item.get("content") or ""))
+            previous_language = _response_language(_history_message_value(item, "content"))
             if previous_language.startswith("Hindi"):
                 reply_language = previous_language
                 break
