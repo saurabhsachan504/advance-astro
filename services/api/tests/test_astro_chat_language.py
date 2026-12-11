@@ -198,7 +198,7 @@ def test_dhaiya_and_dasha_date_questions_use_direct_calculated_dates():
             "saturn_cycle_timeline": {
                 "reference_datetime": "2026-12-11T12:00:00+05:30",
                 "sade_sati_cycles": [],
-                "dhaiya_windows": [{
+                "dhaiya_cycles": [{
                     "start": "2026-11-03T10:00:00+05:30",
                     "end": "2029-01-20T12:00:00+05:30",
                 }],

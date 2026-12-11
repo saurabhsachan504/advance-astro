@@ -1854,7 +1854,7 @@ def _saturn_cycle_reply(
             reference = datetime.fromisoformat(str(timeline["reference_datetime"]))
         except (KeyError, TypeError, ValueError):
             reference = None
-        windows_key = "sade_sati_cycles" if asks_sade_sati else "dhaiya_windows"
+        windows_key = "sade_sati_cycles" if asks_sade_sati else "dhaiya_cycles"
         windows = timeline.get(windows_key)
         if reference is not None and isinstance(windows, list):
             current_window, next_window, previous_window = _cycle_window_at_or_next(windows, reference)

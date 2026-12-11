@@ -630,6 +630,29 @@ def saturn_cycle_timeline(
     sade_windows = serialise(lambda status: status[0] != "Outside Sade Sati", "Sade Sati")
     dhaiya_windows = serialise(lambda status: status[1], "Dhaiya")
 
+    # Saturn can briefly cross a sign boundary and retrograde back.  For a
+    # visitor-facing Dhaiya date range, such re-entry windows belong to the
+    # same Saturn-in-sign period; showing a nine-day fragment would be
+    # technically literal but practically misleading.  Keep raw windows for
+    # auditability and expose a combined period for the chat response.
+    dhaiya_cycles: list[dict] = []
+    for window in dhaiya_windows:
+        if dhaiya_cycles:
+            previous_end = datetime.fromisoformat(str(dhaiya_cycles[-1]["end"]))
+            next_start = datetime.fromisoformat(str(window["start"]))
+            same_sign = dhaiya_cycles[-1]["saturn_sign"] == window["saturn_sign"]
+            if same_sign and next_start - previous_end <= timedelta(days=400):
+                dhaiya_cycles[-1]["end"] = window["end"]
+                dhaiya_cycles[-1]["entries"] += 1
+                continue
+        dhaiya_cycles.append({
+            "kind": "Dhaiya",
+            "saturn_sign": window["saturn_sign"],
+            "start": window["start"],
+            "end": window["end"],
+            "entries": 1,
+        })
+
     # A visitor normally means the full three-sign Sade Sati cycle when they
     # ask "kab se kab tak", rather than only the current 2.5-year phase.
     # Keep the phase windows too, but expose joined consecutive phases as one
@@ -658,6 +681,7 @@ def saturn_cycle_timeline(
         "sade_sati_windows": sade_windows,
         "sade_sati_cycles": sade_cycles,
         "dhaiya_windows": dhaiya_windows,
+        "dhaiya_cycles": dhaiya_cycles,
         "precision_notice": "Sign-transition boundaries are scanned monthly and narrowed to the first local hour after the calculated sidereal sign change.",
     }
 
