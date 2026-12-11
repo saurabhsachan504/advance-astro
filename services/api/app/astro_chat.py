@@ -2470,6 +2470,36 @@ def _is_job_vs_business_question(question: str) -> bool:
     return has_job and has_business and any(term in text for term in ("better", "ya", "or", "vs", "या", "बनाम"))
 
 
+def _muhurat_finder_guidance(question: str, response_language: str) -> str | None:
+    """Ask only for the facts required to calculate a local Muhurat.
+
+    A natal timing question such as ``shaadi kab hogi`` must retain its usual
+    consultation reply. A selected-date question is different: local Panchang
+    depends on the event place and civil date range, so the chat must not
+    quietly reuse birth-place data or invent an auspicious date.
+    """
+    text = question.casefold()
+    selection_terms = (
+        "muhurat", "muhurta", "auspicious date", "auspicious time", "shubh date", "shubh samay",
+        "shubh tithi", "shubh muhurat", "शुभ मुहूर्त", "शुभ तारीख", "शुभ समय", "मुहूर्त",
+        "गृह प्रवेश", "griha pravesh", "housewarming", "naming ceremony", "naamkaran",
+        "vehicle purchase", "वाहन खरीद", "गाड़ी खरीद", "business launch",
+    )
+    if not any(term in text for term in selection_terms):
+        return None
+    if response_language == "English":
+        return (
+            "To calculate a local Muhurat, please share the event, the city or location where it will take place, "
+            "and your preferred date range (up to 31 days). I can then return the calculated local Panchang windows, "
+            "with event-favourable Choghadiya and Rahu Kaal shown separately."
+        )
+    return (
+        "स्थानीय मुहूर्त निकालने के लिए कृपया आयोजन, जिस शहर/स्थान पर वह होगा, और अपनी पसंद की तारीख-सीमा "
+        "(अधिकतम 31 दिन) भेजें। फिर मैं उसी स्थान के पंचांग से event-favourable चौघड़िया और राहु काल से बाहर के "
+        "calculated समय बताऊँगा।"
+    )
+
+
 def _english_direct_life_reply(question: str, reading_lens: dict[str, Any], response_language: str) -> str | None:
     """Deterministic English counterpart of the compact Hindi consultation path.
 
@@ -4866,8 +4896,10 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         if _is_functional_planet_question(request.question)
         else None
     )
+    muhurat_guidance = _muhurat_finder_guidance(request.question, response_language)
     direct_answer = (
         functional_planet_reply
+        or muhurat_guidance
         or _sensitive_timing_boundary_reply(request.question, response_language)
         or _dasha_period_reply(request.question, chart_context, response_language)
         or _planetary_transit_dates_reply(request.question, chart_context, response_language)
@@ -4890,7 +4922,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
             request.question, reading_lens, response_language, passages,
         )
     binary_answer = _binary_life_reply(request.question, reading_lens, response_language)
-    if binary_answer is not None:
+    if binary_answer is not None and muhurat_guidance is None:
         direct_answer = binary_answer
     # Retrieved classics remain part of the answer evidence and their source
     # chips are preserved below the reply. For common personal questions, a

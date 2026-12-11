@@ -45,10 +45,21 @@ CHOGHADIYA = {
 FAVOURABLE = {"Amrit", "Shubh", "Labh"}
 EVENT_FAVOURABLE = {
     "marriage": {"Amrit", "Shubh", "Labh"},
-    "business": {"Amrit", "Shubh", "Labh", "Char"},
+    "business_launch": {"Amrit", "Shubh", "Labh", "Char"},
     "travel": {"Char", "Labh", "Amrit"},
-    "naming": {"Amrit", "Shubh", "Labh"},
+    "naming_ceremony": {"Amrit", "Shubh", "Labh"},
     "property_purchase": {"Amrit", "Shubh", "Labh"},
+    "griha_pravesh": {"Amrit", "Shubh", "Labh"},
+    "vehicle_purchase": {"Amrit", "Shubh", "Labh", "Char"},
+}
+MUHURAT_EVENT_LABELS = {
+    "marriage": "Marriage",
+    "business_launch": "Business launch",
+    "travel": "Travel",
+    "naming_ceremony": "Naming ceremony",
+    "property_purchase": "Property purchase",
+    "griha_pravesh": "Griha Pravesh / housewarming",
+    "vehicle_purchase": "Vehicle purchase",
 }
 
 CHARA_KARAKAS = ["Atmakaraka", "Amatyakaraka", "Bhratrikaraka", "Matrikaraka", "Putrakaraka", "Gnatikaraka", "Darakaraka"]
@@ -1647,8 +1658,14 @@ def matchmaking(request: MatchmakingRequest, settings: Settings) -> dict:
 
 
 def muhurat(request: MuhuratRequest) -> dict:
+    """Find local Panchang planning windows for a declared event and date range.
+
+    This remains deliberately transparent: it is a baseline finder, not an
+    outcome guarantee or a substitute for regional/tradition-specific rules.
+    """
     end = request.end_date or request.date
     results = []
+    days_with_windows: dict[str, int] = {}
     day = request.date
     while day <= end:
         cal_request = CalendarRequest(date=day, timezone=request.timezone, latitude=request.latitude, longitude=request.longitude)
@@ -1658,6 +1675,34 @@ def muhurat(request: MuhuratRequest) -> dict:
             if window["name"] not in EVENT_FAVOURABLE[request.event]:
                 continue
             if window["end"] <= rahu["start"] or window["start"] >= rahu["end"]:
-                results.append({"start": window["start"], "end": window["end"], "choghadiya": window["name"], "tithi": calendar["tithi"], "nakshatra": calendar["nakshatra"], "rules": ["event-favourable choghadiya", "outside Rahu Kaal"]})
+                results.append({
+                    "date": day.isoformat(),
+                    "start": window["start"],
+                    "end": window["end"],
+                    "choghadiya": window["name"],
+                    "tithi": calendar["tithi"],
+                    "nakshatra": calendar["nakshatra"],
+                    "yoga": calendar["yoga"],
+                    "rules": ["event-favourable Choghadiya", "outside Rahu Kaal"],
+                })
+                days_with_windows[day.isoformat()] = days_with_windows.get(day.isoformat(), 0) + 1
         day += timedelta(days=1)
-    return {"event": request.event, "timezone": request.timezone, "windows": results[:60], "explanatory_pack": muhurat_pack(request.event), "notice": "Baseline planning rules exclude Rahu Kaal and select event-favourable Choghadiya. Regional Panchang and family tradition rules are not yet included."}
+    return {
+        "event": request.event,
+        "event_label": MUHURAT_EVENT_LABELS[request.event],
+        "timezone": request.timezone,
+        "date_range": {"start": request.date.isoformat(), "end": end.isoformat(), "days": (end - request.date).days + 1},
+        "location": {"timezone": request.timezone, "latitude": request.latitude, "longitude": request.longitude},
+        "windows": results,
+        "daily_summary": [
+            {"date": day, "window_count": count}
+            for day, count in sorted(days_with_windows.items())
+        ],
+        "rules_applied": {
+            "event_favourable_choghadiya": sorted(EVENT_FAVOURABLE[request.event]),
+            "excluded": ["Rahu Kaal"],
+            "calculation": "Local sunrise and sunset from Swiss Ephemeris; Lahiri sidereal Panchang positions.",
+        },
+        "explanatory_pack": muhurat_pack(request.event),
+        "notice": "This finder is a traditional Panchang planning baseline, not a guarantee of success, safety, approval, or an outcome. Confirm the venue, local timezone, family or regional tradition, consent, contracts, and practical deadlines separately.",
+    }

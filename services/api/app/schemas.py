@@ -228,12 +228,45 @@ class CalendarRequest(BaseModel):
     longitude: float = Field(ge=-180, le=180)
 
 
+_MUHURAT_EVENT_ALIASES = {
+    "marriage": "marriage",
+    "wedding": "marriage",
+    "business": "business_launch",
+    "business_launch": "business_launch",
+    "business launch": "business_launch",
+    "travel": "travel",
+    "naming": "naming_ceremony",
+    "naming_ceremony": "naming_ceremony",
+    "naming ceremony": "naming_ceremony",
+    "property_purchase": "property_purchase",
+    "property purchase": "property_purchase",
+    "griha_pravesh": "griha_pravesh",
+    "housewarming": "griha_pravesh",
+    "vehicle_purchase": "vehicle_purchase",
+    "vehicle purchase": "vehicle_purchase",
+}
+
+
+def _normalise_muhurat_event(value: str) -> str:
+    event = value.strip().casefold().replace("-", "_")
+    normalised = _MUHURAT_EVENT_ALIASES.get(event)
+    if normalised is None:
+        supported = ", ".join(sorted(set(_MUHURAT_EVENT_ALIASES.values())))
+        raise ValueError(f"event must be one of: {supported}")
+    return normalised
+
+
 class CalendarMonthRequest(BaseModel):
     month: date
     timezone: str = Field(min_length=3, max_length=64)
     latitude: float = Field(ge=-90, le=90)
     longitude: float = Field(ge=-180, le=180)
-    event: Literal["marriage", "business", "travel", "naming", "property_purchase"] = "marriage"
+    event: str = "marriage"
+
+    @field_validator("event")
+    @classmethod
+    def validate_event(cls, value: str) -> str:
+        return _normalise_muhurat_event(value)
 
     @field_validator("month")
     @classmethod
@@ -244,8 +277,13 @@ class CalendarMonthRequest(BaseModel):
 
 
 class MuhuratRequest(CalendarRequest):
-    event: Literal["marriage", "business", "travel", "naming", "property_purchase"]
+    event: str
     end_date: date | None = None
+
+    @field_validator("event")
+    @classmethod
+    def validate_event(cls, value: str) -> str:
+        return _normalise_muhurat_event(value)
 
     @field_validator("end_date")
     @classmethod

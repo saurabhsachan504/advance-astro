@@ -259,6 +259,22 @@ def test_muhurat_exposes_its_planning_scope():
     assert "regional Panchang differences" in result["explanatory_pack"]["not_included"]
 
 
+def test_muhurat_finder_returns_location_bound_range_windows_and_event_aliases():
+    result = muhurat(MuhuratRequest(
+        date=date(2026, 2, 1), end_date=date(2026, 2, 3), timezone="Asia/Kolkata",
+        latitude=28.6139, longitude=77.2090, event="business",
+    ))
+    assert result["event"] == "business_launch"
+    assert result["event_label"] == "Business launch"
+    assert result["date_range"] == {"start": "2026-02-01", "end": "2026-02-03", "days": 3}
+    assert result["location"]["timezone"] == "Asia/Kolkata"
+    assert result["rules_applied"]["excluded"] == ["Rahu Kaal"]
+    assert {item["date"] for item in result["daily_summary"]} <= {"2026-02-01", "2026-02-02", "2026-02-03"}
+    assert result["windows"]
+    assert all("outside Rahu Kaal" in item["rules"] for item in result["windows"])
+    assert all(item["date"] in {"2026-02-01", "2026-02-02", "2026-02-03"} for item in result["windows"])
+
+
 def test_kundli_exposes_bilingual_divisional_explanatory_packs(tmp_path):
     request = KundliRequest(
         birth_datetime=datetime(1995, 8, 15, 10, 30), timezone="Asia/Kolkata", latitude=28.6139, longitude=77.2090,
