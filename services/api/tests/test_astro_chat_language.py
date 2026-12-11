@@ -61,6 +61,65 @@ def test_career_subquestions_keep_the_requested_subject_in_a_binary_reply():
     assert family_business is not None and family_business.startswith("हाँ") and "परिवार के व्यवसाय" in family_business
 
 
+def test_english_questions_use_the_same_direct_calculated_reply_flow():
+    career_lens = {
+        "focus": "career and work",
+        "relevant_houses_and_lords": [{"lord": "Venus", "lord_house_from_lagna": 10}],
+        "active_timing": {"lord": "Venus", "antardasha_lord": "Mercury"},
+    }
+    wealth_lens = {
+        "focus": "income, resources, and financial decisions",
+        "relevant_houses_and_lords": [{"lord": "Mercury", "lord_house_from_lagna": 11}],
+        "active_timing": {"lord": "Mercury", "antardasha_lord": "Jupiter"},
+    }
+    property_lens = {
+        "focus": "home, property, and vehicles",
+        "relevant_houses_and_lords": [{"lord": "Mars", "lord_house_from_lagna": 4}],
+        "active_timing": {"lord": "Mars", "antardasha_lord": "Moon"},
+    }
+    foreign_lens = {
+        "focus": "foreign travel and relocation",
+        "relevant_houses_and_lords": [{"lord": "Moon", "lord_house_from_lagna": 9}],
+        "active_timing": {"lord": "Moon", "antardasha_lord": "Jupiter"},
+    }
+
+    job_change = _binary_life_reply("Should I change my job now?", career_lens, "English")
+    income = _binary_life_reply("Will my income and savings improve?", wealth_lens, "English")
+    property_reply = _binary_life_reply("Is this a good time to buy a house?", property_lens, "English")
+    foreign_job = _binary_life_reply("Can I get a job abroad after studying there?", foreign_lens, "English")
+    comparison = astro_chat._natural_topic_reply("Is a job better for me than starting a business?", career_lens, "English")
+    marriage = astro_chat._natural_topic_reply("When am I likely to get married?", {"focus": "relationships and marriage"}, "English")
+
+    assert job_change is not None and job_change.startswith("Yes,") and "job-change" in job_change
+    assert income is not None and income.startswith("Yes,") and "income and savings" in income
+    assert property_reply is not None and property_reply.startswith("Yes,") and "home or property" in property_reply
+    assert foreign_job is not None and foreign_job.startswith("Yes,") and "after completing your studies" in foreign_job
+    assert comparison is not None and "job" in comparison and "business" in comparison
+    assert marriage is not None and "Marriage prospects" in marriage
+
+
+def test_english_timing_and_now_questions_keep_a_direct_result_and_exact_window():
+    question = "Should I change my job now?"
+    timing = {"candidate_windows": [{"start": "2028-10-01T00:00:00+05:30"}]}
+    immediate = astro_chat._immediate_job_change_reply(
+        question,
+        timing,
+        now=datetime(2026, 12, 10, tzinfo=ZoneInfo("Asia/Kolkata")),
+    )
+    timing_text = _timing_addendum(
+        {
+            "domain": "career and work",
+            "question_focus": "job_change",
+            "candidate_windows": [{"start": "2028-10-01T00:00:00+05:30", "end": "2028-12-31T00:00:00+05:30"}],
+        },
+        "English",
+    )
+
+    assert immediate == "Rather than changing your job immediately, preparation is the more suitable step for now."
+    assert "October 2028 to December 2028" in timing_text
+    assert "new job or career move" in timing_text
+
+
 def test_binary_templates_keep_exam_vehicle_and_visa_subjects_specific_and_safe():
     education_lens = {
         "focus": "education and examinations",

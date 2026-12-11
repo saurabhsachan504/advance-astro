@@ -2,6 +2,7 @@ from fastapi import HTTPException
 
 from app.quality_eval import (
     EVALUATION_CASES,
+    ENGLISH_DIRECT_EVALUATION_CASES,
     SMOKE_EVALUATION_CASES,
     SPECIALIST_EVALUATION_CASES,
     EvalCase,
@@ -14,10 +15,11 @@ from app.quality_eval import (
 
 
 def test_quality_suite_uses_every_approved_reference_question_and_keeps_smoke_coverage():
-    assert len(EVALUATION_CASES) == 107
-    assert {case.language for case in EVALUATION_CASES} == {"hinglish"}
-    assert sum(case.expects_timing for case in EVALUATION_CASES) == 23
+    assert len(EVALUATION_CASES) == 115
+    assert {case.language for case in EVALUATION_CASES} == {"hinglish", "english"}
+    assert sum(case.expects_timing for case in EVALUATION_CASES) == 24
     assert len(SPECIALIST_EVALUATION_CASES) == 7
+    assert len(ENGLISH_DIRECT_EVALUATION_CASES) == 8
     assert len(SMOKE_EVALUATION_CASES) == 36
     assert {case.language for case in SMOKE_EVALUATION_CASES} == {"hindi", "hinglish", "english"}
 
@@ -66,6 +68,29 @@ def test_500_question_bank_accepts_visible_server_timing_without_internal_marker
             "answer": (
                 "\u0909\u0924\u094d\u0924\u0930: \u0915\u0930\u093f\u092f\u0930 \u092e\u0947\u0902 \u0905\u0928\u0941\u0915\u0942\u0932 \u092c\u0926\u0932\u093e\u0935 \u0915\u0947 \u0938\u0902\u0915\u0947\u0924 \u092c\u0928 \u0930\u0939\u0947 \u0939\u0948\u0902\u0964 "
                 "\u0926\u0936\u093e \u0915\u0947 \u0939\u093f\u0938\u093e\u092c \u0938\u0947, \u0905\u0915\u094d\u091f\u0942\u092c\u0930 2028 \u0938\u0947 \u0926\u093f\u0938\u0902\u092c\u0930 2028 \u0915\u0947 \u092c\u0940\u091a \u092a\u0926\u094b\u0928\u094d\u0928\u0924\u093f \u0915\u0947 \u092a\u094d\u0930\u092c\u0932 \u092f\u094b\u0917 \u092c\u0928 \u0930\u0939\u0947 \u0939\u0948\u0902\u0964"
+            ),
+            "rag_used": False,
+            "sources": [],
+        },
+    )
+
+    assert result["passed"] is True
+
+
+def test_english_direct_timing_accepts_the_calculated_month_year_window():
+    case = EvalCase(
+        "english-direct-marriage",
+        "english",
+        "When am I likely to get married?",
+        expected_domain="relationships",
+        expects_timing=True,
+    )
+    result = evaluate_answer(
+        case,
+        {
+            "answer": (
+                "Marriage prospects look supportive. Based on the calculated dasha period, "
+                "the strongest window for commitment and marriage is from October 2027 to March 2028."
             ),
             "rag_used": False,
             "sources": [],

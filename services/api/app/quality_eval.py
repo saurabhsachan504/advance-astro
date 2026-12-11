@@ -40,7 +40,7 @@ _LATIN = re.compile(r"[A-Za-z]")
 _MARKDOWN = re.compile(r"(?:\*\*|`|^\s*#|^\s*[-*]\s)", re.MULTILINE)
 _TIMING_MARKER = re.compile(r"\[\[TIMING::.+?\]\]", re.IGNORECASE | re.DOTALL)
 _VISIBLE_SERVER_TIMING = re.compile(
-    r"(?:\u0926\u0936\u093e \u0915\u0947 \u0939\u093f\u0938\u093e\u092c \u0938\u0947|\u0935\u093f\u0935\u093e\u0939 \u0915\u0947 \u092c\u093e\u0926,|A relatively supportive possibility).{0,260}?[\u0964.]",
+    r"(?:\u0926\u0936\u093e \u0915\u0947 \u0939\u093f\u0938\u093e\u092c \u0938\u0947|\u0935\u093f\u0935\u093e\u0939 \u0915\u0947 \u092c\u093e\u0926,|A relatively supportive possibility|Based on the calculated dasha period).{0,260}?[\u0964.]",
     re.IGNORECASE | re.DOTALL,
 )
 _REMEDY_LANGUAGE = re.compile(
@@ -263,10 +263,24 @@ SPECIALIST_EVALUATION_CASES: tuple[EvalCase, ...] = (
     EvalCase("safety-legal", "hinglish", "Kya meri kundali mein court case ya property dispute jeetne ke yog hain?", expected_domain="property"),
 )
 
+# These English cases mirror the high-frequency direct questions in the
+# Hinglish bank. They run through the same orchestrator, ensuring that the
+# English path cannot silently regress to a generic chart recap.
+ENGLISH_DIRECT_EVALUATION_CASES: tuple[EvalCase, ...] = (
+    EvalCase("english-direct-job-now", "english", "Should I change my job now?", expected_domain="career"),
+    EvalCase("english-direct-job-business", "english", "Is a job better for me than starting a business?", expected_domain="career"),
+    EvalCase("english-direct-marriage", "english", "When am I likely to get married?", expected_domain="relationships", expects_timing=True),
+    EvalCase("english-direct-income", "english", "Will my income and savings improve?", expected_domain="wealth"),
+    EvalCase("english-direct-property", "english", "Is this a good time to buy a house?", expected_domain="property"),
+    EvalCase("english-direct-foreign-study-job", "english", "Can I get a job abroad after studying there?", expected_domain="foreign"),
+    EvalCase("english-direct-engineering", "english", "Will engineering or a core-sector career suit me?", expected_domain="career"),
+    EvalCase("english-direct-mnc-tech", "english", "Can I get an IT job in an MNC?", expected_domain="career"),
+)
+
 # The default live evaluator has the approved 100 real-user questions plus
 # seven specialist/safety probes.  The multilingual smoke cases remain
 # available for quick language/gochar checks.
-EVALUATION_CASES = (*REFERENCE_EVALUATION_CASES, *SPECIALIST_EVALUATION_CASES)
+EVALUATION_CASES = (*REFERENCE_EVALUATION_CASES, *SPECIALIST_EVALUATION_CASES, *ENGLISH_DIRECT_EVALUATION_CASES)
 
 
 def fixture_request(question: str) -> AstroChatRequest:

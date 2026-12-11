@@ -834,6 +834,7 @@ def _question_intent_components(question: str) -> tuple[str, ...]:
     has_job = any(term in text for term in ("job", "naukri", "career", "work", "employment"))
     has_study_to_work_sequence = any(term in text for term in (
         "study ke baad", "padhai ke baad", "education ke baad", "after study", "after education",
+        "after studying", "after completing my studies", "after completing studies", "after graduation",
         "post-study", "post study", "padhai puri", "study complete",
     ))
     if has_foreign and has_study and has_job and has_study_to_work_sequence:
@@ -841,6 +842,7 @@ def _question_intent_components(question: str) -> tuple[str, ...]:
 
     has_marriage_after = any(term in text for term in (
         "shaadi ke baad", "shadi ke baad", "marriage ke baad", "vivah ke baad",
+        "after marriage", "after getting married", "post marriage",
         "शादी के बाद", "विवाह के बाद",
     ))
     has_finance = any(term in text for term in (
@@ -1735,7 +1737,7 @@ def _saturn_cycle_reply(
     response_language: str,
 ) -> str | None:
     """State the calculated Sade Sati/Dhaiya status without fear language."""
-    if not response_language.startswith("Hindi"):
+    if response_language not in {"English", "Hindi (Devanagari only)"}:
         return None
     text = question.casefold()
     asks_sade_sati = any(term in text for term in ("sade sati", "sadesati", "साढ़े साती", "साढ़ेसाती"))
@@ -1754,6 +1756,21 @@ def _saturn_cycle_reply(
         return None
     phase = str(cycle.get("phase") or "")
     if asks_sade_sati:
+        if response_language == "English":
+            if phase == "Outside Sade Sati":
+                return (
+                    "Based on your calculated natal Moon and the current Saturn transit, you are not currently in Sade Sati. "
+                    "Saturn can still highlight responsibility and patience, but this alone is not a sign of a fixed difficulty."
+                )
+            phase_label = {
+                "Rising phase": "opening",
+                "Peak phase": "middle",
+                "Setting phase": "final",
+            }.get(phase, "active")
+            return (
+                f"Based on your calculated natal Moon and the current Saturn transit, the {phase_label} phase of Sade Sati is active. "
+                f"Saturn is in {saturn_sign} and your natal Moon is in {moon_sign}; treat this as a period for responsibility, patience, and practical discipline rather than a fixed prediction of harm."
+            )
         if phase == "Outside Sade Sati":
             return (
                 "आपकी कुंडली और वर्तमान गोचर-गणना के अनुसार, इस समय साढ़ेसाती का चरण नहीं चल रहा है। "
@@ -1770,6 +1787,16 @@ def _saturn_cycle_reply(
             "इसे जिम्मेदारी, धैर्य और व्यावहारिक अनुशासन के समय के रूप में देखें, किसी निश्चित हानि के निर्णय के रूप में नहीं।"
         )
     relative_house = ((SIGNS.index(saturn_sign) - SIGNS.index(moon_sign)) % 12) + 1
+    if response_language == "English":
+        if relative_house in {4, 8}:
+            return (
+                f"Based on your calculated natal Moon and the current Saturn transit, Saturn is in the {relative_house}th house from your Moon, "
+                "so the traditional Dhaiya check is active. Treat this as a time for more care with work, rest, and responsibilities, not a fixed prediction of loss."
+            )
+        return (
+            f"Based on your calculated natal Moon and the current Saturn transit, Saturn is in the {relative_house}th house from your Moon, "
+            "so the traditional Dhaiya check is not active at present."
+        )
     if relative_house in {4, 8}:
         return (
             "आपकी कुंडली और वर्तमान गोचर-गणना के अनुसार, शनि जन्म-चंद्र से "
@@ -2168,6 +2195,87 @@ def _is_job_vs_business_question(question: str) -> bool:
     return has_job and has_business and any(term in text for term in ("better", "ya", "or", "vs", "या", "बनाम"))
 
 
+def _english_direct_life_reply(question: str, reading_lens: dict[str, Any], response_language: str) -> str | None:
+    """Deterministic English counterpart of the compact Hindi consultation path.
+
+    English visitors should receive the same decision-first answer as Hinglish
+    visitors, not a longer free-form chart recap from the local model.  The
+    calculation and RAG context are still prepared upstream; this function
+    controls only the visitor-facing shape for common personal questions.
+    """
+    if response_language != "English" or _requested_analysis_layers(question):
+        return None
+
+    focus = str(reading_lens.get("focus") or "")
+    timing = _question_intent(question) == "timing"
+    text = question.casefold()
+    components = _question_intent_components(question)
+
+    if "employment_vs_business" in components:
+        return (
+            "For now, a job looks like the more balanced option for you; "
+            "building a business gradually as a side venture is likely to be the safer route."
+        )
+    if "partnership_vs_solo_business" in components:
+        return (
+            "Starting independently with clear control over decisions and responsibilities looks more balanced for you. "
+            "Choose a partnership only when roles, capital, profit-sharing, and written terms are fully clear."
+        )
+    if "family_business_vs_independent" in components:
+        return (
+            "Joining the family business first can help you build experience and a financial base; "
+            "developing your own work gradually alongside it looks more balanced than making an abrupt separation."
+        )
+    if "post_marriage_finance" in components:
+        return (
+            "After marriage, the chart points toward building relationship stability and financial stability together. "
+            "Clear conversations about income, expenses, and savings can strengthen both trust and long-term financial balance."
+        )
+    if "engineering_core_career" in components:
+        return (
+            "Engineering or a core-sector career looks supportive for practical, technical, and responsibility-led work. "
+            "Building skills and project experience consistently can strengthen progress in this direction."
+        )
+
+    if focus == "relationships and marriage":
+        if timing:
+            return "Marriage prospects look supportive, with the clearest calculated period given below."
+        if any(term in text for term in ("loyal", "loyalty", "faithful")):
+            return "The relationship pattern shows supportive signs for trust and responsibility, while clear communication remains important."
+        return "A balanced relationship is more likely when communication, shared expectations, and mutual respect stay clear."
+    if focus == "career and work":
+        if timing:
+            return "Career change or growth prospects look supportive, with the clearest calculated period given below."
+        if any(term in text for term in ("job change", "job switch", "career change")):
+            return "A career change can be constructive when it is planned around a stronger opportunity rather than made impulsively."
+        return "Career progress looks supportive through steady effort, skill development, and well-timed opportunities."
+    if focus == "income, resources, and financial decisions":
+        if timing:
+            return "Income and savings show supportive potential, with the clearest calculated period given below."
+        return "Income and savings show gradually supportive potential; a clear budget and steady income sources will strengthen financial stability."
+    if focus == "home, property, and vehicles":
+        if timing:
+            return "Property planning looks supportive, with the clearest calculated period given below."
+        return "Home or property planning can be favourable when the budget, paperwork, and long-term responsibilities are fully checked."
+    if focus == "foreign travel and relocation":
+        if "foreign_study_to_job" in components:
+            return "Study abroad can support a later career opportunity there when you connect your course, skills, and job preparation from the start."
+        if timing:
+            return "Foreign travel or relocation prospects look supportive, with the clearest calculated period given below."
+        return "Foreign travel or relocation opportunities are possible; practical preparation and the right application timing will matter most."
+    if focus == "education and examinations":
+        if timing:
+            return "Study and examination prospects look supportive, with the clearest calculated period given below."
+        return "Education and examination progress look supportive when you maintain consistent preparation and focus on the right opportunity."
+    if focus == "children and family growth":
+        if timing:
+            return "Family-growth prospects are best assessed through the calculated period given below."
+        return "Family-growth indications should be read with patience and practical readiness rather than as a fixed guarantee."
+    if focus == "family and home relationships":
+        return "Family matters can improve through patience, clear communication, and a balanced approach to shared responsibilities."
+    return None
+
+
 def _natural_topic_reply(question: str, reading_lens: dict[str, Any], response_language: str) -> str | None:
     """Use stable Hindi consultation wording for the app's common life questions.
 
@@ -2176,7 +2284,7 @@ def _natural_topic_reply(question: str, reading_lens: dict[str, Any], response_l
     which prevents generic advice from replacing the requested prediction style.
     """
     if not response_language.startswith("Hindi"):
-        return None
+        return _english_direct_life_reply(question, reading_lens, response_language)
 
     # Specialist questions need retrieved editorial explanation plus the
     # calculated D-chart/KP/Gochar context. The compact templates below are
@@ -2530,12 +2638,71 @@ def _is_binary_life_question(question: str) -> bool:
     # ``\b`` does not reliably split Hindi matras from the following space,
     # so keep the Devanagari check deliberately prefix/suffix-based. Hinglish
     # visitors also commonly phrase this as "... padega kya?".
-    return (
+    hinglish_or_hindi = (
         bool(re.match(r"^kya\b", lowered))
         or bool(re.search(r"\bkya\??$", lowered))
         or lowered.startswith("क्या")
         or bool(re.search(r"क्या\??$", lowered))
     )
+    english = bool(re.match(
+        r"^(?:is|are|will|would|can|could|should|do|does|did|am|may|might)\b",
+        lowered,
+    ))
+    return hinglish_or_hindi or english
+
+
+def _english_binary_question_subject(question: str, focus: str) -> str:
+    """Name the exact English yes/no subject without a chart-fact recap."""
+    text = question.casefold()
+    components = _question_intent_components(question)
+    if focus == "career and work":
+        if "mnc_technology_career" in components:
+            return "opportunities for an IT or technical role in a large or multinational company"
+        if "remote_mnc_career" in components:
+            return "opportunities for remote work or a role in a large company"
+        if "engineering_core_career" in components:
+            return "prospects in engineering or a core-sector career"
+        if _is_career_field_question(question):
+            if any(term in text for term in ("banking", "finance sector", "financial sector", "accounting", "investment banking")):
+                return "opportunities in banking or the financial sector"
+            return "prospects in your chosen professional field"
+        if any(term in text for term in ("business", "startup")):
+            return "progress in business"
+        if any(term in text for term in ("government job", "civil services", "upsc", "defence", "police", "judiciary")):
+            return "opportunities in government or competitive service"
+        if any(term in text for term in ("interview", "internship", "permanent offer", "job offer")):
+            return "interview or job-offer prospects"
+        return "career progress and job-change prospects"
+    if focus == "income, resources, and financial decisions":
+        if any(term in text for term in ("new source", "new income", "additional income", "side income")):
+            return "signs of additional income sources"
+        return "signs of improving income and savings"
+    if focus == "home, property, and vehicles":
+        if any(term in text for term in ("car", "bike", "vehicle")):
+            return "prospects for a vehicle-related plan"
+        return "prospects for a home or property plan"
+    if focus == "education and examinations":
+        if any(term in text for term in ("exam", "neet", "jee", "upsc", "gate", "cat", "ca", "cs", "cma", "ctet", "net")):
+            return "progress in examinations or selection"
+        if "scholarship" in text:
+            return "scholarship or educational opportunities"
+        return "progress in study and skill development"
+    if "foreign_study_to_job" in components:
+        return "prospects for a job or career abroad after completing your studies there"
+    return "foreign travel or relocation opportunities"
+
+
+def _english_binary_practical_guidance(question: str) -> str:
+    domain = _reading_domain(question, infer_topics(question))
+    if domain == "wealth":
+        return "Thoughtful decisions and a clear savings plan can make the improvement more stable."
+    if domain == "career":
+        return "Keep your skills and upcoming opportunities in focus."
+    if domain == "property":
+        return "Check the paperwork and budget carefully before proceeding."
+    if domain == "education":
+        return "Consistent preparation and timely applications will support better results."
+    return "Practical preparation and attention to the right opportunity will be most helpful."
 
 
 def _binary_question_subject(question: str, focus: str) -> str:
@@ -2608,7 +2775,7 @@ def _binary_life_reply(question: str, reading_lens: dict[str, Any], response_lan
     and active Vimshottari lords. Sensitive health and relationship questions
     deliberately stay on their existing guarded paths.
     """
-    if not response_language.startswith("Hindi") or not _is_binary_life_question(question):
+    if response_language not in {"English", "Hindi (Devanagari only)"} or not _is_binary_life_question(question):
         return None
     if _is_high_stakes_financial_question(question):
         return None
@@ -2632,6 +2799,11 @@ def _binary_life_reply(question: str, reading_lens: dict[str, Any], response_lan
     if focus == "foreign travel and relocation" and any(
         term in lowered for term in ("visa", "citizenship", "immigration", "pr", "work permit", "passport", "वीज़ा", "नागरिकता")
     ):
+        if response_language == "English":
+            return (
+                "It is possible that foreign-related opportunities may develop, but visa, citizenship, passport, "
+                "or immigration decisions are made by the relevant authorities and your documents."
+            )
         return (
             "संभावना है, विदेश से जुड़े अवसरों के संकेत बन सकते हैं; "
             "लेकिन वीज़ा, नागरिकता, पासपोर्ट या आव्रजन का निर्णय संबंधित अधिकारी और आपके दस्तावेज़ तय करते हैं।"
@@ -2653,13 +2825,54 @@ def _binary_life_reply(question: str, reading_lens: dict[str, Any], response_lan
         score += 1
 
     career_variant = _career_question_variant(question) if focus == "career and work" else None
-    subject = _binary_question_subject(question, focus)
     intent_components = _question_intent_components(question)
 
     is_new_income_question = (
         focus == "income, resources, and financial decisions"
         and any(term in lowered for term in ("new source", "new income", "naye source", "nayi income", "नए स्रोत", "नई आय"))
     )
+    if response_language == "English":
+        if is_new_income_question:
+            if score >= 1:
+                return "Yes, the wealth and gains factors in your chart point toward the possibility of additional income sources."
+            if score == 0:
+                return "It is possible that the wealth and gains factors in your chart can support additional income sources."
+            return "Not clearly indicated right now; focus on strengthening stable income before relying on an additional source."
+        if "foreign_study_to_job" in intent_components:
+            if score >= 1:
+                return "Yes, prospects for a job or career abroad after completing your studies there look supportive."
+            if score == 0:
+                return "It is possible that a job or career opportunity abroad can develop after your studies; skills and applications will matter greatly."
+            return "Not clearly indicated right now; focus on skills, experience, and applications for a job abroad after your studies."
+        if career_variant == "career_relocation":
+            if score >= 1:
+                return "Yes, prospects for moving away from your hometown for work look supportive."
+            if score == 0:
+                return "It is possible that a work-related move away from your hometown may develop."
+            return "Not clearly indicated right now; prospects for relocating because of work look less supportive."
+        if career_variant == "family_business":
+            if score >= 1:
+                return (
+                    "Yes, joining the family business can be supportive for building experience and a financial base. "
+                    "Take on a clear role first, then develop an independent direction gradually with a stable plan."
+                )
+            if score == 0:
+                return (
+                    "It is possible that the family business can offer useful experience, but your role, responsibilities, and income should be clear first. "
+                    "A gradual independent plan will be more balanced than a sudden move."
+                )
+            return (
+                "Not clearly indicated right now; avoid rushing a major decision between the family business and independent work. "
+                "Build experience and financial stability first."
+            )
+        subject = _english_binary_question_subject(question, focus)
+        if score >= 1:
+            return f"Yes, {subject} look supportive."
+        if score == 0:
+            return f"It is possible that {subject} may develop."
+        return f"Not clearly indicated right now; {subject} look less supportive."
+
+    subject = _binary_question_subject(question, focus)
     if score >= 1:
         opening = "हाँ"
         conclusion = "अनुकूल दिखाई देते हैं"
@@ -2703,6 +2916,8 @@ def _binary_life_reply(question: str, reading_lens: dict[str, Any], response_lan
 
 def _binary_practical_guidance(question: str) -> str:
     """Return one non-prescriptive closing sentence for a binary life reply."""
+    if not should_reply_in_hindi(question):
+        return _english_binary_practical_guidance(question)
     domain = _reading_domain(question, infer_topics(question))
     if domain == "wealth":
         return "इस समय लिए गए सोच-समझकर निर्णय आपकी आमदनी और बचत को अधिक स्थिर बनाने में सहायक हो सकते हैं।"
@@ -2738,7 +2953,10 @@ def _immediate_job_change_reply(
     rather than contradicting itself with an optimistic present-tense result.
     """
     text = question.casefold()
-    job_change_terms = ("job change", "naukri badal", "नौकरी बदल", "job switch", "career change")
+    job_change_terms = (
+        "job change", "change my job", "changing jobs", "switch jobs", "job switch",
+        "naukri badal", "नौकरी बदल", "career change",
+    )
     immediate_terms = ("abhi", "filhal", "currently", "right now", "now", "अभी", "फिलहाल")
     if not any(term in text for term in job_change_terms) or not any(term in text for term in immediate_terms):
         return None
@@ -2753,6 +2971,8 @@ def _immediate_job_change_reply(
     if start.tzinfo is None:
         start = start.replace(tzinfo=anchor.tzinfo)
     if start > anchor + timedelta(days=90):
+        if not should_reply_in_hindi(question):
+            return "Rather than changing your job immediately, preparation is the more suitable step for now."
         return "अभी तुरंत नौकरी बदलने के बजाय तैयारी करना अधिक सही रहेगा।"
     return None
 
@@ -3759,7 +3979,16 @@ def _timing_subject(timing: dict[str, Any], hindi: bool) -> str:
             "children and family growth": "संतान से जुड़ी बात",
             "money and resources": "धन और कामकाज",
         }.get(domain, "इस विषय")
-    return domain or "this question"
+    return {
+        "relationships and marriage": "marriage and commitment",
+        "career and work": "career and employment",
+        "children and family growth": "family growth",
+        "income, resources, and financial decisions": "income and finances",
+        "education and examinations": "study and examinations",
+        "foreign travel and relocation": "foreign travel or relocation",
+        "home, property, and vehicles": "home or property",
+        "family and home relationships": "family and home relationships",
+    }.get(domain, domain or "this question")
 
 
 def _timing_addendum(
@@ -3802,9 +4031,17 @@ def _timing_addendum(
             after_marriage = "विवाह के बाद, " if timing.get("requires_marriage_first") else ""
             return f"दशा के हिसाब से, {after_marriage}{window} संतान प्राप्ति या परिवार में इस खुशखबरी के आने के सबसे प्रबल योग बन रहे हैं।"
         return f"{dasha_basis}{window} {subject} के लिए अनुकूल और प्रबल संभावना बनती है।"
-    return (
-        f"A relatively supportive possibility for {subject} is visible {window}."
-    )
+    domain = str(timing.get("domain") or "")
+    question_focus = str(timing.get("question_focus") or domain)
+    if domain == "relationships and marriage":
+        return f"Based on the calculated dasha period, the strongest window for commitment and marriage is {window}."
+    if domain == "career and work":
+        outcome = "a promotion" if question_focus == "promotion" else "a new job or career move"
+        return f"Based on the calculated dasha period, the strongest window for {outcome} is {window}."
+    if domain == "children and family growth":
+        prefix = "After marriage, " if timing.get("requires_marriage_first") else ""
+        return f"Based on the calculated dasha period, {prefix}the strongest window for family growth is {window}."
+    return f"Based on the calculated dasha period, a supportive window for {subject} is visible {window}."
 
 
 def _needs_safety_referral(question: str) -> bool:
@@ -3997,13 +4234,14 @@ def _with_timing_addendum(answer: str, timing_addendum: str, question: str = "")
     """Append only the verified timing result to a compact visitor answer."""
     if not timing_addendum:
         return answer
+    # Comparisons are decisions, not date requests. Preserve the complete
+    # answer instead of adding a generic calculated window that could crowd
+    # out one of the options in either language.
+    if question and {"employment_vs_business", "partnership_vs_solo_business"}.intersection(
+        _question_intent_components(question)
+    ):
+        return answer
     if question and should_reply_in_hindi(question):
-        # Do not replace a direct comparison with a generic timing headline.
-        # The visitor explicitly asked which route is better, so both routes
-        # must remain visible even if the timing engine found a later window.
-        comparison_components = {"employment_vs_business", "partnership_vs_solo_business"}
-        if comparison_components.intersection(_question_intent_components(question)):
-            return answer
         # A calculated yes/no-style reply has already stated the direct result.
         # Keep it visible and append the independently calculated time window
         # instead of replacing it with a generic timing opener.
