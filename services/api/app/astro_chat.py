@@ -1139,12 +1139,13 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
         return "children"
     if _is_property_legal_dispute_question(question):
         return "legal"
-    # A legal “recovery case” is not a health-recovery question.  Resolve an
-    # explicit legal subject before the broad health vocabulary below.
-    if _is_legal_subject_question(question):
-        return "legal"
     if _is_relationship_subject_question(question):
         return "relationships"
+    # A legal “recovery case” is not a health-recovery question.  Resolve an
+    # explicit legal subject before the broad health vocabulary below, while
+    # keeping a marriage/divorce question in its primary relationship lens.
+    if _is_legal_subject_question(question):
+        return "legal"
     if _is_education_business_question(question):
         return "career"
     if _is_vehicle_primary_question(question):
