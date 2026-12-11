@@ -229,6 +229,45 @@ def test_dhaiya_and_dasha_date_questions_use_direct_calculated_dates():
     assert astro_chat._needs_transit("Meri dhaiya kab se kab tak chalegi?")
 
 
+def test_named_planet_transit_dates_keep_current_and_next_calculated_ranges():
+    context = {
+        "planet_transit_timeline": {
+            "reference_datetime": "2026-12-11T12:00:00+05:30",
+            "planets": {
+                "Jupiter": {
+                    "sign_cycles": [
+                        {"sign": "Gemini", "start": "2026-06-02T10:00:00+05:30", "end": "2027-06-14T10:00:00+05:30"},
+                        {"sign": "Cancer", "start": "2027-06-14T10:00:00+05:30", "end": "2028-07-03T10:00:00+05:30"},
+                    ],
+                },
+                "Rahu": {
+                    "sign_cycles": [
+                        {"sign": "Aquarius", "start": "2025-05-18T10:00:00+05:30", "end": "2026-12-05T10:00:00+05:30"},
+                        {"sign": "Capricorn", "start": "2026-12-05T10:00:00+05:30", "end": "2028-05-24T10:00:00+05:30"},
+                    ],
+                },
+            },
+        },
+    }
+    english = astro_chat._planetary_transit_dates_reply(
+        "When will Jupiter transit begin and end?", context, "English",
+    )
+    hindi = astro_chat._planetary_transit_dates_reply(
+        "guru aur rahu ka gochar kab se kab tak hai?", context, "Hindi (Devanagari only)",
+    )
+    rendered_hindi = _format_consultation_reply(
+        hindi or "", question="guru aur rahu ka gochar kab se kab tak hai?",
+    )
+
+    assert english == (
+        "Jupiter is transiting Gemini from 2 June 2026 to 14 June 2027; "
+        "its next sign transit is Cancer from 14 June 2027 to 3 July 2028."
+    )
+    assert hindi is not None and "गुरु" in hindi and "राहु" in hindi
+    assert "गुरु" in rendered_hindi and "राहु" in rendered_hindi
+    assert astro_chat._needs_transit("Rahu transit dates")
+
+
 def test_binary_templates_keep_exam_vehicle_and_visa_subjects_specific_and_safe():
     education_lens = {
         "focus": "education and examinations",

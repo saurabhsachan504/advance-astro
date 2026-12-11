@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 import httpx
 from fastapi import HTTPException
 
-from .advanced import SIGN_LORDS, gochar, kp_studio, kundli, saturn_cycle_timeline, vimshottari_dasha
+from .advanced import SIGN_LORDS, gochar, kp_studio, kundli, planet_transit_timeline, saturn_cycle_timeline, vimshottari_dasha
 from .astrology import SIGNS, VIMSHOTTARI_LORDS, VIMSHOTTARI_YEARS, calculate_chart
 from .config import Settings
 from .profile_ledger import chart_fingerprint, evidence_by_domain, load_evidence, save_evidence
@@ -1778,6 +1778,75 @@ def _asks_saturn_cycle(question: str) -> bool:
     return any(term in text for term in (
         "sade sati", "sadesati", "dhaiya", "साढ़े साती", "साढ़ेसाती", "ढैया", "ढइया",
     ))
+
+
+def _requested_transit_planets(question: str) -> tuple[str, ...]:
+    """Return the slow planets explicitly named in a date-oriented transit question."""
+    text = question.casefold()
+    if any(term in text for term in ("dasha", "mahadasha", "antardasha", "दशा", "महादशा", "अंतरदशा")):
+        return ()
+    date_terms = (
+        "transit", "gochar", "when", "from", "until", "till", "start", "end", "date", "dates", "period", "current", "next",
+        "kab", "kab se", "kab tak", "shuru", "khatam", "abhi", "agli", "गोचर", "कब", "कब से", "कब तक", "शुरू", "समाप्त", "वर्तमान", "अगला",
+    )
+    if not any(term in text for term in date_terms):
+        return ()
+    terms_by_planet = {
+        "Jupiter": ("jupiter", "guru", "गुरु", "बृहस्पति"),
+        "Saturn": ("saturn", "shani", "शनि"),
+        "Rahu": ("rahu", "राहु"),
+        "Ketu": ("ketu", "केतु"),
+    }
+    return tuple(name for name, terms in terms_by_planet.items() if any(term in text for term in terms))
+
+
+def _planetary_transit_dates_reply(question: str, chart_context: dict[str, Any], response_language: str) -> str | None:
+    """Render current and next sign-transit dates without a model recap."""
+    requested = _requested_transit_planets(question)
+    if not requested or response_language not in {"English", "Hindi (Devanagari only)"}:
+        return None
+    timeline = chart_context.get("planet_transit_timeline")
+    if not isinstance(timeline, dict):
+        return None
+    try:
+        reference = datetime.fromisoformat(str(timeline["reference_datetime"]))
+    except (KeyError, TypeError, ValueError):
+        return None
+    planets = timeline.get("planets")
+    if not isinstance(planets, dict):
+        return None
+
+    hindi = response_language.startswith("Hindi")
+    replies: list[str] = []
+    for planet in requested:
+        details = planets.get(planet)
+        if not isinstance(details, dict) or not isinstance(details.get("sign_cycles"), list):
+            continue
+        current, upcoming, _ = _cycle_window_at_or_next(details["sign_cycles"], reference)
+        if current is None:
+            current = upcoming
+            upcoming = None
+        if current is None:
+            continue
+        sign = _hindi_term(str(current["sign"])) if hindi else str(current["sign"])
+        planet_name = _hindi_term(planet) if hindi else planet
+        start = _format_exact_timing_date(str(current["start"]), hindi)
+        end = _format_exact_timing_date(str(current["end"]), hindi)
+        if upcoming is not None:
+            next_sign = _hindi_term(str(upcoming["sign"])) if hindi else str(upcoming["sign"])
+            next_start = _format_exact_timing_date(str(upcoming["start"]), hindi)
+            next_end = _format_exact_timing_date(str(upcoming["end"]), hindi)
+            if hindi:
+                replies.append(f"{planet_name} का वर्तमान गोचर {sign} राशि में {start} से {end} तक है; अगला गोचर {next_sign} राशि में {next_start} से {next_end} तक रहेगा।")
+            else:
+                replies.append(f"{planet_name} is transiting {sign} from {start} to {end}; its next sign transit is {next_sign} from {next_start} to {next_end}.")
+        elif hindi:
+            replies.append(f"{planet_name} का गोचर {sign} राशि में {start} से {end} तक है।")
+        else:
+            replies.append(f"{planet_name} is transiting {sign} from {start} to {end}.")
+    if not replies:
+        return None
+    return ("उत्तर: " if hindi else "") + " ".join(replies)
 
 
 def _dasha_period_reply(question: str, chart_context: dict[str, Any], response_language: str) -> str | None:
@@ -3815,6 +3884,8 @@ def _calculation_summary(
 
 
 def _needs_transit(question: str) -> bool:
+    if _requested_transit_planets(question):
+        return True
     if _question_intent(question) == "timing":
         return True
     text = question.lower()
@@ -4345,6 +4416,13 @@ def _format_consultation_reply(
             body = re.sub(r"^आपकी कुंडली और ग्रह-दशा के अनुसार,?\s*", "", body)
             body = f"उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, {body}".strip()
             return f"{calculation_summary}\n\n{body}".strip() if calculation_summary else body
+        # A named multi-planet transit request must retain every requested
+        # planet; taking only the first sentence would silently drop Rahu or
+        # Ketu after correctly calculating it.
+        if question and _requested_transit_planets(question):
+            body = re.sub(r"^(?:उत्तर\s*:\s*)", "", body).strip()
+            body = f"उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, {body}".strip()
+            return f"{calculation_summary}\n\n{body}".strip() if calculation_summary else body
         direct_sentence = next(
             (part.strip() for part in re.split(r"(?<=[।.!?])\s+", body) if part.strip()),
             body,
@@ -4621,6 +4699,14 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
                 # A live status is still safe to show if the optional longer
                 # timeline cannot be calculated for an unusual profile.
                 logger.warning("Saturn-cycle timeline calculation failed", exc_info=True)
+        requested_transit_planets = _requested_transit_planets(request.question)
+        if requested_transit_planets:
+            try:
+                chart_context["planet_transit_timeline"] = planet_transit_timeline(
+                    transit_request, settings, requested_transit_planets,
+                )
+            except Exception:
+                logger.warning("Planet transit timeline calculation failed", exc_info=True)
 
     response_language = _response_language(request.question)
     passages = await _knowledge_context(request.question, settings)
@@ -4658,6 +4744,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     direct_answer = (
         functional_planet_reply
         or _dasha_period_reply(request.question, chart_context, response_language)
+        or _planetary_transit_dates_reply(request.question, chart_context, response_language)
         or _saturn_cycle_reply(request.question, chart_context, response_language)
         or _yoga_dosha_chat_reply(request.question, chart_context, response_language)
         or _specialist_hindi_reply(

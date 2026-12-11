@@ -686,6 +686,101 @@ def saturn_cycle_timeline(
     }
 
 
+def planet_transit_timeline(
+    request: TransitRequest,
+    settings: Settings,
+    planet_names: tuple[str, ...],
+    *,
+    past_years: int = 5,
+    future_years: int = 5,
+) -> dict:
+    """Calculate current and next sidereal sign-transit date ranges.
+
+    Jupiter, Saturn, Rahu and Ketu are evaluated directly from Swiss
+    Ephemeris.  Ketu is derived as the point opposite the calculated Rahu
+    node.  Raw ingress fragments are retained and nearby same-sign
+    retrograde re-entries are combined for the visitor-facing date period.
+    """
+    valid_names = tuple(dict.fromkeys(name for name in planet_names if name in {"Jupiter", "Saturn", "Rahu", "Ketu"}))
+    if not valid_names:
+        return {"reference_datetime": None, "planets": {}}
+
+    timezone = ZoneInfo(request.timezone)
+    reference = (request.transit_datetime or datetime.now(timezone).replace(tzinfo=None)).replace(tzinfo=None)
+    start = reference - timedelta(days=past_years * 366)
+    finish = reference + timedelta(days=future_years * 366)
+    swe.set_sid_mode(swe.SIDM_LAHIRI)
+    flags = swe.FLG_SWIEPH | swe.FLG_SIDEREAL
+
+    def sign_at(planet_name: str, local_time: datetime) -> int:
+        jd = _at_datetime_jd(local_time, request.timezone, settings)
+        if planet_name == "Ketu":
+            longitude = (swe.calc_ut(jd, PLANETS["Rahu"], flags)[0][0] + 180) % 360
+        else:
+            longitude = swe.calc_ut(jd, PLANETS[planet_name], flags)[0][0] % 360
+        return int(longitude // 30)
+
+    def boundary_after(planet_name: str, before: datetime, after: datetime, prior: int) -> datetime:
+        low, high = before, after
+        while high - low > timedelta(hours=1):
+            midpoint = low + (high - low) / 2
+            if sign_at(planet_name, midpoint) == prior:
+                low = midpoint
+            else:
+                high = midpoint
+        rounded = high.replace(minute=0, second=0, microsecond=0)
+        return rounded if rounded == high else rounded + timedelta(hours=1)
+
+    def timeline_for(planet_name: str) -> dict:
+        # Seven days catches every sign ingress for these slow planets and
+        # nodes while avoiding a costly daily scan for every chat request.
+        scan_days = 7
+        segments: list[dict] = []
+        cursor = start
+        current_sign = sign_at(planet_name, cursor)
+        segment_start = cursor
+        while cursor < finish:
+            next_cursor = min(cursor + timedelta(days=scan_days), finish)
+            next_sign = sign_at(planet_name, next_cursor)
+            if next_sign != current_sign:
+                boundary = boundary_after(planet_name, cursor, next_cursor, current_sign)
+                segments.append({"sign": SIGNS[current_sign], "start": segment_start, "end": boundary})
+                segment_start, current_sign = boundary, sign_at(planet_name, boundary)
+            cursor = next_cursor
+        segments.append({"sign": SIGNS[current_sign], "start": segment_start, "end": finish})
+
+        raw_windows = [
+            {
+                "sign": item["sign"],
+                "start": item["start"].replace(tzinfo=timezone).isoformat(),
+                "end": item["end"].replace(tzinfo=timezone).isoformat(),
+            }
+            for item in segments
+        ]
+        cycles: list[dict] = []
+        for window in raw_windows:
+            if cycles:
+                previous_end = datetime.fromisoformat(str(cycles[-1]["end"]))
+                next_start = datetime.fromisoformat(str(window["start"]))
+                if cycles[-1]["sign"] == window["sign"] and next_start - previous_end <= timedelta(days=400):
+                    cycles[-1]["end"] = window["end"]
+                    cycles[-1]["entries"] += 1
+                    continue
+            cycles.append({**window, "entries": 1})
+
+        return {
+            "current_sign": SIGNS[sign_at(planet_name, reference)],
+            "raw_windows": raw_windows,
+            "sign_cycles": cycles,
+        }
+
+    return {
+        "reference_datetime": reference.replace(tzinfo=timezone).isoformat(),
+        "planets": {name: timeline_for(name) for name in valid_names},
+        "precision_notice": "Sign boundaries are scanned every seven days and narrowed to the first local hour after the calculated sidereal ingress.",
+    }
+
+
 def gochar_dashboard(request: GocharDashboardRequest, settings: Settings) -> dict:
     """Return a profile-based transit workspace for the next 7 or 30 local days.
 
