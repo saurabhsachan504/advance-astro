@@ -319,6 +319,7 @@ def test_step_three_timing_subjects_are_specific_and_health_legal_stay_safe():
 def test_legal_recovery_case_and_divorce_question_keep_their_primary_domains():
     assert _reading_domain("Mera check bounce recovery case kab solve hoga?", ()) == "legal"
     assert _reading_domain("Kya humari shaadi mein legal divorce case chalega ya mutual settlement hoga?", ()) == "relationships"
+    assert _reading_domain("Mere sasural aur mayke ke beech balance kaise banega?", ()) == "family"
 
 
 def test_binary_templates_keep_exam_vehicle_and_visa_subjects_specific_and_safe():

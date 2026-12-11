@@ -1135,6 +1135,10 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
         return "health"
     if _is_family_ceremony_question(question) or _is_family_child_foreign_question(question) or _is_family_member_health_question(question) or _is_inlaws_and_parents_question(question):
         return "family"
+    if any(_question_keyword_matches(lowered, term) for term in (
+        "sasural aur mayke", "sasural aur maayke", "sasural and mayke", "ससुराल और मायके",
+    )):
+        return "family"
     if _is_child_marriage_question(question):
         return "children"
     if _is_property_legal_dispute_question(question):
