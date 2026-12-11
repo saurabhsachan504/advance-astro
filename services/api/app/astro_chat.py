@@ -2136,7 +2136,7 @@ def _hindi_position_text(position: tuple[str, str, int] | None) -> str:
 _VEHICLE_COLOUR_GUIDANCE: dict[str, tuple[str, str]] = {
     "Sun": ("golden, warm orange, or red", "सुनहरा, वार्म ऑरेंज या लाल"),
     "Moon": ("white, silver, or pearl", "सफेद, सिल्वर या पर्ल"),
-    "Mars": ("red, maroon, or deep rust", "लाल, मैरून या गहरा रस्ट"),
+    "Mars": ("red or maroon", "लाल या मैरून"),
     "Mercury": ("green, olive, or light metallic green", "हरा, ऑलिव या हल्का मेटैलिक हरा"),
     "Jupiter": ("yellow, cream, or warm beige", "पीला, क्रीम या वार्म बेज"),
     "Venus": ("white, silver, pastel blue, or champagne", "सफेद, सिल्वर, पेस्टल ब्लू या शैम्पेन"),
@@ -2173,30 +2173,25 @@ def _vehicle_preference_reply(
     if response_language == "English":
         if "vehicle_colour_preference" in components:
             return (
-                f"For a vehicle colour, {english_colour} look more supportive in your chart, "
-                f"based on the fourth-house lord {lord}. Choose the final shade only after checking "
-                "visibility, safety, maintenance, and your own preference."
+                f"For you, {english_colour} is the more suitable vehicle-colour choice. "
+                f"This is based on the influence of {lord}, the lord of your fourth house for vehicles and comforts."
             )
         preferred = "a car" if car_is_better_fit else "a bike"
-        other = "a bike" if car_is_better_fit else "a car"
         return (
-            f"Between a bike and a car, {preferred} looks more suitable for you from the vehicle-comfort "
-            f"indications in your chart, led by the fourth-house lord {lord}. {other.title()} can still be the "
-            "better practical choice when daily travel, safety, parking, and budget point that way."
+            f"Between a bike and a car, {preferred} is more suitable for you. "
+            f"The fourth house and its lord {lord} support this choice for vehicle comfort and convenience."
         )
 
     if "vehicle_colour_preference" in components:
         return (
-            f"वाहन के रंग के लिए, आपकी कुंडली में चतुर्थ भाव के स्वामी {_hindi_term(lord)} की स्थिति के आधार पर "
-            f"{hindi_colour} रंग अधिक अनुकूल माने जा सकते हैं। अंतिम चुनाव सुरक्षा, सड़क पर स्पष्ट दिखने, "
-            "रखरखाव और आपकी अपनी पसंद देखकर करें।"
+            f"आपके लिए {hindi_colour} रंग की कार अधिक अनुकूल है। "
+            f"यह वाहन-सुख के चतुर्थ भाव के स्वामी {_hindi_term(lord)} के प्रभाव के आधार पर है।"
         )
     preferred = "कार" if car_is_better_fit else "बाइक"
     other = "बाइक" if car_is_better_fit else "कार"
     return (
-        f"आपकी कुंडली में वाहन-सुख के चतुर्थ भाव के स्वामी {_hindi_term(lord)} की स्थिति के आधार पर, "
-        f"फिलहाल {preferred} अधिक अनुकूल विकल्प दिखती है। {other} भी सही हो सकती है, यदि दैनिक यात्रा, "
-        "सुरक्षा, पार्किंग और बजट उसके पक्ष में हों।"
+        f"आपके लिए {other} की तुलना में {preferred} अधिक अनुकूल है। "
+        f"चतुर्थ भाव और उसके स्वामी {_hindi_term(lord)} के संकेत वाहन-सुख, आराम और सुविधा के लिए इसी विकल्प का समर्थन करते हैं।"
     )
 
 
