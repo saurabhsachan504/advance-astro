@@ -312,9 +312,17 @@ def test_lifetime_saturn_and_rahu_dasha_questions_list_all_calculated_periods():
 
     sade_sati = astro_chat._saturn_cycle_reply("List all my Sade Sati periods in my lifetime", context, "English")
     rahu_dasha = astro_chat._rahu_dasha_timeline_reply("When are all my Rahu Mahadasha periods?", context, "English")
+    hindi_sade_sati = astro_chat._saturn_cycle_reply("mere jeewan me sabhi sade sati ka time period batao", context, "Hindi (Devanagari only)")
+    rendered_hindi_sade_sati = _format_consultation_reply(
+        hindi_sade_sati or "", question="mere jeewan me sabhi sade sati ka time period batao",
+    )
+    one_rahu_context = {**context, "vimshottari_lifetime": {"periods": context["vimshottari_lifetime"]["periods"][:2]}}
+    single_rahu_dasha = astro_chat._rahu_dasha_timeline_reply("meri Rahu Mahadasha kab kab aayi/aaegi?", one_rahu_context, "Hindi (Devanagari only)")
 
     assert sade_sati is not None and "1. 1 February 1995 to 1 July 2002" in sade_sati and "2. 29 March 2025 to 3 June 2032" in sade_sati
     assert rahu_dasha is not None and "15 August 2012 to 15 August 2030" in rahu_dasha and "15 August 2132 to 15 August 2150" in rahu_dasha
+    assert hindi_sade_sati is not None and rendered_hindi_sade_sati == hindi_sade_sati
+    assert single_rahu_dasha is not None and "एक ही बार" in single_rahu_dasha
 
 
 def test_rahu_kaal_distinguishes_daily_panchang_from_personal_cycles(monkeypatch):

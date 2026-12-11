@@ -2049,7 +2049,11 @@ def _rahu_dasha_timeline_reply(
         for item in rahu_periods
     ]
     if hindi:
+        if len(items) == 1:
+            return "उत्तर: जन्म से 120 वर्ष की गणना-सीमा में राहु की महादशा एक ही बार आती है: " + items[0] + "।"
         return "उत्तर: जन्म से 120 वर्ष की गणना-सीमा में राहु की महादशा के चरण ये हैं: " + "; ".join(items) + "।"
+    if len(items) == 1:
+        return "Across the birth-to-age-120 calculation horizon, Rahu mahadasha occurs once: " + items[0] + "."
     return "Across the birth-to-age-120 calculation horizon, your Rahu mahadasha periods are: " + "; ".join(items) + "."
 
 
@@ -4986,6 +4990,20 @@ def _format_consultation_reply(
     # language, direct opening, city and time window, so the generic Hindi
     # formatter must not add a second "आपकी कुंडली..." prefix around it.
     if _is_calculated_muhurat_reply(body):
+        if _contains_devanagari(body):
+            return f"उत्तर: {body}".strip()
+        return body
+
+    # These replies are already fully calculated, visitor-facing timelines.
+    # Do not run a numbered list through the generic Hindi formatter: it
+    # treats the first `1.` as a sentence boundary and silently drops the
+    # remaining life-cycle dates. Rahu Kaal is likewise a local Panchang fact,
+    # rather than a natal-chart reply that needs the generic opening.
+    if question and (
+        _asks_lifetime_saturn_timeline(question)
+        or _asks_rahu_dasha_timeline(question)
+        or _asks_daily_rahu_kaal(question)
+    ):
         if _contains_devanagari(body):
             return f"उत्तर: {body}".strip()
         return body
