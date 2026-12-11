@@ -52,6 +52,66 @@ EVENT_FAVOURABLE = {
     "griha_pravesh": {"Amrit", "Shubh", "Labh"},
     "vehicle_purchase": {"Amrit", "Shubh", "Labh", "Char"},
 }
+
+# A transparent, conservative event screen layered on top of Choghadiya.  The
+# values are deliberately declared in code instead of being hidden behind a
+# generic "auspicious" score.  They are a shared baseline only: regional
+# Panchang, family practice, tara-bala, lagna shuddhi and a priest's selected
+# tradition can legitimately use additional or different rules.
+#
+# Tithis are stored by name-number (1..15) and therefore apply in either
+# Paksha. Weekdays use Python's Monday=0 through Sunday=6 convention.
+MUHURAT_EVENT_RULES = {
+    "marriage": {
+        "nakshatras": {"Rohini", "Mrigashira", "Uttara Phalguni", "Hasta", "Chitra", "Anuradha", "Uttara Ashadha", "Uttara Bhadrapada", "Revati"},
+        "tithis": {2, 3, 5, 6, 7, 10, 11, 12, 13},
+        "weekdays": {0, 2, 3, 4},
+        "preferred_nakshatras": {"Rohini", "Uttara Phalguni", "Uttara Bhadrapada", "Revati"},
+        "preferred_weekdays": {3, 4},
+    },
+    "griha_pravesh": {
+        "nakshatras": {"Rohini", "Mrigashira", "Uttara Phalguni", "Hasta", "Chitra", "Anuradha", "Uttara Ashadha", "Uttara Bhadrapada", "Revati"},
+        "tithis": {2, 3, 5, 6, 7, 10, 11, 12, 13},
+        "weekdays": {0, 2, 3, 4},
+        "preferred_nakshatras": {"Rohini", "Uttara Phalguni", "Uttara Ashadha", "Uttara Bhadrapada", "Revati"},
+        "preferred_weekdays": {0, 3, 4},
+    },
+    "property_purchase": {
+        "nakshatras": {"Rohini", "Mrigashira", "Uttara Phalguni", "Hasta", "Anuradha", "Uttara Ashadha", "Uttara Bhadrapada", "Revati"},
+        "tithis": {2, 3, 5, 6, 7, 10, 11, 12, 13},
+        "weekdays": {0, 2, 3, 4},
+        "preferred_nakshatras": {"Rohini", "Uttara Phalguni", "Uttara Ashadha", "Uttara Bhadrapada"},
+        "preferred_weekdays": {3, 4},
+    },
+    "vehicle_purchase": {
+        "nakshatras": {"Ashwini", "Rohini", "Mrigashira", "Punarvasu", "Pushya", "Hasta", "Chitra", "Swati", "Anuradha", "Shravana", "Dhanishta", "Shatabhisha", "Revati"},
+        "tithis": {1, 2, 3, 5, 6, 7, 8, 10, 11, 12, 13, 15},
+        "weekdays": {0, 2, 3, 4, 5, 6},
+        "preferred_nakshatras": {"Punarvasu", "Pushya", "Swati", "Shravana", "Dhanishta", "Shatabhisha"},
+        "preferred_weekdays": {0, 2, 4, 5},
+    },
+    "business_launch": {
+        "nakshatras": {"Ashwini", "Rohini", "Mrigashira", "Punarvasu", "Pushya", "Uttara Phalguni", "Hasta", "Chitra", "Anuradha", "Uttara Ashadha", "Uttara Bhadrapada", "Revati"},
+        "tithis": {1, 2, 3, 5, 6, 7, 8, 10, 11, 13, 15},
+        "weekdays": {0, 2, 3, 4, 5},
+        "preferred_nakshatras": {"Pushya", "Uttara Phalguni", "Anuradha", "Revati"},
+        "preferred_weekdays": {2, 3, 4},
+    },
+    "travel": {
+        "nakshatras": {"Ashwini", "Mrigashira", "Punarvasu", "Pushya", "Hasta", "Anuradha", "Shravana", "Dhanishta", "Revati"},
+        "tithis": {2, 3, 5, 7, 10, 11, 13},
+        "weekdays": {0, 2, 3, 4, 5, 6},
+        "preferred_nakshatras": {"Ashwini", "Punarvasu", "Pushya", "Shravana", "Revati"},
+        "preferred_weekdays": {0, 2, 3, 4},
+    },
+    "naming_ceremony": {
+        "nakshatras": {"Ashwini", "Rohini", "Mrigashira", "Punarvasu", "Pushya", "Uttara Phalguni", "Hasta", "Swati", "Anuradha", "Shravana", "Dhanishta", "Shatabhisha", "Revati"},
+        "tithis": {2, 3, 5, 6, 7, 10, 11, 12, 13},
+        "weekdays": {0, 2, 3, 4},
+        "preferred_nakshatras": {"Pushya", "Rohini", "Hasta", "Shravana", "Revati"},
+        "preferred_weekdays": {0, 3, 4},
+    },
+}
 MUHURAT_EVENT_LABELS = {
     "marriage": "Marriage",
     "business_launch": "Business launch",
@@ -423,6 +483,59 @@ def _panchang_positions(day: date, request: CalendarRequest) -> tuple[float, flo
     return swe.calc_ut(jd, swe.SUN, flags)[0][0] % 360, swe.calc_ut(jd, swe.MOON, flags)[0][0] % 360
 
 
+def _panchang_factors_at(moment: datetime) -> dict[str, int | str]:
+    """Calculate tithi and Nakshatra at an exact local civil moment."""
+    utc = moment.astimezone(ZoneInfo("UTC"))
+    jd = swe.julday(
+        utc.year,
+        utc.month,
+        utc.day,
+        utc.hour + utc.minute / 60 + utc.second / 3600 + utc.microsecond / 3_600_000_000,
+    )
+    swe.set_sid_mode(swe.SIDM_LAHIRI)
+    flags = swe.FLG_SWIEPH | swe.FLG_SIDEREAL
+    sun = swe.calc_ut(jd, swe.SUN, flags)[0][0] % 360
+    moon = swe.calc_ut(jd, swe.MOON, flags)[0][0] % 360
+    tithi_number = int(((moon - sun) % 360) // 12) + 1
+    return {
+        "tithi_number": tithi_number,
+        "tithi_day": ((tithi_number - 1) % 15) + 1,
+        "nakshatra": NAKSHATRAS[int(moon // NAKSHATRA_SPAN)],
+    }
+
+
+def _event_window_screen(event: str, start: datetime, end: datetime) -> tuple[bool, dict[str, int | str], list[str], int]:
+    """Apply the declared event pack at both ends of a proposed time slot."""
+    rules = MUHURAT_EVENT_RULES[event]
+    # A tithi or Nakshatra changing inside a Choghadiya interval makes the
+    # whole interval unsuitable for this conservative baseline.  Checking one
+    # second before its end keeps the half-open [start, end) interval precise.
+    end_probe = end - timedelta(seconds=1)
+    start_factors = _panchang_factors_at(start)
+    end_factors = _panchang_factors_at(end_probe)
+    weekday = start.weekday()
+    stable_tithi = start_factors["tithi_number"] == end_factors["tithi_number"]
+    stable_nakshatra = start_factors["nakshatra"] == end_factors["nakshatra"]
+    checks = {
+        "weekday": weekday in rules["weekdays"],
+        "tithi": stable_tithi and start_factors["tithi_day"] in rules["tithis"],
+        "nakshatra": stable_nakshatra and start_factors["nakshatra"] in rules["nakshatras"],
+    }
+    rejected = [name for name, accepted in checks.items() if not accepted]
+    score = (
+        20 * int(start_factors["nakshatra"] in rules["preferred_nakshatras"])
+        + 10 * int(weekday in rules["preferred_weekdays"])
+        + int(start_factors["tithi_day"] in {2, 3, 5, 10, 11, 13})
+    )
+    factors: dict[str, int | str] = {
+        "weekday": weekday,
+        "tithi_number": int(start_factors["tithi_number"]),
+        "tithi_day": int(start_factors["tithi_day"]),
+        "nakshatra": str(start_factors["nakshatra"]),
+    }
+    return not rejected, factors, rejected, score
+
+
 def _next_eclipses(day: date, timezone: str) -> list[dict]:
     """Return the next global solar/lunar events when supported by ephemeris data."""
     jd = _date_to_jd(day, timezone)
@@ -467,6 +580,45 @@ def panchang(request: CalendarRequest) -> dict:
     }
 
 
+def _event_specific_window(
+    event: str,
+    window: dict,
+    rahu: dict,
+    calendar: dict,
+) -> dict | None:
+    """Return a fully screened event window or ``None`` with no hidden fallback."""
+    if window["name"] not in EVENT_FAVOURABLE[event]:
+        return None
+    if not (window["end"] <= rahu["start"] or window["start"] >= rahu["end"]):
+        return None
+    start = datetime.fromisoformat(window["start"])
+    end = datetime.fromisoformat(window["end"])
+    accepted, factors, _, event_score = _event_window_screen(event, start, end)
+    if not accepted:
+        return None
+    tithi_number = int(factors["tithi_number"])
+    return {
+        "date": start.date().isoformat(),
+        "start": window["start"],
+        "end": window["end"],
+        "name": window["name"],
+        "choghadiya": window["name"],
+        "tithi": {
+            "number": tithi_number,
+            "paksha": "Shukla" if tithi_number <= 15 else "Krishna",
+            "name": f"Tithi {factors['tithi_day']}",
+        },
+        "nakshatra": factors["nakshatra"],
+        "yoga": calendar["yoga"],
+        "event_score": event_score,
+        "rules": [
+            "event-favourable Choghadiya",
+            "outside Rahu Kaal",
+            "event-specific weekday, tithi and Nakshatra screen",
+        ],
+    }
+
+
 def panchang_month(request: CalendarMonthRequest) -> dict:
     """Return a location-aware monthly Panchang with transparent Muhurat availability."""
     start = request.month
@@ -477,8 +629,8 @@ def panchang_month(request: CalendarMonthRequest) -> dict:
         daily = panchang(CalendarRequest(date=cursor, timezone=request.timezone, latitude=request.latitude, longitude=request.longitude))
         rahu = daily["rahu_kaal"]
         favourable = [
-            window for window in daily["choghadiya"]["day"]
-            if window["name"] in EVENT_FAVOURABLE[request.event] and (window["end"] <= rahu["start"] or window["start"] >= rahu["end"])
+            screened for window in daily["choghadiya"]["day"]
+            if (screened := _event_specific_window(request.event, window, rahu, daily)) is not None
         ]
         days.append({
             "date": cursor.isoformat(), "weekday": cursor.strftime("%A"), "tithi": daily["tithi"], "nakshatra": daily["nakshatra"], "yoga": daily["yoga"],
@@ -489,7 +641,7 @@ def panchang_month(request: CalendarMonthRequest) -> dict:
     return {
         "month": start.isoformat(), "timezone": request.timezone, "event": request.event, "days": days,
         "request": {"timezone": request.timezone, "latitude": request.latitude, "longitude": request.longitude, "event": request.event},
-        "notice": "Muhurat highlights use the baseline event-favourable Choghadiya rule outside Rahu Kaal. Regional Panchang and family tradition rules are not included.",
+        "notice": "Muhurat highlights use declared event-specific weekday, tithi and Nakshatra screens, event-favourable Choghadiya, and Rahu Kaal exclusion. Regional Panchang and family tradition rules are not included.",
     }
 
 
@@ -1666,6 +1818,7 @@ def muhurat(request: MuhuratRequest) -> dict:
     end = request.end_date or request.date
     results = []
     days_with_windows: dict[str, int] = {}
+    rejected_windows = {"weekday": 0, "tithi": 0, "nakshatra": 0}
     day = request.date
     while day <= end:
         cal_request = CalendarRequest(date=day, timezone=request.timezone, latitude=request.latitude, longitude=request.longitude)
@@ -1674,17 +1827,18 @@ def muhurat(request: MuhuratRequest) -> dict:
         for window in calendar["choghadiya"]["day"]:
             if window["name"] not in EVENT_FAVOURABLE[request.event]:
                 continue
-            if window["end"] <= rahu["start"] or window["start"] >= rahu["end"]:
-                results.append({
-                    "date": day.isoformat(),
-                    "start": window["start"],
-                    "end": window["end"],
-                    "choghadiya": window["name"],
-                    "tithi": calendar["tithi"],
-                    "nakshatra": calendar["nakshatra"],
-                    "yoga": calendar["yoga"],
-                    "rules": ["event-favourable Choghadiya", "outside Rahu Kaal"],
-                })
+            if not (window["end"] <= rahu["start"] or window["start"] >= rahu["end"]):
+                continue
+            start_at = datetime.fromisoformat(window["start"])
+            end_at = datetime.fromisoformat(window["end"])
+            accepted, _, rejected, _ = _event_window_screen(request.event, start_at, end_at)
+            if not accepted:
+                for reason in rejected:
+                    rejected_windows[reason] += 1
+                continue
+            screened = _event_specific_window(request.event, window, rahu, calendar)
+            if screened is not None:
+                results.append(screened)
                 days_with_windows[day.isoformat()] = days_with_windows.get(day.isoformat(), 0) + 1
         day += timedelta(days=1)
     return {
@@ -1701,8 +1855,15 @@ def muhurat(request: MuhuratRequest) -> dict:
         "rules_applied": {
             "event_favourable_choghadiya": sorted(EVENT_FAVOURABLE[request.event]),
             "excluded": ["Rahu Kaal"],
+            "event_specific_screen": {
+                "weekday_numbers": sorted(MUHURAT_EVENT_RULES[request.event]["weekdays"]),
+                "tithi_days": sorted(MUHURAT_EVENT_RULES[request.event]["tithis"]),
+                "nakshatras": sorted(MUHURAT_EVENT_RULES[request.event]["nakshatras"]),
+                "check": "The full Choghadiya interval must remain within the event's declared tithi and Nakshatra screen.",
+                "rejected_window_counts": rejected_windows,
+            },
             "calculation": "Local sunrise and sunset from Swiss Ephemeris; Lahiri sidereal Panchang positions.",
         },
         "explanatory_pack": muhurat_pack(request.event),
-        "notice": "This finder is a traditional Panchang planning baseline, not a guarantee of success, safety, approval, or an outcome. Confirm the venue, local timezone, family or regional tradition, consent, contracts, and practical deadlines separately.",
+        "notice": "This finder applies a declared event-specific Panchang screen, not a complete traditional Muhurat judgement. It is not a guarantee of success, safety, approval, or an outcome. Confirm the venue, local timezone, family or regional tradition, consent, contracts, and practical deadlines separately.",
     }

@@ -1,6 +1,6 @@
 from datetime import date, datetime
 from app.astrology import PLANETS, calculate_chart, calculate_multi_system
-from app.advanced import BAV_EXPECTED_TOTALS, _akshavedamsha_sign, _bhamsa_sign, _chaturthamsha_sign, _drekkana_sign, _hora_sign, _khavedamsha_sign, _shashtiamsha_sign, _siddhamsha_sign, _trimshamsha_sign, _vimshopaka_relationship, _vimshamsha_sign, _whole_sign_house, gochar, gochar_dashboard, jaimini, kp_studio, kundli, matchmaking, panchang_month, prashna, strengths, varshaphal, vimshottari_dasha
+from app.advanced import BAV_EXPECTED_TOTALS, MUHURAT_EVENT_RULES, _akshavedamsha_sign, _bhamsa_sign, _chaturthamsha_sign, _drekkana_sign, _hora_sign, _khavedamsha_sign, _shashtiamsha_sign, _siddhamsha_sign, _trimshamsha_sign, _vimshopaka_relationship, _vimshamsha_sign, _whole_sign_house, gochar, gochar_dashboard, jaimini, kp_studio, kundli, matchmaking, panchang_month, prashna, strengths, varshaphal, vimshottari_dasha
 from app.advanced import muhurat
 from app.studios import astrocartography, numerology
 from app.nakshatra import nakshatra_studio
@@ -269,10 +269,23 @@ def test_muhurat_finder_returns_location_bound_range_windows_and_event_aliases()
     assert result["date_range"] == {"start": "2026-02-01", "end": "2026-02-03", "days": 3}
     assert result["location"]["timezone"] == "Asia/Kolkata"
     assert result["rules_applied"]["excluded"] == ["Rahu Kaal"]
+    assert result["rules_applied"]["event_specific_screen"]["nakshatras"]
+    assert result["rules_applied"]["event_specific_screen"]["tithi_days"]
     assert {item["date"] for item in result["daily_summary"]} <= {"2026-02-01", "2026-02-02", "2026-02-03"}
-    assert result["windows"]
     assert all("outside Rahu Kaal" in item["rules"] for item in result["windows"])
+    assert all("event-specific weekday, tithi and Nakshatra screen" in item["rules"] for item in result["windows"])
     assert all(item["date"] in {"2026-02-01", "2026-02-02", "2026-02-03"} for item in result["windows"])
+
+
+def test_muhurat_event_rule_packs_are_not_generic_copies():
+    home = MUHURAT_EVENT_RULES["griha_pravesh"]
+    vehicle = MUHURAT_EVENT_RULES["vehicle_purchase"]
+
+    assert "Uttara Bhadrapada" in home["nakshatras"]
+    assert "Shatabhisha" in vehicle["nakshatras"]
+    assert "Shatabhisha" not in home["nakshatras"]
+    assert 1 in vehicle["tithis"] and 1 not in home["tithis"]
+    assert vehicle["weekdays"] != home["weekdays"]
 
 
 def test_kundli_exposes_bilingual_divisional_explanatory_packs(tmp_path):

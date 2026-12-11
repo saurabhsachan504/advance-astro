@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 from fastapi import HTTPException
 
 import app.astro_chat as astro_chat
-from app.astro_chat import SYSTEM_PROMPT, _answer_shape, _apply_family_timing_sequence, _binary_life_reply, _clean_chat_markdown, _completion_max_tokens, _contains_devanagari, _context_budget, _english_fallback, _estimate_prompt_tokens, _filter_references_for_question, _first_paragraph_verified_facts, _fit_messages_to_context, _format_consultation_reply, _functional_planet_reply, _is_functional_planet_question, _is_partner_loyalty_question, _knowledge_context, _llm_failure_fallback, _model_chart_facts, _muhurat_dates_from_message, _muhurat_event_from_text, _muhurat_finder_guidance, _muhurat_followup_reply, _natural_topic_reply, _profile_life_context, _question_intent, _rank_timing_windows_with_transits, _reading_domain, _reference_category, _reference_section_label, _relationship_loyalty_reply, _requested_analysis_layers, _response_language, _retrieval_query, _specialist_hindi_reply, _timing_addendum, _timing_windows, _transit_support_for_candidate, _with_timing_addendum, answer_astro_question
+from app.astro_chat import SYSTEM_PROMPT, _answer_shape, _apply_family_timing_sequence, _best_muhurat_window, _binary_life_reply, _clean_chat_markdown, _completion_max_tokens, _contains_devanagari, _context_budget, _english_fallback, _estimate_prompt_tokens, _filter_references_for_question, _first_paragraph_verified_facts, _fit_messages_to_context, _format_consultation_reply, _functional_planet_reply, _is_functional_planet_question, _is_partner_loyalty_question, _knowledge_context, _llm_failure_fallback, _model_chart_facts, _muhurat_dates_from_message, _muhurat_event_from_text, _muhurat_finder_guidance, _muhurat_followup_reply, _natural_topic_reply, _profile_life_context, _question_intent, _rank_timing_windows_with_transits, _reading_domain, _reference_category, _reference_section_label, _relationship_loyalty_reply, _requested_analysis_layers, _response_language, _retrieval_query, _specialist_hindi_reply, _timing_addendum, _timing_windows, _transit_support_for_candidate, _with_timing_addendum, answer_astro_question
 from app.config import Settings
 from app.schemas import AstroChatRequest
 
@@ -55,6 +55,15 @@ def test_muhurat_event_detection_covers_each_supported_chat_event():
 def test_muhurat_followup_accepts_indian_and_iso_date_ranges():
     assert _muhurat_dates_from_message("Kanpur, 16-12-2026 to 31-12-2026") == (datetime(2026, 12, 16).date(), datetime(2026, 12, 31).date())
     assert _muhurat_dates_from_message("Kanpur, 2026-12-16") == (datetime(2026, 12, 16).date(), datetime(2026, 12, 16).date())
+
+
+def test_muhurat_chat_ranking_prefers_event_specific_score_before_choghadiya():
+    selected = _best_muhurat_window([
+        {"start": "2026-12-16T10:24:00+05:30", "end": "2026-12-16T11:48:00+05:30", "choghadiya": "Amrit", "event_score": 0},
+        {"start": "2026-12-18T10:24:00+05:30", "end": "2026-12-18T11:48:00+05:30", "choghadiya": "Labh", "event_score": 30},
+    ])
+
+    assert selected["start"] == "2026-12-18T10:24:00+05:30"
 
 
 def test_muhurat_followup_uses_prior_event_city_and_date_to_calculate(monkeypatch):

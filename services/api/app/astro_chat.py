@@ -2687,18 +2687,23 @@ def _muhurat_hindi_time_period(value: str, timezone: str) -> str:
 def _best_muhurat_window(windows: list[dict[str, Any]]) -> dict[str, Any]:
     """Select the strongest configured window without blindly using its date.
 
-    Choghadiya quality remains the primary transparent rule.  If several
-    windows have the same quality, choose the one closest to mid-morning,
-    then use chronology only as the final deterministic tie-breaker.  This
-    avoids presenting the first slot in a long range as inherently superior
-    merely because it appears first in the API response.
+    The event-specific Panchang score is primary when available, followed by
+    Choghadiya quality. If several windows remain tied, choose the one closest
+    to mid-morning, then use chronology only as the final deterministic
+    tie-breaker. This avoids presenting the first generic slot in a range as
+    inherently superior merely because it appears first in the API response.
     """
     priority = {"Amrit": 0, "Shubh": 1, "Labh": 2, "Char": 3}
 
-    def rank(item: dict[str, Any]) -> tuple[int, int, str]:
+    def rank(item: dict[str, Any]) -> tuple[int, int, int, str]:
         start = datetime.fromisoformat(str(item["start"]))
         minutes_from_mid_morning = abs((start.hour * 60 + start.minute) - (10 * 60 + 30))
-        return (priority.get(str(item.get("choghadiya")), 9), minutes_from_mid_morning, str(item["start"]))
+        return (
+            -int(item.get("event_score") or 0),
+            priority.get(str(item.get("choghadiya")), 9),
+            minutes_from_mid_morning,
+            str(item["start"]),
+        )
 
     return min(windows, key=rank)
 
@@ -2762,8 +2767,8 @@ async def _muhurat_followup_reply(
     windows = list(plan.get("windows") or [])
     if not windows:
         if reply_language == "English":
-            return "No configured local Panchang window was found in that range. Please try another date range of up to 31 days."
-        return "इस तारीख-सीमा में स्थानीय पंचांग के अनुसार कोई अनुकूल समय नहीं मिला। कृपया अधिकतम 31 दिनों की दूसरी तारीख-सीमा भेजें।"
+            return "No event-specific local Panchang window was found in that range after applying the weekday, tithi, Nakshatra, Choghadiya, and Rahu Kaal screen. Please try another date range of up to 31 days."
+        return "इस तारीख-सीमा में आयोजन-विशिष्ट वार, तिथि, नक्षत्र, चौघड़िया और राहु काल की जांच के बाद कोई अनुकूल समय नहीं मिला। कृपया अधिकतम 31 दिनों की दूसरी तारीख-सीमा भेजें।"
     best = _best_muhurat_window(windows)
     hindi = reply_language.startswith("Hindi")
     local_day, start_clock = _muhurat_local_datetime(str(best["start"]), str(location["timezone"]), hindi)

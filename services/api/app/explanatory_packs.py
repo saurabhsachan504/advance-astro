@@ -172,11 +172,11 @@ def muhurat_pack(event: str) -> dict[str, Any]:
     return {
         "title": "Muhurat planning pack",
         "title_hi": "मुहूर्त योजना पैक",
-        "included": ["event-favourable Choghadiya", "windows outside Rahu Kaal"],
-        "not_included": ["regional Panchang differences", "family or lineage rules", "full tithi/nakshatra/tara-bala selection", "personal practitioner judgement"],
+        "included": ["event-favourable Choghadiya", "windows outside Rahu Kaal", "event-specific weekday, tithi and Nakshatra screen"],
+        "not_included": ["regional Panchang differences", "family or lineage rules", "tara-bala", "lagna shuddhi", "personal practitioner judgement"],
         "reading_order": [
             f"Use the listed windows as a baseline for {event.replace('_', ' ')} planning.",
-            "Confirm local venue, timezone and date before relying on a window.",
+            "Confirm local venue, timezone, date, and family or regional rule set before relying on a window.",
             "Apply family, regional and professional requirements separately where they matter.",
         ],
         "limitations": "A listed window is not a guarantee of success, safety, acceptance, or a final traditional Muhurat judgement.",
