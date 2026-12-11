@@ -313,8 +313,8 @@ _QUESTION_PROFILES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("children", ("\u092c\u091a\u094d\u091a", "\u0938\u0902\u0924\u093e\u0928", "\u0917\u0930\u094d\u092d")),
     ("foreign", ("\u0935\u093f\u0926\u0947\u0936", "\u0935\u0940\u091c\u093e", "\u0928\u093e\u0917\u0930\u093f\u0915\u0924\u093e")),
     ("property", ("\u0938\u0902\u092a\u0924\u094d\u0924\u093f", "\u092e\u0915\u093e\u0928", "\u0918\u0930", "\u091c\u092e\u0940\u0928", "\u0917\u093e\u0921\u093c\u0940", "\u0935\u093e\u0939\u0928")),
-    ("education", ("\u092a\u0922\u093c\u093e\u0908", "\u092a\u0930\u0940\u0915\u094d\u0937\u093e", "\u0936\u093f\u0915\u094d\u0937\u093e", "\u0938\u094d\u0915\u0949\u0932\u0930\u0936\u093f\u092a")),
-    ("health", ("\u0938\u094d\u0935\u093e\u0938\u094d\u0925\u094d\u092f", "\u092c\u0940\u092e\u093e\u0930", "\u091a\u093f\u0902\u0924\u093e", "\u0924\u0928\u093e\u0935", "\u092e\u093e\u0928\u0938\u093f\u0915")),
+    ("education", ("\u092a\u0922\u093c\u093e\u0908", "\u092a\u0930\u0940\u0915\u094d\u0937\u093e", "\u0936\u093f\u0915\u094d\u0937\u093e", "\u0938\u094d\u0915\u0949\u0932\u0930\u0936\u093f\u092a", "\u092a\u094d\u0930\u0935\u0947\u0936", "\u0926\u093e\u0916\u093f\u0932\u093e", "\u090f\u0921\u092e\u093f\u0936\u0928")),
+    ("health", ("\u0938\u094d\u0935\u093e\u0938\u094d\u0925\u094d\u092f", "\u092c\u0940\u092e\u093e\u0930", "\u091a\u093f\u0902\u0924\u093e", "\u0924\u0928\u093e\u0935", "\u092e\u093e\u0928\u0938\u093f\u0915", "\u0938\u0930\u094d\u091c\u0930\u0940", "\u0909\u092a\u091a\u093e\u0930")),
     ("family", ("\u092e\u093e\u0924\u093e", "\u092a\u093f\u0924\u093e", "\u092d\u093e\u0908", "\u092c\u0939\u0928", "\u092a\u0930\u093f\u0935\u093e\u0930", "\u0938\u0938\u0941\u0930\u093e\u0932")),
     ("wealth", ("\u092a\u0948\u0938\u093e", "\u0927\u0928", "\u0906\u092f", "\u0935\u0947\u0924\u0928", "\u0915\u0930\u094d\u091c", "\u0928\u093f\u0935\u0947\u0936")),
     ("children", ("child", "children", "baby", "pregnancy", "fertility", "ivf", "second child", "santan", "bachcha", "bachche")),
@@ -325,7 +325,7 @@ _QUESTION_PROFILES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("family", ("parents", "parent", "mother", "father", "sibling", "brother", "sister", "family", "sasural", "in-law", "mata", "pita", "bhai", "behen", "relative", "relatives", "home environment", "pet", "parivar", "child name", "hobby", "sport")),
     ("wealth", (
         "money", "wealth", "income", "salary", "loan", "debt", "investment", "trading", "share market", "finance", "financial", "profit", "loss", "dhana yog",
-        "rich", "crorepati", "property dispute", "paitrik", "paisa", "dhan", "karz", "aamdani", "munafa", "nuksan", "mutual fund", "sip", "emi", "expense", "expenses", "credit card", "personal loan", "stock", "stocks", "bank balance", "financial condition", "financial stability", "arthik", "kharche",
+        "rich", "crorepati", "property dispute", "paitrik", "inheritance", "virasat", "uttaradhikar", "विरासत", "उत्तराधिकार", "paisa", "dhan", "karz", "aamdani", "munafa", "nuksan", "mutual fund", "sip", "emi", "expense", "expenses", "credit card", "personal loan", "stock", "stocks", "bank balance", "financial condition", "financial stability", "arthik", "kharche",
     )),
     ("legal", ("false allegation", "hidden enemy", "shatru", "enemy", "dispute", "vivad", "tax notice", "agreement", "check bounce", "recovery case", "court matter")),
     ("lagna", ("personality", "strength", "weakness", "life focus", "life area")),
@@ -1245,7 +1245,7 @@ def _is_health_question(question: str) -> bool:
         "digestion", "gas", "liver", "acidity", "stomach", "weight loss", "weight gain", "fitness", "workout",
         "diet", "sleep", "insomnia", "fatigue", "thyroid", "hormonal", "migraine", "anxiety", "stress",
         "skin", "hair fall", "hairfall", "allergy",
-        "health issue", "medical", "bimari", "dawai", "ilaj", "बीमारी", "स्वास्थ्य", "सेहत", "इलाज",
+        "health issue", "medical", "bimari", "dawai", "ilaj", "बीमारी", "स्वास्थ्य", "सेहत", "इलाज", "सर्जरी", "उपचार", "ठीक होने",
         "accident", "injury", "longevity", "long life", "bimar", "6th house", "8th house",
         "पाचन", "गैस", "लीवर", "वजन", "फिटनेस", "नींद", "थकान", "तनाव", "रोग", "चोट", "दुर्घटना", "आयु", "rog bhav", "रोग भाव",
     )
@@ -1274,7 +1274,7 @@ def _is_state_pcs_career_question(question: str) -> bool:
 def _is_explicit_wealth_question(question: str) -> bool:
     text = question.casefold()
     return any(_question_keyword_matches(text, term) for term in (
-        "wealthy", "luxury", "luxurious", "daridra", "poverty", "ameer", "crorepati",
+        "wealthy", "luxury", "luxurious", "daridra", "poverty", "ameer", "crorepati", "inheritance", "paitrik", "virasat", "uttaradhikar", "पैतृक", "विरासत", "उत्तराधिकार",
     ))
 
 
@@ -1856,6 +1856,59 @@ def _planetary_transit_dates_reply(question: str, chart_context: dict[str, Any],
     if not replies:
         return None
     return ("उत्तर: " if hindi else "") + " ".join(replies)
+
+
+def _sensitive_timing_boundary_reply(question: str, response_language: str) -> str | None:
+    """Keep recovery and legal-result date requests within safe boundaries."""
+    if _question_intent(question) != "timing":
+        return None
+    domain = _reading_domain(question, infer_topics(question))
+    hindi = response_language.startswith("Hindi")
+    if domain == "health":
+        return (
+            "बीमारी, ठीक होने, सर्जरी या उपचार के परिणाम की निश्चित तारीख कुंडली से जिम्मेदारी से नहीं बताई जा सकती। "
+            "लक्षणों, इलाज और स्वास्थ्य-लाभ की समय-सीमा के लिए अपने चिकित्सक की सलाह और नियमित जाँच को प्राथमिकता दें।"
+            if hindi else
+            "A chart cannot responsibly provide an exact date for illness recovery, surgery, or a treatment outcome. "
+            "For symptoms, treatment, and a recovery timeline, rely on your clinician and follow-up care."
+        )
+    if domain == "legal":
+        return (
+            "अदालत, पुलिस, जमानत, समझौते या किसी कानूनी मामले के नतीजे अथवा तय होने की तारीख कुंडली से जिम्मेदारी से नहीं बताई जा सकती। "
+            "सुनवाई, कानूनी समय-सीमा और दस्तावेज़ों की वास्तविक समय-सीमा अपने वकील से स्पष्ट करें।"
+            if hindi else
+            "A chart cannot responsibly provide the outcome date or result of a court, police, bail, settlement, or other legal matter. "
+            "Confirm hearing dates, limitation periods, and document deadlines with your lawyer."
+        )
+    return None
+
+
+def _focused_timing_reply(question: str, response_language: str) -> str | None:
+    """Give admission, family, and inheritance timing questions their actual subject."""
+    if _question_intent(question) != "timing":
+        return None
+    domain = _reading_domain(question, infer_topics(question))
+    focus = _timing_question_focus(question, domain or "")
+    hindi = response_language.startswith("Hindi")
+    if focus == "admission":
+        return (
+            "पढ़ाई और प्रवेश-तैयारी के लिए अनुकूल समय के संकेत बन रहे हैं; आवेदन, पात्रता और दस्तावेज़ समय पर पूरे रखना महत्वपूर्ण रहेगा।"
+            if hindi else
+            "Study and admission preparation show supportive signs; completing applications, eligibility requirements, and documents on time will remain important."
+        )
+    if focus == "family":
+        return (
+            "पारिवारिक बातचीत और संयुक्त निर्णयों को संभालने के लिए अनुकूल समय के संकेत बन रहे हैं; धैर्य और स्पष्ट संवाद अधिक सहायक रहेगा।"
+            if hindi else
+            "Family discussions and shared decisions show supportive signs; patience and clear communication will be especially helpful."
+        )
+    if focus == "inheritance":
+        return (
+            "पैतृक संपत्ति या उत्तराधिकार से जुड़े विषय में दस्तावेज़, पारिवारिक संवाद और कानूनी प्रक्रिया को व्यवस्थित रखना सबसे महत्वपूर्ण रहेगा; किसी दावे या परिणाम की गारंटी कुंडली से नहीं दी जा सकती।"
+            if hindi else
+            "For inheritance or ancestral-property matters, organised documents, family communication, and the legal process remain most important; a chart cannot guarantee a claim or outcome."
+        )
+    return None
 
 
 def _dasha_period_reply(question: str, chart_context: dict[str, Any], response_language: str) -> str | None:
@@ -3424,6 +3477,17 @@ def _ledger_evidence(
 def _timing_question_focus(question: str, domain: str) -> str:
     """Keep a calculated timing line limited to the visitor's actual event."""
     lowered = question.casefold()
+    if any(term in lowered for term in ("inheritance", "virasat", "uttaradhikar", "पैतृक", "विरासत", "उत्तराधिकार")):
+        return "inheritance"
+    if domain == "education":
+        if any(term in lowered for term in ("admission", "admit", "college seat", "प्रवेश", "दाखिला", "एडमिशन")):
+            return "admission"
+        if any(term in lowered for term in ("scholarship", "स्कॉलरशिप", "छात्रवृत्ति")):
+            return "scholarship"
+        if any(term in lowered for term in ("exam", "neet", "jee", "upsc", "gate", "परिक्षा", "परीक्षा")):
+            return "exam"
+    if domain == "family":
+        return "family"
     if domain == "career":
         if any(term in lowered for term in ("promotion", "padonnati", "पदोन्नति")):
             return "promotion"
@@ -4243,6 +4307,12 @@ def _timing_addendum(
         if domain == "career and work":
             outcome = "पदोन्नति" if question_focus == "promotion" else "नई नौकरी मिलने"
             return f"दशा के हिसाब से, {window} आपके लिए {outcome} के प्रबल योग बन रहे हैं।"
+        if question_focus == "admission":
+            return f"दशा के हिसाब से, {window} प्रवेश-तैयारी, आवेदन और आवश्यक दस्तावेज़ पूरे करने के लिए अनुकूल समय बन रहा है।"
+        if question_focus == "inheritance":
+            return f"दशा के हिसाब से, {window} पैतृक संपत्ति या उत्तराधिकार से जुड़े दस्तावेज़, पारिवारिक बातचीत और पेशेवर कानूनी तैयारी को व्यवस्थित करने के लिए अनुकूल समय बन रहा है।"
+        if domain == "family and home relationships":
+            return f"दशा के हिसाब से, {window} पारिवारिक बातचीत और संयुक्त निर्णयों में स्पष्टता व संतुलन बनाने के लिए अनुकूल समय बन रहा है।"
         if domain == "children and family growth":
             after_marriage = "विवाह के बाद, " if timing.get("requires_marriage_first") else ""
             return f"दशा के हिसाब से, {after_marriage}{window} संतान प्राप्ति या परिवार में इस खुशखबरी के आने के सबसे प्रबल योग बन रहे हैं।"
@@ -4254,6 +4324,12 @@ def _timing_addendum(
     if domain == "career and work":
         outcome = "a promotion" if question_focus == "promotion" else "a new job or career move"
         return f"Based on the calculated dasha period, the strongest window for {outcome} is {window}."
+    if question_focus == "admission":
+        return f"Based on the calculated dasha period, {window} is a supportive period for admission preparation, applications, and required documents."
+    if question_focus == "inheritance":
+        return f"Based on the calculated dasha period, {window} is a supportive period for organising inheritance or ancestral-property documents, family communication, and professional legal preparation."
+    if domain == "family and home relationships":
+        return f"Based on the calculated dasha period, {window} is a supportive period for clearer family discussions and shared decisions."
     if domain == "children and family growth":
         prefix = "After marriage, " if timing.get("requires_marriage_first") else ""
         return f"Based on the calculated dasha period, {prefix}the strongest window for family growth is {window}."
@@ -4483,6 +4559,12 @@ def _with_timing_addendum(answer: str, timing_addendum: str, question: str = "")
         # Keep it visible and append the independently calculated time window
         # instead of replacing it with a generic timing opener.
         if any(marker in answer for marker in ("हाँ,", "संभावना है,", "अभी स्पष्ट हाँ नहीं,")):
+            return f"{answer.strip()} {timing_addendum.strip()}"
+        focused_timing = _timing_question_focus(
+            question,
+            _reading_domain(question, infer_topics(question)) or "",
+        )
+        if focused_timing in {"admission", "family", "inheritance"}:
             return f"{answer.strip()} {timing_addendum.strip()}"
         no_clear_period = any(marker in timing_addendum for marker in (
             "कोई स्पष्ट प्रबल अवधि नहीं",
@@ -4752,6 +4834,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     )
     direct_answer = (
         functional_planet_reply
+        or _sensitive_timing_boundary_reply(request.question, response_language)
         or _dasha_period_reply(request.question, chart_context, response_language)
         or _planetary_transit_dates_reply(request.question, chart_context, response_language)
         or _saturn_cycle_reply(request.question, chart_context, response_language)
@@ -4764,6 +4847,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
             if _is_partner_loyalty_question(request.question)
             else None
         )
+        or _focused_timing_reply(request.question, response_language)
     )
     if direct_answer is None:
         direct_answer = _natural_topic_reply(request.question, reading_lens, response_language)
