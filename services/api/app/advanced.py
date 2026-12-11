@@ -552,6 +552,116 @@ def gochar(request: TransitRequest, settings: Settings) -> dict:
     return {"transit_local_datetime": moment.replace(tzinfo=ZoneInfo(request.timezone)).isoformat(), "ayanamsa": "Lahiri", "planets": rows, "sade_sati": {"natal_moon_sign": natal_moon.sign, "transit_saturn_sign": transit_saturn.sign, "phase": sade_phase}, "major_contacts": contacts, "notice": "Gochar shows astronomical positions and configured aspect geometry; it does not guarantee outcomes."}
 
 
+def saturn_cycle_timeline(
+    request: TransitRequest,
+    settings: Settings,
+    *,
+    past_years: int = 9,
+    future_years: int = 12,
+) -> dict:
+    """Calculate Sade Sati and Dhaiya intervals from sidereal Saturn signs.
+
+    The intervals are determined from Swiss Ephemeris Lahiri positions, not
+    from an approximate Saturn schedule.  A monthly scan is sufficient for
+    Saturn's slow motion; every detected sign change is then narrowed to an
+    hour-level boundary.  Retrograde re-entries are intentionally retained.
+    """
+    _, natal_jd = _utc_and_jd(request, settings)
+    swe.set_sid_mode(swe.SIDM_LAHIRI)
+    flags = swe.FLG_SWIEPH | swe.FLG_SIDEREAL
+    natal_moon_longitude = swe.calc_ut(natal_jd, swe.MOON, flags)[0][0] % 360
+    natal_moon_index = int(natal_moon_longitude // 30)
+    timezone = ZoneInfo(request.timezone)
+    reference = request.transit_datetime or datetime.now(timezone).replace(tzinfo=None)
+    reference = reference.replace(tzinfo=None)
+    start = reference - timedelta(days=past_years * 366)
+    finish = reference + timedelta(days=future_years * 366)
+
+    def status_at(local_time: datetime) -> tuple[str, bool, int]:
+        jd = _at_datetime_jd(local_time, request.timezone, settings)
+        longitude = swe.calc_ut(jd, swe.SATURN, flags)[0][0] % 360
+        saturn_index = int(longitude // 30)
+        difference = (saturn_index - natal_moon_index) % 12
+        phase = {11: "Rising phase", 0: "Peak phase", 1: "Setting phase"}.get(
+            difference,
+            "Outside Sade Sati",
+        )
+        return phase, difference in {3, 7}, saturn_index
+
+    def boundary_after(before: datetime, after: datetime, prior: tuple[str, bool, int]) -> datetime:
+        """Return the first hour whose Saturn-cycle state differs from ``prior``."""
+        low, high = before, after
+        while high - low > timedelta(hours=1):
+            midpoint = low + (high - low) / 2
+            if status_at(midpoint) == prior:
+                low = midpoint
+            else:
+                high = midpoint
+        rounded = high.replace(minute=0, second=0, microsecond=0)
+        return rounded if rounded == high else rounded + timedelta(hours=1)
+
+    intervals: list[dict] = []
+    cursor = start
+    current = status_at(cursor)
+    interval_start = cursor
+    while cursor < finish:
+        next_cursor = min(cursor + timedelta(days=30), finish)
+        next_status = status_at(next_cursor)
+        if next_status != current:
+            boundary = boundary_after(cursor, next_cursor, current)
+            intervals.append({"start": interval_start, "end": boundary, "status": current})
+            interval_start, current = boundary, status_at(boundary)
+        cursor = next_cursor
+    intervals.append({"start": interval_start, "end": finish, "status": current})
+
+    def serialise(predicate, label) -> list[dict]:
+        return [
+            {
+                "kind": label,
+                "phase": item["status"][0] if label == "Sade Sati" else None,
+                "saturn_sign": SIGNS[item["status"][2]],
+                "start": item["start"].replace(tzinfo=timezone).isoformat(),
+                "end": item["end"].replace(tzinfo=timezone).isoformat(),
+            }
+            for item in intervals
+            if predicate(item["status"])
+        ]
+
+    sade_windows = serialise(lambda status: status[0] != "Outside Sade Sati", "Sade Sati")
+    dhaiya_windows = serialise(lambda status: status[1], "Dhaiya")
+
+    # A visitor normally means the full three-sign Sade Sati cycle when they
+    # ask "kab se kab tak", rather than only the current 2.5-year phase.
+    # Keep the phase windows too, but expose joined consecutive phases as one
+    # complete cycle.  A real retrograde exit is deliberately not joined.
+    sade_cycles: list[dict] = []
+    for window in sade_windows:
+        if sade_cycles and sade_cycles[-1]["end"] == window["start"]:
+            sade_cycles[-1]["end"] = window["end"]
+            sade_cycles[-1]["phases"].append(window["phase"])
+        else:
+            sade_cycles.append({
+                "kind": "Sade Sati",
+                "start": window["start"],
+                "end": window["end"],
+                "phases": [window["phase"]],
+            })
+    current_phase, current_dhaiya, current_sign = status_at(reference)
+    return {
+        "reference_datetime": reference.replace(tzinfo=timezone).isoformat(),
+        "natal_moon_sign": SIGNS[natal_moon_index],
+        "current": {
+            "saturn_sign": SIGNS[current_sign],
+            "sade_sati_phase": current_phase,
+            "dhaiya_active": current_dhaiya,
+        },
+        "sade_sati_windows": sade_windows,
+        "sade_sati_cycles": sade_cycles,
+        "dhaiya_windows": dhaiya_windows,
+        "precision_notice": "Sign-transition boundaries are scanned monthly and narrowed to the first local hour after the calculated sidereal sign change.",
+    }
+
+
 def gochar_dashboard(request: GocharDashboardRequest, settings: Settings) -> dict:
     """Return a profile-based transit workspace for the next 7 or 30 local days.
 

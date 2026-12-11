@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 import httpx
 from fastapi import HTTPException
 
-from .advanced import SIGN_LORDS, gochar, kp_studio, kundli, vimshottari_dasha
+from .advanced import SIGN_LORDS, gochar, kp_studio, kundli, saturn_cycle_timeline, vimshottari_dasha
 from .astrology import SIGNS, VIMSHOTTARI_LORDS, VIMSHOTTARI_YEARS, calculate_chart
 from .config import Settings
 from .profile_ledger import chart_fingerprint, evidence_by_domain, load_evidence, save_evidence
@@ -576,7 +576,9 @@ def _compact_chart_context(
     )
     now = datetime.now(ZoneInfo(request.timezone))
     active_period: dict[str, Any] | None = None
-    for period in dasha.get("periods", []):
+    next_mahadasha: dict[str, Any] | None = None
+    periods = dasha.get("periods", [])
+    for period_index, period in enumerate(periods):
         start = datetime.fromisoformat(period["start"])
         end = datetime.fromisoformat(period["end"])
         if start <= now <= end:
@@ -586,8 +588,16 @@ def _compact_chart_context(
                 antar_end = datetime.fromisoformat(antar["end"])
                 if antar_start <= now <= antar_end:
                     active_period["antardasha_lord"] = antar["lord"]
+                    active_period["antardasha_start"] = antar["start"]
                     active_period["antardasha_end"] = antar["end"]
                     break
+            if period_index + 1 < len(periods):
+                following = periods[period_index + 1]
+                next_mahadasha = {
+                    "lord": following["lord"],
+                    "start": following["start"],
+                    "end": following["end"],
+                }
             break
 
     upcoming_antardashas = []
@@ -636,6 +646,7 @@ def _compact_chart_context(
             for item in chart.planets
         ],
         "current_vimshottari_period": active_period,
+        "next_vimshottari_period": next_mahadasha,
         "next_24_month_antardashas": upcoming_antardashas,
         "next_24_month_pratyantardashas": upcoming_pratyantardashas,
         "timing_horizon_days": timing_horizon_days,
@@ -1732,6 +1743,87 @@ def _relationship_loyalty_reply(reading_lens: dict[str, Any], response_language:
     )
 
 
+def _format_exact_timing_date(value: str, hindi: bool) -> str:
+    """Format a calculated local date without exposing ISO timestamps."""
+    instant = datetime.fromisoformat(value)
+    if hindi:
+        return f"{instant.day} {_HINDI_MONTHS[instant.month - 1]} {instant.year}"
+    return f"{instant.day} {instant.strftime('%B %Y')}"
+
+
+def _cycle_window_at_or_next(windows: list[dict[str, Any]], reference: datetime) -> tuple[dict[str, Any] | None, dict[str, Any] | None, dict[str, Any] | None]:
+    """Return the current, next, and most recently ended calculated interval."""
+    current = next_window = previous = None
+    for window in windows:
+        try:
+            start = datetime.fromisoformat(str(window["start"]))
+            end = datetime.fromisoformat(str(window["end"]))
+        except (KeyError, TypeError, ValueError):
+            continue
+        if start.tzinfo is None:
+            start = start.replace(tzinfo=reference.tzinfo)
+        if end.tzinfo is None:
+            end = end.replace(tzinfo=reference.tzinfo)
+        if start <= reference < end:
+            current = window
+        elif start >= reference and next_window is None:
+            next_window = window
+        elif end <= reference:
+            previous = window
+    return current, next_window, previous
+
+
+def _asks_saturn_cycle(question: str) -> bool:
+    text = question.casefold()
+    return any(term in text for term in (
+        "sade sati", "sadesati", "dhaiya", "साढ़े साती", "साढ़ेसाती", "ढैया", "ढइया",
+    ))
+
+
+def _dasha_period_reply(question: str, chart_context: dict[str, Any], response_language: str) -> str | None:
+    """Render requested Vimshottari dates directly from the server calculation."""
+    if response_language not in {"English", "Hindi (Devanagari only)"}:
+        return None
+    text = question.casefold()
+    if not any(term in text for term in ("dasha", "mahadasha", "antardasha", "vimshottari", "दशा", "महादशा", "अंतरदशा", "विंशोत्तरी")):
+        return None
+    if not any(term in text for term in (
+        "when", "from", "until", "till", "date", "dates", "period", "which", "current", "active", "next",
+        "kab", "kab se", "kab tak", "kaunsi", "abhi", "agli", "chal", "तारीख", "कब", "कब से", "कब तक", "कौनसी", "वर्तमान", "अगली", "चल",
+    )):
+        return None
+    if any(term in text for term in ("meaning", "matlab", "explain", "samjha", "समझा", "अर्थ")) and not any(
+        term in text for term in ("when", "from", "until", "till", "date", "dates", "kab", "कब", "कब से", "कब तक")
+    ):
+        return None
+    hindi = response_language.startswith("Hindi")
+    wants_next = any(term in text for term in ("next", "upcoming", "agli", "aane wali", "अगली", "आने वाली"))
+    if wants_next:
+        upcoming = chart_context.get("next_vimshottari_period")
+        if isinstance(upcoming, dict) and all(upcoming.get(field) for field in ("lord", "start", "end")):
+            start = _format_exact_timing_date(str(upcoming["start"]), hindi)
+            end = _format_exact_timing_date(str(upcoming["end"]), hindi)
+            if hindi:
+                return f"उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, अगली {_hindi_term(str(upcoming['lord']))} की महादशा {start} से {end} तक रहेगी।"
+            return f"Your next calculated Vimshottari period is {upcoming['lord']} mahadasha, from {start} to {end}."
+
+    active = chart_context.get("current_vimshottari_period")
+    if not isinstance(active, dict) or not all(active.get(field) for field in ("lord", "start", "end")):
+        return None
+    maha_start = _format_exact_timing_date(str(active["start"]), hindi)
+    maha_end = _format_exact_timing_date(str(active["end"]), hindi)
+    antar, antar_start, antar_end = active.get("antardasha_lord"), active.get("antardasha_start"), active.get("antardasha_end")
+    if hindi:
+        reply = f"उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, इस समय {_hindi_term(str(active['lord']))} की महादशा {maha_start} से {maha_end} तक चल रही है"
+        if antar and antar_start and antar_end:
+            reply += f" और {_hindi_term(str(antar))} की अंतरदशा {_format_exact_timing_date(str(antar_start), True)} से {_format_exact_timing_date(str(antar_end), True)} तक है"
+        return f"{reply}।"
+    reply = f"Your current calculated Vimshottari period is {active['lord']} mahadasha, from {maha_start} to {maha_end}"
+    if antar and antar_start and antar_end:
+        reply += f", with {antar} antardasha from {_format_exact_timing_date(str(antar_start), False)} to {_format_exact_timing_date(str(antar_end), False)}"
+    return f"{reply}."
+
+
 def _saturn_cycle_reply(
     question: str,
     chart_context: dict[str, Any],
@@ -1756,6 +1848,44 @@ def _saturn_cycle_reply(
     if moon_sign not in SIGNS or saturn_sign not in SIGNS:
         return None
     phase = str(cycle.get("phase") or "")
+    timeline = chart_context.get("saturn_cycle_timeline")
+    if isinstance(timeline, dict):
+        try:
+            reference = datetime.fromisoformat(str(timeline["reference_datetime"]))
+        except (KeyError, TypeError, ValueError):
+            reference = None
+        windows_key = "sade_sati_cycles" if asks_sade_sati else "dhaiya_windows"
+        windows = timeline.get(windows_key)
+        if reference is not None and isinstance(windows, list):
+            current_window, next_window, previous_window = _cycle_window_at_or_next(windows, reference)
+            hindi = response_language.startswith("Hindi")
+            if current_window is not None:
+                start = _format_exact_timing_date(str(current_window["start"]), hindi)
+                end = _format_exact_timing_date(str(current_window["end"]), hindi)
+                if asks_sade_sati:
+                    phase_name = {"Rising phase": "opening", "Peak phase": "middle", "Setting phase": "final"}.get(phase, "active")
+                    if hindi:
+                        hindi_phase = {"Rising phase": "आरंभिक", "Peak phase": "मध्य", "Setting phase": "अंतिम"}.get(phase, "वर्तमान")
+                        return f"उत्तर: आपकी कुंडली और वर्तमान गोचर-गणना के अनुसार, साढ़ेसाती का पूरा चक्र {start} से {end} तक है; इस समय इसका {hindi_phase} चरण चल रहा है।"
+                    return f"Your calculated Sade Sati cycle runs from {start} to {end}; it is currently in its {phase_name} phase."
+                if hindi:
+                    return f"उत्तर: आपकी कुंडली और वर्तमान गोचर-गणना के अनुसार, ढैया का चरण {start} से {end} तक चल रहा है।"
+                return f"Your calculated Dhaiya period is currently active from {start} to {end}."
+            if next_window is not None:
+                start = _format_exact_timing_date(str(next_window["start"]), hindi)
+                end = _format_exact_timing_date(str(next_window["end"]), hindi)
+                if asks_sade_sati:
+                    if hindi:
+                        return f"उत्तर: आपकी कुंडली और वर्तमान गोचर-गणना के अनुसार, इस समय साढ़ेसाती सक्रिय नहीं है; इसका अगला पूरा चक्र {start} से {end} तक रहेगा।"
+                    return f"You are not currently in Sade Sati. The next calculated Sade Sati cycle runs from {start} to {end}."
+                if hindi:
+                    return f"उत्तर: आपकी कुंडली और वर्तमान गोचर-गणना के अनुसार, इस समय ढैया सक्रिय नहीं है; अगला चरण {start} से {end} तक रहेगा।"
+                return f"Dhaiya is not active at present. The next calculated active period runs from {start} to {end}."
+            if previous_window is not None:
+                end = _format_exact_timing_date(str(previous_window["end"]), hindi)
+                if asks_sade_sati:
+                    return f"उत्तर: आपकी कुंडली और वर्तमान गोचर-गणना के अनुसार, साढ़ेसाती का पिछला पूरा चक्र {end} को समाप्त हो चुका है।" if hindi else f"You are not currently in Sade Sati; the most recent calculated Sade Sati cycle ended on {end}."
+                return f"उत्तर: आपकी कुंडली और वर्तमान गोचर-गणना के अनुसार, ढैया का पिछला चरण {end} को समाप्त हो चुका है।" if hindi else f"Dhaiya is not active at present; the most recent calculated period ended on {end}."
     if asks_sade_sati:
         if response_language == "English":
             if phase == "Outside Sade Sati":
@@ -3689,8 +3819,8 @@ def _needs_transit(question: str) -> bool:
         return True
     text = question.lower()
     keywords = (
-        "gochar", "transit", "today", "today's", "aaj", "abhi", "current", "sade sati", "shani",
-        "गोचर", "आज", "अभी", "वर्तमान", "साढ़े साती", "शनि",
+        "gochar", "transit", "today", "today's", "aaj", "abhi", "current", "sade sati", "dhaiya", "shani",
+        "गोचर", "आज", "अभी", "वर्तमान", "साढ़े साती", "ढैया", "ढइया", "शनि",
     )
     return any(keyword in text for keyword in keywords)
 
@@ -4470,21 +4600,27 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     ) else 730
     chart_context = _compact_chart_context(request, settings, timing_horizon_days=timing_horizon_days)
     if _needs_transit(request.question):
-        transit = gochar(
-            TransitRequest(
-                birth_datetime=request.birth_datetime,
-                timezone=request.timezone,
-                latitude=request.latitude,
-                longitude=request.longitude,
-            ),
-            settings,
+        transit_request = TransitRequest(
+            birth_datetime=request.birth_datetime,
+            timezone=request.timezone,
+            latitude=request.latitude,
+            longitude=request.longitude,
+            transit_datetime=datetime.now(ZoneInfo(request.timezone)).replace(tzinfo=None),
         )
+        transit = gochar(transit_request, settings)
         chart_context["current_gochar"] = {
             "at": transit["transit_local_datetime"],
             "planets": transit["planets"],
             "sade_sati": transit["sade_sati"],
             "major_contacts": transit["major_contacts"][:8],
         }
+        if _asks_saturn_cycle(request.question):
+            try:
+                chart_context["saturn_cycle_timeline"] = saturn_cycle_timeline(transit_request, settings)
+            except Exception:
+                # A live status is still safe to show if the optional longer
+                # timeline cannot be calculated for an unusual profile.
+                logger.warning("Saturn-cycle timeline calculation failed", exc_info=True)
 
     response_language = _response_language(request.question)
     passages = await _knowledge_context(request.question, settings)
@@ -4521,6 +4657,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     )
     direct_answer = (
         functional_planet_reply
+        or _dasha_period_reply(request.question, chart_context, response_language)
         or _saturn_cycle_reply(request.question, chart_context, response_language)
         or _yoga_dosha_chat_reply(request.question, chart_context, response_language)
         or _specialist_hindi_reply(

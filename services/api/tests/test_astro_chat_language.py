@@ -147,6 +147,81 @@ def test_english_married_inflection_uses_the_relationship_timing_domain():
     )
 
 
+def test_sade_sati_reply_uses_a_full_calculated_cycle_date_range():
+    reply = astro_chat._saturn_cycle_reply(
+        "When does my Sade Sati run from and until when?",
+        {
+            "current_gochar": {
+                "sade_sati": {
+                    "natal_moon_sign": "Cancer",
+                    "transit_saturn_sign": "Gemini",
+                    "phase": "Rising phase",
+                },
+            },
+            "saturn_cycle_timeline": {
+                "reference_datetime": "2026-12-11T12:00:00+05:30",
+                "sade_sati_cycles": [{
+                    "start": "2025-03-29T10:00:00+05:30",
+                    "end": "2032-06-03T12:00:00+05:30",
+                    "phases": ["Rising phase", "Peak phase", "Setting phase"],
+                }],
+                "dhaiya_windows": [],
+            },
+        },
+        "English",
+    )
+
+    assert reply == (
+        "Your calculated Sade Sati cycle runs from 29 March 2025 to 3 June 2032; "
+        "it is currently in its opening phase."
+    )
+
+
+def test_dhaiya_and_dasha_date_questions_use_direct_calculated_dates():
+    dhaiya_reply = astro_chat._saturn_cycle_reply(
+        "Meri dhaiya kab se kab tak chalegi?",
+        {
+            "current_gochar": {
+                "sade_sati": {
+                    "natal_moon_sign": "Cancer",
+                    "transit_saturn_sign": "Libra",
+                    "phase": "Outside Sade Sati",
+                },
+            },
+            "saturn_cycle_timeline": {
+                "reference_datetime": "2026-12-11T12:00:00+05:30",
+                "sade_sati_cycles": [],
+                "dhaiya_windows": [{
+                    "start": "2026-11-03T10:00:00+05:30",
+                    "end": "2029-01-20T12:00:00+05:30",
+                }],
+            },
+        },
+        "Hindi (Devanagari only)",
+    )
+    current_dasha = astro_chat._dasha_period_reply(
+        "Which Mahadasha and Antardasha are currently active, and until when?",
+        {
+            "current_vimshottari_period": {
+                "lord": "Mercury",
+                "start": "2024-10-20T07:06:36+05:30",
+                "end": "2041-10-20T07:06:36+05:30",
+                "antardasha_lord": "Jupiter",
+                "antardasha_start": "2026-06-11T07:06:36+05:30",
+                "antardasha_end": "2028-09-17T07:06:36+05:30",
+            },
+        },
+        "English",
+    )
+
+    assert dhaiya_reply is not None and "3 नवंबर 2026" in dhaiya_reply and "20 जनवरी 2029" in dhaiya_reply
+    assert current_dasha == (
+        "Your current calculated Vimshottari period is Mercury mahadasha, from 20 October 2024 to 20 October 2041, "
+        "with Jupiter antardasha from 11 June 2026 to 17 September 2028."
+    )
+    assert astro_chat._needs_transit("Meri dhaiya kab se kab tak chalegi?")
+
+
 def test_binary_templates_keep_exam_vehicle_and_visa_subjects_specific_and_safe():
     education_lens = {
         "focus": "education and examinations",
