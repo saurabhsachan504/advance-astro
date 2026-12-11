@@ -306,7 +306,7 @@ def test_step_three_timing_subjects_are_specific_and_health_legal_stay_safe():
     assert "पैतृक संपत्ति या उत्तराधिकार" in inheritance
     assert "family discussions and shared decisions" in family
     assert health_boundary is not None and "cannot responsibly provide an exact date" in health_boundary
-    assert legal_boundary is not None and "नतीजे या तय होने की तारीख" in legal_boundary
+    assert legal_boundary is not None and "कुंडली से जिम्मेदारी से नहीं बताई जा सकती" in legal_boundary
     assert astro_chat._timing_question_focus("Mera college admission kab hoga?", "education") == "admission"
     assert astro_chat._timing_question_focus("Virasat ka mamla kab clear hoga?", "wealth") == "inheritance"
     assert _with_timing_addendum(

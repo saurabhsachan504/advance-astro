@@ -1137,12 +1137,18 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
         return "family"
     if _is_child_marriage_question(question):
         return "children"
+    if _is_property_legal_dispute_question(question):
+        return "legal"
     if _is_relationship_subject_question(question):
         return "relationships"
     if _is_education_business_question(question):
         return "career"
     if _is_vehicle_primary_question(question):
         return "property"
+    if any(_question_keyword_matches(lowered, term) for term in (
+        "kalesh", "ashanti", "matbhed", "family conflict", "घर में कलह", "कलह", "अशांति", "मतभेद",
+    )):
+        return "family"
     if _is_explicit_wealth_question(question):
         return "wealth"
     if _is_education_primary_question(question):
@@ -3042,7 +3048,7 @@ def _binary_life_reply(question: str, reading_lens: dict[str, Any], response_lan
     and active Vimshottari lords. Sensitive health and relationship questions
     deliberately stay on their existing guarded paths.
     """
-    if response_language not in {"English", "Hindi (Devanagari only)"} or not _is_binary_life_question(question):
+    if (response_language != "English" and not response_language.startswith("Hindi")) or not _is_binary_life_question(question):
         return None
     if _is_high_stakes_financial_question(question):
         return None
