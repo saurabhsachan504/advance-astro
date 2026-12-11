@@ -557,7 +557,7 @@ def saturn_cycle_timeline(
     settings: Settings,
     *,
     past_years: int = 9,
-    future_years: int = 12,
+    future_years: int = 25,
 ) -> dict:
     """Calculate Sade Sati and Dhaiya intervals from sidereal Saturn signs.
 

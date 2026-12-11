@@ -175,6 +175,13 @@ def test_sade_sati_reply_uses_a_full_calculated_cycle_date_range():
         "Your calculated Sade Sati cycle runs from 29 March 2025 to 3 June 2032; "
         "it is currently in its opening phase."
     )
+    assert astro_chat._format_consultation_reply(
+        "उत्तर: इस समय साढ़ेसाती सक्रिय नहीं है; इसका अगला पूरा चक्र 31 मई 2032 से 22 अक्टूबर 2038 तक रहेगा।",
+        question="meri life me sade sati kab se kab tak hai",
+    ) == (
+        "उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, इस समय साढ़ेसाती सक्रिय नहीं है; "
+        "इसका अगला पूरा चक्र 31 मई 2032 से 22 अक्टूबर 2038 तक रहेगा।"
+    )
 
 
 def test_dhaiya_and_dasha_date_questions_use_direct_calculated_dates():

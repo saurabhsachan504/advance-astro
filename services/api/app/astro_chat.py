@@ -1866,26 +1866,26 @@ def _saturn_cycle_reply(
                     phase_name = {"Rising phase": "opening", "Peak phase": "middle", "Setting phase": "final"}.get(phase, "active")
                     if hindi:
                         hindi_phase = {"Rising phase": "आरंभिक", "Peak phase": "मध्य", "Setting phase": "अंतिम"}.get(phase, "वर्तमान")
-                        return f"उत्तर: आपकी कुंडली और वर्तमान गोचर-गणना के अनुसार, साढ़ेसाती का पूरा चक्र {start} से {end} तक है; इस समय इसका {hindi_phase} चरण चल रहा है।"
+                        return f"उत्तर: साढ़ेसाती का पूरा चक्र {start} से {end} तक है; इस समय इसका {hindi_phase} चरण चल रहा है।"
                     return f"Your calculated Sade Sati cycle runs from {start} to {end}; it is currently in its {phase_name} phase."
                 if hindi:
-                    return f"उत्तर: आपकी कुंडली और वर्तमान गोचर-गणना के अनुसार, ढैया का चरण {start} से {end} तक चल रहा है।"
+                    return f"उत्तर: ढैया का चरण {start} से {end} तक चल रहा है।"
                 return f"Your calculated Dhaiya period is currently active from {start} to {end}."
             if next_window is not None:
                 start = _format_exact_timing_date(str(next_window["start"]), hindi)
                 end = _format_exact_timing_date(str(next_window["end"]), hindi)
                 if asks_sade_sati:
                     if hindi:
-                        return f"उत्तर: आपकी कुंडली और वर्तमान गोचर-गणना के अनुसार, इस समय साढ़ेसाती सक्रिय नहीं है; इसका अगला पूरा चक्र {start} से {end} तक रहेगा।"
+                        return f"उत्तर: इस समय साढ़ेसाती सक्रिय नहीं है; इसका अगला पूरा चक्र {start} से {end} तक रहेगा।"
                     return f"You are not currently in Sade Sati. The next calculated Sade Sati cycle runs from {start} to {end}."
                 if hindi:
-                    return f"उत्तर: आपकी कुंडली और वर्तमान गोचर-गणना के अनुसार, इस समय ढैया सक्रिय नहीं है; अगला चरण {start} से {end} तक रहेगा।"
+                    return f"उत्तर: इस समय ढैया सक्रिय नहीं है; अगला चरण {start} से {end} तक रहेगा।"
                 return f"Dhaiya is not active at present. The next calculated active period runs from {start} to {end}."
             if previous_window is not None:
                 end = _format_exact_timing_date(str(previous_window["end"]), hindi)
                 if asks_sade_sati:
-                    return f"उत्तर: आपकी कुंडली और वर्तमान गोचर-गणना के अनुसार, साढ़ेसाती का पिछला पूरा चक्र {end} को समाप्त हो चुका है।" if hindi else f"You are not currently in Sade Sati; the most recent calculated Sade Sati cycle ended on {end}."
-                return f"उत्तर: आपकी कुंडली और वर्तमान गोचर-गणना के अनुसार, ढैया का पिछला चरण {end} को समाप्त हो चुका है।" if hindi else f"Dhaiya is not active at present; the most recent calculated period ended on {end}."
+                    return f"उत्तर: साढ़ेसाती का पिछला पूरा चक्र {end} को समाप्त हो चुका है।" if hindi else f"You are not currently in Sade Sati; the most recent calculated Sade Sati cycle ended on {end}."
+                return f"उत्तर: ढैया का पिछला चरण {end} को समाप्त हो चुका है।" if hindi else f"Dhaiya is not active at present; the most recent calculated period ended on {end}."
     if asks_sade_sati:
         if response_language == "English":
             if phase == "Outside Sade Sati":
@@ -1904,7 +1904,7 @@ def _saturn_cycle_reply(
             )
         if phase == "Outside Sade Sati":
             return (
-                "आपकी कुंडली और वर्तमान गोचर-गणना के अनुसार, इस समय साढ़ेसाती का चरण नहीं चल रहा है। "
+                "इस समय साढ़ेसाती का चरण नहीं चल रहा है। "
                 "शनि का गोचर जीवन में जिम्मेदारी और धैर्य के विषय दिखा सकता है, पर इसे अपने-आप किसी भय या निश्चित कठिनाई का संकेत नहीं माना जाता।"
             )
         phase_label = {
