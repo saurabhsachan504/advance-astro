@@ -1836,10 +1836,19 @@ def _planetary_transit_dates_reply(question: str, chart_context: dict[str, Any],
             next_sign = _hindi_term(str(upcoming["sign"])) if hindi else str(upcoming["sign"])
             next_start = _format_exact_timing_date(str(upcoming["start"]), hindi)
             next_end = _format_exact_timing_date(str(upcoming["end"]), hindi)
+            current_index = SIGNS.index(str(current["sign"]))
+            next_index = SIGNS.index(str(upcoming["sign"]))
+            retrograde_reentry = planet in {"Jupiter", "Saturn"} and (next_index - current_index) % 12 == 11
             if hindi:
-                replies.append(f"{planet_name} का वर्तमान गोचर {sign} राशि में {start} से {end} तक है; अगला गोचर {next_sign} राशि में {next_start} से {next_end} तक रहेगा।")
+                if retrograde_reentry:
+                    replies.append(f"{planet_name} का वर्तमान गोचर {sign} राशि में {start} से {end} तक है; इसके बाद वक्री गति में यह {next_sign} राशि में पुनः प्रवेश करेगा, जहाँ गोचर {next_start} से {next_end} तक रहेगा।")
+                else:
+                    replies.append(f"{planet_name} का वर्तमान गोचर {sign} राशि में {start} से {end} तक है; अगला गोचर {next_sign} राशि में {next_start} से {next_end} तक रहेगा।")
             else:
-                replies.append(f"{planet_name} is transiting {sign} from {start} to {end}; its next sign transit is {next_sign} from {next_start} to {next_end}.")
+                if retrograde_reentry:
+                    replies.append(f"{planet_name} is transiting {sign} from {start} to {end}; it then returns to {next_sign} during retrograde motion from {next_start} to {next_end}.")
+                else:
+                    replies.append(f"{planet_name} is transiting {sign} from {start} to {end}; its next sign transit is {next_sign} from {next_start} to {next_end}.")
         elif hindi:
             replies.append(f"{planet_name} का गोचर {sign} राशि में {start} से {end} तक है।")
         else:

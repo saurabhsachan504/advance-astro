@@ -252,6 +252,19 @@ def test_named_planet_transit_dates_keep_current_and_next_calculated_ranges():
     english = astro_chat._planetary_transit_dates_reply(
         "When will Jupiter transit begin and end?", context, "English",
     )
+    retrograde_english = astro_chat._planetary_transit_dates_reply(
+        "When will Jupiter transit begin and end?",
+        {
+            "planet_transit_timeline": {
+                "reference_datetime": "2026-12-11T12:00:00+05:30",
+                "planets": {"Jupiter": {"sign_cycles": [
+                    {"sign": "Leo", "start": "2026-10-31T10:00:00+05:30", "end": "2027-01-25T10:00:00+05:30"},
+                    {"sign": "Cancer", "start": "2027-01-25T10:00:00+05:30", "end": "2027-06-26T10:00:00+05:30"},
+                ]}},
+            },
+        },
+        "English",
+    )
     hindi = astro_chat._planetary_transit_dates_reply(
         "guru aur rahu ka gochar kab se kab tak hai?", context, "Hindi (Devanagari only)",
     )
@@ -262,6 +275,10 @@ def test_named_planet_transit_dates_keep_current_and_next_calculated_ranges():
     assert english == (
         "Jupiter is transiting Gemini from 2 June 2026 to 14 June 2027; "
         "its next sign transit is Cancer from 14 June 2027 to 3 July 2028."
+    )
+    assert retrograde_english == (
+        "Jupiter is transiting Leo from 31 October 2026 to 25 January 2027; "
+        "it then returns to Cancer during retrograde motion from 25 January 2027 to 26 June 2027."
     )
     assert hindi is not None and "गुरु" in hindi and "राहु" in hindi
     assert "गुरु" in rendered_hindi and "राहु" in rendered_hindi
