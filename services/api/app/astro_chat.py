@@ -2587,6 +2587,17 @@ def _pending_muhurat_event(question: str, history: list[Any]) -> str | None:
     return None
 
 
+def _pending_muhurat_language(history: list[Any]) -> str | None:
+    """Use the language of the latest event request, not an older chat topic."""
+    for item in reversed(history):
+        if _history_message_value(item, "role") != "user":
+            continue
+        content = _history_message_value(item, "content")
+        if _muhurat_event_from_text(content):
+            return _response_language(content)
+    return None
+
+
 def _muhurat_dates_from_message(message: str) -> tuple[date, date] | None:
     values: list[tuple[int, date]] = []
     for found in _MUHURAT_DATE_PATTERN.finditer(message):
@@ -2716,18 +2727,11 @@ async def _muhurat_followup_reply(
     event = _pending_muhurat_event(request.question, history)
     if event is None or _muhurat_event_from_text(request.question):
         return None
-    reply_language = response_language
     # A compact follow-up such as "Kanpur, 16-12-2026" has no language
-    # markers of its own. Preserve the language established by the Muhurat
-    # question instead of unexpectedly switching a Hinglish visitor to English.
-    if reply_language == "English":
-        for item in reversed(history):
-            if _history_message_value(item, "role") != "user":
-                continue
-            previous_language = _response_language(_history_message_value(item, "content"))
-            if previous_language.startswith("Hindi"):
-                reply_language = previous_language
-                break
+    # markers of its own. Preserve the language of *this* Muhurat event
+    # request. Do not search for any older Hindi turn: a visitor can ask an
+    # English vehicle question after a Hindi Griha-Pravesh conversation.
+    reply_language = _pending_muhurat_language(history) or response_language
     dates = _muhurat_dates_from_message(request.question)
     location_query = _muhurat_location_query(request.question)
     if dates is None or location_query is None:

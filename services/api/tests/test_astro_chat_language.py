@@ -107,7 +107,13 @@ def test_muhurat_followup_keeps_english_when_the_original_question_was_english(m
     request = AstroChatRequest(
         birth_datetime=datetime(1995, 8, 15, 10, 30), timezone="Asia/Kolkata", latitude=28.6139, longitude=77.2090,
         question="Kanpur, 2026-12-16",
-        history=[{"role": "user", "content": "Please find an auspicious date for a vehicle purchase"}],
+        history=[
+            {"role": "user", "content": "Griha pravesh ka shubh muhurat bataye"},
+            {"role": "assistant", "content": "Please share the location and date range."},
+            {"role": "user", "content": "Kanpur, 16-12-2026"},
+            {"role": "assistant", "content": "A Hindi Muhurat reply."},
+            {"role": "user", "content": "Please find an auspicious date for a vehicle purchase"},
+        ],
     )
 
     answer = asyncio.run(_muhurat_followup_reply(request, "English", request.history))
