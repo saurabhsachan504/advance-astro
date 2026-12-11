@@ -138,6 +138,15 @@ def test_english_marriage_timing_rendering_rejects_a_model_recap_and_raw_timesta
     assert "2027-10-20" not in rendered
 
 
+def test_english_married_inflection_uses_the_relationship_timing_domain():
+    question = "When am I likely to get married?"
+
+    assert _reading_domain(question, astro_chat.infer_topics(question)) == "relationships"
+    assert _natural_topic_reply(question, {"focus": "current timing and the whole-chart context"}, "English") == (
+        "Marriage prospects look supportive, with the clearest calculated period given below."
+    )
+
+
 def test_binary_templates_keep_exam_vehicle_and_visa_subjects_specific_and_safe():
     education_lens = {
         "focus": "education and examinations",

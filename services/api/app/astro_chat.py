@@ -306,7 +306,7 @@ _QUESTION_PROFILES: tuple[tuple[str, tuple[str, ...]], ...] = (
         "करियर", "नौकरी", "पदोन्नति", "व्यापार", "साक्षात्कार", "तबादला", "सरकारी नौकरी",
     )),
     ("relationships", (
-        "marriage", "relationship", "spouse", "partner", "in-law", "love marriage", "arranged", "nadi dosh", "bhakoot", "guna milan", "manglik",
+        "marriage", "marry", "married", "getting married", "wedding", "relationship", "spouse", "partner", "in-law", "love marriage", "arranged", "nadi dosh", "bhakoot", "guna milan", "manglik",
         "shaadi", "shadi", "vivah", "rishta", "jeevan-saathi", "love", "love life", "ex", "crush", "breakup", "patch-up", "dating", "commitment", "compatibility", "no contact", "no-contact", "communication gap", "soulmate", "engagement", "ego clash", "married life", "extra-marital", "pati", "patni", "emotional bond", "physical bond", "sukoon", "khushhali", "pyaar",
         "विवाह", "शादी", "रिश्ता", "ससुराल", "नाड़ी दोष", "भकूट",
     )),
@@ -1199,7 +1199,7 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
     if any(_question_keyword_matches(lowered, term) for term in ("business", "startup", "vyapar", "व्यापार")):
         return "career"
     if any(_question_keyword_matches(lowered, term) for term in (
-        "marriage", "relationship", "spouse", "partner", "love marriage", "arranged", "shaadi", "shadi", "vivah", "rishta",
+        "marriage", "marry", "married", "getting married", "wedding", "relationship", "spouse", "partner", "love marriage", "arranged", "shaadi", "shadi", "vivah", "rishta",
         "विवाह", "शादी", "रिश्ता",
     )):
         return "relationships"
@@ -1294,6 +1294,7 @@ def _is_post_marriage_financial_question(question: str) -> bool:
     text = question.casefold()
     has_marriage_context = any(_question_keyword_matches(text, term) for term in (
         "shaadi ke baad", "shadi ke baad", "marriage ke baad", "vivah ke baad",
+        "after marriage", "after getting married", "post marriage",
     ))
     has_financial_subject = any(_question_keyword_matches(text, term) for term in (
         "financial growth", "financial condition", "income", "finance", "paisa", "aamdani",
@@ -1621,7 +1622,7 @@ def _is_pet_companion_question(question: str) -> bool:
 def _is_relationship_subject_question(question: str) -> bool:
     text = question.casefold()
     relationship_terms = (
-        "marriage", "shaadi", "shadi", "vivah", "relationship", "partner", "spouse", "dating", "in-law", "sasural",
+        "marriage", "marry", "married", "getting married", "wedding", "shaadi", "shadi", "vivah", "relationship", "partner", "spouse", "dating", "in-law", "sasural",
         "life partner", "jeevan-saathi", "rishta", "love", "pyaar", "vivah bhav", "7th house", "विवाह", "शादी", "रिश्ता", "जीवनसाथी", "ससुराल", "प्यार", "विवाह भाव",
     )
     return any(_question_keyword_matches(text, term) for term in relationship_terms)
