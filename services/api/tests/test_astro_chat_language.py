@@ -477,7 +477,7 @@ def test_vehicle_preference_templates_keep_colour_and_bike_car_comparison_specif
 
     assert colour is not None and "लाल या मैरून रंग की कार अधिक अनुकूल है" in colour and "चतुर्थ भाव" in colour
     assert comparison is not None and "बाइक की तुलना में कार अधिक अनुकूल है" in comparison
-    assert english_colour is not None and "red or maroon is the more suitable" in english_colour and "fourth-house" in english_colour
+    assert english_colour is not None and "red or maroon is the more suitable" in english_colour and "fourth house" in english_colour
     assert english_comparison is not None and "a car is more suitable" in english_comparison and "bike" in english_comparison
 
 
