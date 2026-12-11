@@ -2513,6 +2513,36 @@ _MUHURAT_EVENT_LABELS_HI = {
     "naming_ceremony": "नामकरण समारोह",
 }
 
+# A location provider normally returns English labels.  Keep the visitor's
+# city concise in chat rather than echoing an all-caps administrative label.
+# The common names below let Hindi/Hinglish conversations remain fully Hindi;
+# an unknown city is still rendered cleanly from the text the visitor sent.
+_MUHURAT_CITY_NAMES_HI = {
+    "agra": "आगरा",
+    "ahmedabad": "अहमदाबाद",
+    "bangalore": "बेंगलुरु",
+    "bengaluru": "बेंगलुरु",
+    "bhopal": "भोपाल",
+    "chandigarh": "चंडीगढ़",
+    "chennai": "चेन्नई",
+    "delhi": "दिल्ली",
+    "faridabad": "फ़रीदाबाद",
+    "ghaziabad": "गाज़ियाबाद",
+    "gurgaon": "गुरुग्राम",
+    "gurugram": "गुरुग्राम",
+    "hyderabad": "हैदराबाद",
+    "jaipur": "जयपुर",
+    "kanpur": "कानपुर",
+    "kolkata": "कोलकाता",
+    "lucknow": "लखनऊ",
+    "mumbai": "मुंबई",
+    "new delhi": "नई दिल्ली",
+    "noida": "नोएडा",
+    "patna": "पटना",
+    "pune": "पुणे",
+    "varanasi": "वाराणसी",
+}
+
 
 def _muhurat_event_from_text(question: str) -> str | None:
     """Map an explicit auspicious-date request to the planner event key."""
@@ -2588,6 +2618,30 @@ def _muhurat_location_query(message: str) -> str | None:
     return None
 
 
+def _muhurat_location_label(
+    location_query: str,
+    location: dict[str, Any],
+    *,
+    hindi: bool,
+) -> str:
+    """Render a human-sized location name in the language of the chat."""
+    query = re.sub(r"\s+", " ", location_query).strip(" .,:;-")
+    provider_label = str(location.get("label") or query).strip()
+    city = provider_label.split(",", 1)[0].strip() or query
+    if hindi:
+        if _contains_devanagari(query):
+            return query
+        return _MUHURAT_CITY_NAMES_HI.get(query.casefold(), query.title())
+    # Open-Meteo can return labels such as ``KANPUR, UTTAR PRADESH, INDIA``.
+    # Title-casing only all-uppercase parts avoids changing intentionally mixed
+    # names while keeping the English answer natural.
+    return ", ".join(
+        part.strip().title() if part.strip().isupper() else part.strip()
+        for part in provider_label.split(",")
+        if part.strip()
+    ) or city
+
+
 def _muhurat_local_datetime(value: str, timezone: str, hindi: bool) -> tuple[str, str]:
     moment = datetime.fromisoformat(value).astimezone(ZoneInfo(timezone))
     month_names = (
@@ -2596,6 +2650,47 @@ def _muhurat_local_datetime(value: str, timezone: str, hindi: bool) -> tuple[str
     day = f"{moment.day} {month_names[moment.month - 1]} {moment.year}" if hindi else moment.strftime("%-d %B %Y")
     clock = f"{moment.hour:02d}:{moment.minute:02d}" if hindi else moment.strftime("%-I:%M %p")
     return day, clock
+
+
+def _muhurat_hindi_time_period(value: str, timezone: str) -> str:
+    """Give a natural Hindi day-period label once, before the start time."""
+    hour = datetime.fromisoformat(value).astimezone(ZoneInfo(timezone)).hour
+    if hour < 12:
+        return "सुबह"
+    if hour < 16:
+        return "दोपहर"
+    if hour < 19:
+        return "शाम"
+    return "रात"
+
+
+def _best_muhurat_window(windows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Select the strongest configured window without blindly using its date.
+
+    Choghadiya quality remains the primary transparent rule.  If several
+    windows have the same quality, choose the one closest to mid-morning,
+    then use chronology only as the final deterministic tie-breaker.  This
+    avoids presenting the first slot in a long range as inherently superior
+    merely because it appears first in the API response.
+    """
+    priority = {"Amrit": 0, "Shubh": 1, "Labh": 2, "Char": 3}
+
+    def rank(item: dict[str, Any]) -> tuple[int, int, str]:
+        start = datetime.fromisoformat(str(item["start"]))
+        minutes_from_mid_morning = abs((start.hour * 60 + start.minute) - (10 * 60 + 30))
+        return (priority.get(str(item.get("choghadiya")), 9), minutes_from_mid_morning, str(item["start"]))
+
+    return min(windows, key=rank)
+
+
+def _is_calculated_muhurat_reply(value: str) -> bool:
+    """Recognise the deterministic local-Panchang reply before generic cleanup."""
+    lowered = value.casefold()
+    return (
+        "स्थानीय पंचांग के अनुसार" in value and "मुहूर्त" in value
+    ) or (
+        "local panchang" in lowered and "window is" in lowered
+    )
 
 
 async def _muhurat_followup_reply(
@@ -2656,20 +2751,20 @@ async def _muhurat_followup_reply(
         if reply_language == "English":
             return "No configured local Panchang window was found in that range. Please try another date range of up to 31 days."
         return "इस तारीख-सीमा में स्थानीय पंचांग के अनुसार कोई अनुकूल समय नहीं मिला। कृपया अधिकतम 31 दिनों की दूसरी तारीख-सीमा भेजें।"
-    priority = {"Amrit": 0, "Shubh": 1, "Labh": 2, "Char": 3}
-    best = min(windows, key=lambda item: (priority.get(str(item.get("choghadiya")), 9), str(item.get("start"))))
+    best = _best_muhurat_window(windows)
     hindi = reply_language.startswith("Hindi")
     local_day, start_clock = _muhurat_local_datetime(str(best["start"]), str(location["timezone"]), hindi)
     _, end_clock = _muhurat_local_datetime(str(best["end"]), str(location["timezone"]), hindi)
-    location_label = str(location.get("label") or location_query)
+    location_label = _muhurat_location_label(location_query, location, hindi=hindi)
     if hindi:
+        day_period = _muhurat_hindi_time_period(str(best["start"]), str(location["timezone"]))
         return (
-            f"उत्तर: आपकी कुंडली और ग्रह-दशा के व्यक्तिगत संदर्भ तथा {location_label} के स्थानीय पंचांग के अनुसार, "
-            f"{_MUHURAT_EVENT_LABELS_HI[event]} के लिए उपलब्ध सबसे अनुकूल मुहूर्त {local_day} को {start_clock} से {end_clock} तक है।"
+            f"उत्तर: आपकी कुंडली, ग्रह-दशा और {location_label} के स्थानीय पंचांग के अनुसार, "
+            f"{_MUHURAT_EVENT_LABELS_HI[event]} के लिए सबसे अनुकूल मुहूर्त {local_day}, {day_period} {start_clock} से {end_clock} तक है।"
         )
     return (
-        f"Based on your chart and active dasha context, together with the local Panchang for {location_label}, "
-        f"the strongest available {str(plan['event_label']).lower()} window is {local_day}, from {start_clock} to {end_clock}."
+        f"Based on your chart, active dasha, and the local Panchang for {location_label}, "
+        f"the most suitable {str(plan['event_label']).lower()} window is {local_day}, from {start_clock} to {end_clock}."
     )
 
 
@@ -4620,6 +4715,15 @@ def _format_consultation_reply(
     # The model is asked for one paragraph. Flatten accidental line breaks so
     # the browser always shows the requested single direct-answer paragraph.
     body = re.sub(r"\s+", " ", body).strip()
+
+    # A Muhurat follow-up is a fully calculated local-Panchang answer, not a
+    # normal open-ended consultation paragraph.  It already has its intended
+    # language, direct opening, city and time window, so the generic Hindi
+    # formatter must not add a second "आपकी कुंडली..." prefix around it.
+    if _is_calculated_muhurat_reply(body):
+        if _contains_devanagari(body):
+            return f"उत्तर: {body}".strip()
+        return body
 
     # The main preparation path normally supplies this compact answer before
     # any model call.  Keep a final server-side guard here as well because the

@@ -62,7 +62,7 @@ def test_muhurat_followup_uses_prior_event_city_and_date_to_calculate(monkeypatc
 
     async def fake_search_locations(query):
         assert query == "Kanpur"
-        return [{"label": "Kanpur, Uttar Pradesh, India", "latitude": 26.4499, "longitude": 80.3319, "timezone": "Asia/Kolkata"}]
+        return [{"label": "KANPUR, UTTAR PRADESH, INDIA", "latitude": 26.4499, "longitude": 80.3319, "timezone": "Asia/Kolkata"}]
 
     def fake_muhurat(plan_request):
         captured["event"] = plan_request.event
@@ -84,7 +84,39 @@ def test_muhurat_followup_uses_prior_event_city_and_date_to_calculate(monkeypatc
     answer = asyncio.run(_muhurat_followup_reply(request, "English", [{"role": "user", "content": "Griha pravesh ka shubh muhurat bataye"}]))
 
     assert captured == {"event": "griha_pravesh", "date": "2026-12-16", "timezone": "Asia/Kolkata"}
-    assert answer is not None and "16 दिसंबर 2026" in answer and "10:24" in answer
+    assert answer is not None
+    assert answer.startswith("उत्तर: आपकी कुंडली, ग्रह-दशा और कानपुर के स्थानीय पंचांग के अनुसार,")
+    assert "16 दिसंबर 2026, सुबह 10:24 से 11:48 तक है।" in answer
+    assert _format_consultation_reply(answer, question=request.question) == answer
+
+
+def test_muhurat_followup_keeps_english_when_the_original_question_was_english(monkeypatch):
+    async def fake_search_locations(query):
+        assert query == "Kanpur"
+        return [{"label": "KANPUR, UTTAR PRADESH, INDIA", "latitude": 26.4499, "longitude": 80.3319, "timezone": "Asia/Kolkata"}]
+
+    def fake_muhurat(plan_request):
+        assert plan_request.event == "vehicle_purchase"
+        return {
+            "event_label": "Vehicle purchase",
+            "windows": [{"start": "2026-12-16T10:24:00+05:30", "end": "2026-12-16T11:48:00+05:30", "choghadiya": "Amrit"}],
+        }
+
+    monkeypatch.setattr(astro_chat, "search_locations", fake_search_locations)
+    monkeypatch.setattr(astro_chat, "muhurat", fake_muhurat)
+    request = AstroChatRequest(
+        birth_datetime=datetime(1995, 8, 15, 10, 30), timezone="Asia/Kolkata", latitude=28.6139, longitude=77.2090,
+        question="Kanpur, 2026-12-16",
+        history=[{"role": "user", "content": "Please find an auspicious date for a vehicle purchase"}],
+    )
+
+    answer = asyncio.run(_muhurat_followup_reply(request, "English", request.history))
+
+    assert answer == (
+        "Based on your chart, active dasha, and the local Panchang for Kanpur, Uttar Pradesh, India, "
+        "the most suitable vehicle purchase window is 16 December 2026, from 10:24 AM to 11:48 AM."
+    )
+    assert _format_consultation_reply(answer, question=request.question) == answer
 
 
 def test_english_question_with_dasha_term_remains_english():
