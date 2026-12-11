@@ -2490,6 +2490,27 @@ def _english_direct_life_reply(question: str, reading_lens: dict[str, Any], resp
     timing = _question_intent(question) == "timing"
     text = question.casefold()
     components = _question_intent_components(question)
+    timing_focus = _timing_question_focus(question, domain or "") if timing else ""
+
+    # These three questions have their own visitor-facing subject.  Keep this
+    # ahead of the broad wealth/education/family defaults because this helper
+    # is also the final server-side guard for English timing replies.
+    if timing_focus == "admission":
+        return (
+            "Admission preparation looks supportive; completing applications, "
+            "eligibility requirements, and documents on time will remain important."
+        )
+    if timing_focus == "family":
+        return (
+            "Family discussions and shared decisions look supportive; patience "
+            "and clear communication will be especially helpful."
+        )
+    if timing_focus == "inheritance":
+        return (
+            "For inheritance or ancestral-property matters, organised documents, "
+            "family communication, and the legal process remain most important; "
+            "a chart cannot guarantee a claim or outcome."
+        )
 
     if "employment_vs_business" in components:
         return (

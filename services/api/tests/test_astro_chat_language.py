@@ -309,6 +309,19 @@ def test_step_three_timing_subjects_are_specific_and_health_legal_stay_safe():
     assert legal_boundary is not None and "कुंडली से जिम्मेदारी से नहीं बताई जा सकती" in legal_boundary
     assert astro_chat._timing_question_focus("Mera college admission kab hoga?", "education") == "admission"
     assert astro_chat._timing_question_focus("Virasat ka mamla kab clear hoga?", "wealth") == "inheritance"
+    assert astro_chat._english_direct_life_reply(
+        "When is a good period for admission preparation?", {}, "English",
+    ).startswith("Admission preparation looks supportive")
+    assert astro_chat._english_direct_life_reply(
+        "When will family discussions and important joint decisions become smoother?", {}, "English",
+    ).startswith("Family discussions and shared decisions look supportive")
+    assert astro_chat._english_direct_life_reply(
+        "When is a suitable period to organise inheritance or ancestral-property documents?", {}, "English",
+    ).startswith("For inheritance or ancestral-property matters")
+    assert _format_consultation_reply(
+        "generic timing recap", has_server_timing=True,
+        question="When is a suitable period to organise inheritance or ancestral-property documents?",
+    ).startswith("For inheritance or ancestral-property matters")
     assert _with_timing_addendum(
         "उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, पढ़ाई और प्रवेश-तैयारी के लिए अनुकूल समय के संकेत बन रहे हैं।",
         "दशा के हिसाब से, अप्रैल 2027 से जून 2027 के बीच प्रवेश-तैयारी, आवेदन और आवश्यक दस्तावेज़ पूरे करने के लिए अनुकूल समय बन रहा है।",
