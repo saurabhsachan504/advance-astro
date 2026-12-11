@@ -89,6 +89,11 @@ def test_english_questions_use_the_same_direct_calculated_reply_flow():
     foreign_job = _binary_life_reply("Can I get a job abroad after studying there?", foreign_lens, "English")
     comparison = astro_chat._natural_topic_reply("Is a job better for me than starting a business?", career_lens, "English")
     marriage = astro_chat._natural_topic_reply("When am I likely to get married?", {"focus": "relationships and marriage"}, "English")
+    marriage_with_broad_lens = astro_chat._natural_topic_reply(
+        "When am I likely to get married?",
+        {"focus": "current timing and the whole-chart context"},
+        "English",
+    )
 
     assert job_change is not None and job_change.startswith("Yes,") and "job-change" in job_change
     assert income is not None and income.startswith("Yes,") and "income and savings" in income
@@ -96,6 +101,7 @@ def test_english_questions_use_the_same_direct_calculated_reply_flow():
     assert foreign_job is not None and foreign_job.startswith("Yes,") and "after completing your studies" in foreign_job
     assert comparison is not None and "job" in comparison and "business" in comparison
     assert marriage is not None and "Marriage prospects" in marriage
+    assert marriage_with_broad_lens is not None and "Marriage prospects" in marriage_with_broad_lens
 
 
 def test_english_timing_and_now_questions_keep_a_direct_result_and_exact_window():

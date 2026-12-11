@@ -2206,7 +2206,12 @@ def _english_direct_life_reply(question: str, reading_lens: dict[str, Any], resp
     if response_language != "English" or _requested_analysis_layers(question):
         return None
 
+    # The reading lens normally carries the same domain as the question. Keep
+    # the public reply anchored to the question as well: an empty or broad
+    # lens must not send a normal English marriage/career/property question
+    # back to the free-form model.
     focus = str(reading_lens.get("focus") or "")
+    domain = _reading_domain(question, infer_topics(question))
     timing = _question_intent(question) == "timing"
     text = question.casefold()
     components = _question_intent_components(question)
@@ -2237,41 +2242,41 @@ def _english_direct_life_reply(question: str, reading_lens: dict[str, Any], resp
             "Building skills and project experience consistently can strengthen progress in this direction."
         )
 
-    if focus == "relationships and marriage":
+    if domain == "relationships" or focus == "relationships and marriage":
         if timing:
             return "Marriage prospects look supportive, with the clearest calculated period given below."
         if any(term in text for term in ("loyal", "loyalty", "faithful")):
             return "The relationship pattern shows supportive signs for trust and responsibility, while clear communication remains important."
         return "A balanced relationship is more likely when communication, shared expectations, and mutual respect stay clear."
-    if focus == "career and work":
+    if domain == "career" or focus == "career and work":
         if timing:
             return "Career change or growth prospects look supportive, with the clearest calculated period given below."
         if any(term in text for term in ("job change", "job switch", "career change")):
             return "A career change can be constructive when it is planned around a stronger opportunity rather than made impulsively."
         return "Career progress looks supportive through steady effort, skill development, and well-timed opportunities."
-    if focus == "income, resources, and financial decisions":
+    if domain == "wealth" or focus == "income, resources, and financial decisions":
         if timing:
             return "Income and savings show supportive potential, with the clearest calculated period given below."
         return "Income and savings show gradually supportive potential; a clear budget and steady income sources will strengthen financial stability."
-    if focus == "home, property, and vehicles":
+    if domain == "property" or focus == "home, property, and vehicles":
         if timing:
             return "Property planning looks supportive, with the clearest calculated period given below."
         return "Home or property planning can be favourable when the budget, paperwork, and long-term responsibilities are fully checked."
-    if focus == "foreign travel and relocation":
+    if domain == "foreign" or focus == "foreign travel and relocation":
         if "foreign_study_to_job" in components:
             return "Study abroad can support a later career opportunity there when you connect your course, skills, and job preparation from the start."
         if timing:
             return "Foreign travel or relocation prospects look supportive, with the clearest calculated period given below."
         return "Foreign travel or relocation opportunities are possible; practical preparation and the right application timing will matter most."
-    if focus == "education and examinations":
+    if domain == "education" or focus == "education and examinations":
         if timing:
             return "Study and examination prospects look supportive, with the clearest calculated period given below."
         return "Education and examination progress look supportive when you maintain consistent preparation and focus on the right opportunity."
-    if focus == "children and family growth":
+    if domain == "children" or focus == "children and family growth":
         if timing:
             return "Family-growth prospects are best assessed through the calculated period given below."
         return "Family-growth indications should be read with patience and practical readiness rather than as a fixed guarantee."
-    if focus == "family and home relationships":
+    if domain == "family" or focus == "family and home relationships":
         return "Family matters can improve through patience, clear communication, and a balanced approach to shared responsibilities."
     return None
 
