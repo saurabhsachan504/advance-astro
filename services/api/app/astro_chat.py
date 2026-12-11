@@ -2043,8 +2043,9 @@ def _rahu_dasha_timeline_reply(
     if not rahu_periods:
         return None
     hindi = response_language.startswith("Hindi")
+    date_separator = "से" if hindi else "to"
     items = [
-        f"{_format_exact_timing_date(str(item['start']), hindi)} से {_format_exact_timing_date(str(item['end']), hindi)}"
+        f"{_format_exact_timing_date(str(item['start']), hindi)} {date_separator} {_format_exact_timing_date(str(item['end']), hindi)}"
         for item in rahu_periods
     ]
     if hindi:
@@ -2093,8 +2094,9 @@ def _saturn_cycle_reply(
                     if isinstance(window, dict) and window.get("start") and window.get("end")
                 ]
                 if dated_windows:
+                    date_separator = "से" if hindi else "to"
                     items = [
-                        f"{index + 1}. {_format_exact_timing_date(str(window['start']), hindi)} से "
+                        f"{index + 1}. {_format_exact_timing_date(str(window['start']), hindi)} {date_separator} "
                         f"{_format_exact_timing_date(str(window['end']), hindi)}"
                         for index, window in enumerate(dated_windows)
                     ]
