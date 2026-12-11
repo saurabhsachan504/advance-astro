@@ -462,6 +462,25 @@ def test_binary_templates_keep_exam_vehicle_and_visa_subjects_specific_and_safe(
     assert visa is not None and visa.startswith("संभावना है") and "अधिकारी" in visa
 
 
+def test_vehicle_preference_templates_keep_colour_and_bike_car_comparison_specific():
+    lens = {
+        "focus": "home, property, and vehicles",
+        "relevant_houses_and_lords": [
+            {"house_from_lagna": 4, "lord": "Mars", "lord_house_from_lagna": 4, "lord_sign": "Scorpio"},
+        ],
+    }
+
+    colour = _natural_topic_reply("mere liye kis colour ki car shubh hai?", lens, "Hindi")
+    comparison = _natural_topic_reply("mere liye bike lena shubh hai ya car?", lens, "Hindi")
+    english_colour = _natural_topic_reply("Which car colour is more suitable for me?", lens, "English")
+    english_comparison = _natural_topic_reply("Is a bike or a car more suitable for me?", lens, "English")
+
+    assert colour is not None and "लाल, मैरून" in colour and "चतुर्थ भाव" in colour
+    assert comparison is not None and "कार अधिक अनुकूल" in comparison and "बाइक" in comparison
+    assert english_colour is not None and "red, maroon" in english_colour and "fourth-house lord Mars" in english_colour
+    assert english_comparison is not None and "a car looks more suitable" in english_comparison and "a bike" in english_comparison
+
+
 def test_business_field_question_gets_a_direct_safe_answer_instead_of_generic_business_copy():
     lens = {
         "focus": "career and work",

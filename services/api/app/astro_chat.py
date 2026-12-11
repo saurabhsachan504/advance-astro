@@ -881,6 +881,25 @@ def _question_intent_components(question: str) -> tuple[str, ...]:
     ):
         components.append("partnership_vs_solo_business")
 
+    # Vehicle questions need their own subject-preserving templates.  A car
+    # colour or a bike-versus-car choice is not a generic property question
+    # and must not fall through to a house-purchase reply.
+    has_vehicle = any(_question_keyword_matches(text, term) for term in (
+        "vehicle", "car", "bike", "gaadi", "वाहन", "गाड़ी",
+    ))
+    if has_vehicle and any(_question_keyword_matches(text, term) for term in (
+        "colour", "color", "rang", "रंग",
+    )):
+        components.append("vehicle_colour_preference")
+    if (
+        any(_question_keyword_matches(text, term) for term in ("car", "गाड़ी"))
+        and any(_question_keyword_matches(text, term) for term in ("bike", "बाइक"))
+        and any(_question_keyword_matches(text, term) for term in (
+            "ya", "or", "better", "versus", "vs", "लेना", "shubh", "शुभ",
+        ))
+    ):
+        components.append("vehicle_type_comparison")
+
     return tuple(components)
 
 
@@ -2114,6 +2133,73 @@ def _hindi_position_text(position: tuple[str, str, int] | None) -> str:
     return f"{_hindi_term(lord)} {_hindi_term(sign)} राशि के {_HINDI_HOUSE_ORDINALS[house]} भाव में स्थित हैं"
 
 
+_VEHICLE_COLOUR_GUIDANCE: dict[str, tuple[str, str]] = {
+    "Sun": ("golden, warm orange, or red", "सुनहरा, वार्म ऑरेंज या लाल"),
+    "Moon": ("white, silver, or pearl", "सफेद, सिल्वर या पर्ल"),
+    "Mars": ("red, maroon, or deep rust", "लाल, मैरून या गहरा रस्ट"),
+    "Mercury": ("green, olive, or light metallic green", "हरा, ऑलिव या हल्का मेटैलिक हरा"),
+    "Jupiter": ("yellow, cream, or warm beige", "पीला, क्रीम या वार्म बेज"),
+    "Venus": ("white, silver, pastel blue, or champagne", "सफेद, सिल्वर, पेस्टल ब्लू या शैम्पेन"),
+    "Saturn": ("navy blue, charcoal grey, or dark blue", "नेवी ब्लू, चारकोल ग्रे या गहरा नीला"),
+}
+
+
+def _vehicle_preference_reply(
+    question: str,
+    reading_lens: dict[str, Any],
+    response_language: str,
+) -> str | None:
+    """Give a bounded, chart-aware reply for vehicle colour/type questions.
+
+    This is intentionally separate from purchase Muhurta.  It uses the
+    calculated fourth-house lord (comforts and vehicles) to choose a compact
+    preference, while keeping real-world safety, budget, and suitability out
+    of astrological certainty claims.
+    """
+    components = set(_question_intent_components(question))
+    if not components.intersection({"vehicle_colour_preference", "vehicle_type_comparison"}):
+        return None
+
+    fourth = _hindi_house_position(reading_lens, 4)
+    if not fourth:
+        return None
+    lord, _sign, lord_house = fourth
+    english_colour, hindi_colour = _VEHICLE_COLOUR_GUIDANCE.get(
+        lord,
+        ("white, silver, or a light neutral shade", "सफेद, सिल्वर या हल्का न्यूट्रल रंग"),
+    )
+    car_is_better_fit = lord_house in {1, 4, 5, 7, 9, 10, 11}
+
+    if response_language == "English":
+        if "vehicle_colour_preference" in components:
+            return (
+                f"For a vehicle colour, {english_colour} look more supportive in your chart, "
+                f"based on the fourth-house lord {lord}. Choose the final shade only after checking "
+                "visibility, safety, maintenance, and your own preference."
+            )
+        preferred = "a car" if car_is_better_fit else "a bike"
+        other = "a bike" if car_is_better_fit else "a car"
+        return (
+            f"Between a bike and a car, {preferred} looks more suitable for you from the vehicle-comfort "
+            f"indications in your chart, led by the fourth-house lord {lord}. {other.title()} can still be the "
+            "better practical choice when daily travel, safety, parking, and budget point that way."
+        )
+
+    if "vehicle_colour_preference" in components:
+        return (
+            f"वाहन के रंग के लिए, आपकी कुंडली में चतुर्थ भाव के स्वामी {_hindi_term(lord)} की स्थिति के आधार पर "
+            f"{hindi_colour} रंग अधिक अनुकूल माने जा सकते हैं। अंतिम चुनाव सुरक्षा, सड़क पर स्पष्ट दिखने, "
+            "रखरखाव और आपकी अपनी पसंद देखकर करें।"
+        )
+    preferred = "कार" if car_is_better_fit else "बाइक"
+    other = "बाइक" if car_is_better_fit else "कार"
+    return (
+        f"आपकी कुंडली में वाहन-सुख के चतुर्थ भाव के स्वामी {_hindi_term(lord)} की स्थिति के आधार पर, "
+        f"फिलहाल {preferred} अधिक अनुकूल विकल्प दिखती है। {other} भी सही हो सकती है, यदि दैनिक यात्रा, "
+        "सुरक्षा, पार्किंग और बजट उसके पक्ष में हों।"
+    )
+
+
 def _questioned_yoga_dosha_ids(question: str) -> tuple[str, ...]:
     """Return only explicitly named Yoga/Dosha screens in a visitor question."""
     lowered = question.casefold()
@@ -2808,6 +2894,10 @@ def _english_direct_life_reply(question: str, reading_lens: dict[str, Any], resp
     components = _question_intent_components(question)
     timing_focus = _timing_question_focus(question, domain or "") if timing else ""
 
+    vehicle_preference = _vehicle_preference_reply(question, reading_lens, response_language)
+    if vehicle_preference is not None:
+        return vehicle_preference
+
     # These three questions have their own visitor-facing subject.  Keep this
     # ahead of the broad wealth/education/family defaults because this helper
     # is also the final server-side guard for English timing replies.
@@ -2922,6 +3012,10 @@ def _natural_topic_reply(question: str, reading_lens: dict[str, Any], response_l
     personal_position = _hindi_house_position(reading_lens, 1)
     text = question.casefold()
     intent_components = _question_intent_components(question)
+
+    vehicle_preference = _vehicle_preference_reply(question, reading_lens, response_language)
+    if vehicle_preference is not None:
+        return vehicle_preference
 
     if domain == "relationships and marriage":
         if any(term in text for term in ("divorce", "separation", "mutual settlement")):
@@ -3399,7 +3493,12 @@ def _binary_life_reply(question: str, reading_lens: dict[str, Any], response_lan
     # A comparison requires both alternatives to stay visible. Let the
     # dedicated direct template answer it rather than overwriting that answer
     # with a generic binary result for only one option.
-    if {"employment_vs_business", "partnership_vs_solo_business"}.intersection(_question_intent_components(question)):
+    if {
+        "employment_vs_business",
+        "partnership_vs_solo_business",
+        "vehicle_type_comparison",
+        "vehicle_colour_preference",
+    }.intersection(_question_intent_components(question)):
         return None
     focus = str(reading_lens.get("focus") or "")
     allowed_focuses = {
