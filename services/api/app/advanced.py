@@ -721,6 +721,8 @@ def saturn_cycle_timeline(
     *,
     past_years: int = 9,
     future_years: int = 25,
+    start_datetime: datetime | None = None,
+    end_datetime: datetime | None = None,
 ) -> dict:
     """Calculate Sade Sati and Dhaiya intervals from sidereal Saturn signs.
 
@@ -737,8 +739,10 @@ def saturn_cycle_timeline(
     timezone = ZoneInfo(request.timezone)
     reference = request.transit_datetime or datetime.now(timezone).replace(tzinfo=None)
     reference = reference.replace(tzinfo=None)
-    start = reference - timedelta(days=past_years * 366)
-    finish = reference + timedelta(days=future_years * 366)
+    start = (start_datetime or (reference - timedelta(days=past_years * 366))).replace(tzinfo=None)
+    finish = (end_datetime or (reference + timedelta(days=future_years * 366))).replace(tzinfo=None)
+    if finish <= start:
+        raise ValueError("Saturn-cycle timeline end must be after its start")
 
     def status_at(local_time: datetime) -> tuple[str, bool, int]:
         jd = _at_datetime_jd(local_time, request.timezone, settings)

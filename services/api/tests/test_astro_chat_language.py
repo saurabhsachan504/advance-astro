@@ -285,6 +285,69 @@ def test_sade_sati_reply_uses_a_full_calculated_cycle_date_range():
     )
 
 
+def test_lifetime_saturn_and_rahu_dasha_questions_list_all_calculated_periods():
+    context = {
+        "current_gochar": {
+            "sade_sati": {
+                "natal_moon_sign": "Cancer",
+                "transit_saturn_sign": "Pisces",
+                "phase": "Outside Sade Sati",
+            },
+        },
+        "saturn_cycle_timeline": {
+            "reference_datetime": "2026-12-11T12:00:00+05:30",
+            "sade_sati_cycles": [
+                {"start": "1995-02-01T00:00:00+05:30", "end": "2002-07-01T00:00:00+05:30"},
+                {"start": "2025-03-29T00:00:00+05:30", "end": "2032-06-03T00:00:00+05:30"},
+            ],
+        },
+        "vimshottari_lifetime": {
+            "periods": [
+                {"lord": "Mercury", "start": "1995-08-15T00:00:00+05:30", "end": "2012-08-15T00:00:00+05:30"},
+                {"lord": "Rahu", "start": "2012-08-15T00:00:00+05:30", "end": "2030-08-15T00:00:00+05:30"},
+                {"lord": "Rahu", "start": "2132-08-15T00:00:00+05:30", "end": "2150-08-15T00:00:00+05:30"},
+            ],
+        },
+    }
+
+    sade_sati = astro_chat._saturn_cycle_reply("List all my Sade Sati periods in my lifetime", context, "English")
+    rahu_dasha = astro_chat._rahu_dasha_timeline_reply("When are all my Rahu Mahadasha periods?", context, "English")
+
+    assert sade_sati is not None and "1. 1 February 1995 to 1 July 2002" in sade_sati and "2. 29 March 2025 to 3 June 2032" in sade_sati
+    assert rahu_dasha is not None and "15 August 2012 to 15 August 2030" in rahu_dasha and "15 August 2132 to 15 August 2150" in rahu_dasha
+
+
+def test_rahu_kaal_distinguishes_daily_panchang_from_personal_cycles(monkeypatch):
+    async def fake_search_locations(query):
+        assert query == "Kanpur"
+        return [{"label": "KANPUR, UTTAR PRADESH, INDIA", "latitude": 26.4499, "longitude": 80.3319, "timezone": "Asia/Kolkata"}]
+
+    def fake_panchang(calendar_request):
+        assert calendar_request.date.isoformat() == "2026-12-16"
+        return {
+            "rahu_kaal": {
+                "start": "2026-12-16T10:24:00+05:30",
+                "end": "2026-12-16T11:48:00+05:30",
+            },
+        }
+
+    monkeypatch.setattr(astro_chat, "search_locations", fake_search_locations)
+    monkeypatch.setattr(astro_chat, "panchang", fake_panchang)
+    request = AstroChatRequest(
+        birth_datetime=datetime(1995, 8, 15, 10, 30), timezone="Asia/Kolkata", latitude=28.6139, longitude=77.2090,
+        question="Kanpur, 2026-12-16",
+        history=[{"role": "user", "content": "When is my Rahu Kaal?"}],
+    )
+
+    daily = asyncio.run(astro_chat._rahu_kaal_reply(request, "English", request.history))
+    count = asyncio.run(astro_chat._rahu_kaal_reply(
+        request.model_copy(update={"question": "How many times has Rahu Kaal come in my life?"}), "English", [],
+    ))
+
+    assert daily == "According to the local Panchang for Kanpur, Uttar Pradesh, India, Rahu Kaal on 16 December 2026 is from 10:24 AM to 11:48 AM."
+    assert count is not None and "occurs every day" in count and "personal lifetime count" in count
+
+
 def test_dhaiya_and_dasha_date_questions_use_direct_calculated_dates():
     dhaiya_reply = astro_chat._saturn_cycle_reply(
         "Meri dhaiya kab se kab tak chalegi?",

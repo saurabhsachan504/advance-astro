@@ -13,14 +13,14 @@ from zoneinfo import ZoneInfo
 import httpx
 from fastapi import HTTPException
 
-from .advanced import SIGN_LORDS, gochar, kp_studio, kundli, muhurat, planet_transit_timeline, saturn_cycle_timeline, vimshottari_dasha
+from .advanced import SIGN_LORDS, gochar, kp_studio, kundli, muhurat, panchang, planet_transit_timeline, saturn_cycle_timeline, vimshottari_dasha
 from .astrology import SIGNS, VIMSHOTTARI_LORDS, VIMSHOTTARI_YEARS, calculate_chart
 from .config import Settings
 from .locations import search_locations
 from .profile_ledger import chart_fingerprint, evidence_by_domain, load_evidence, save_evidence
 from .rag import expand_query, infer_topics, is_configured, retrieve
 from .rule_engine import evaluate_rule_engine, focus_rule_summary
-from .schemas import AstroChatRequest, DashaRequest, KPRequest, KundliRequest, MuhuratRequest, TransitRequest
+from .schemas import AstroChatRequest, CalendarRequest, DashaRequest, KPRequest, KundliRequest, MuhuratRequest, TransitRequest
 
 
 logger = logging.getLogger(__name__)
@@ -1813,9 +1813,43 @@ def _asks_saturn_cycle(question: str) -> bool:
     ))
 
 
+def _asks_lifetime_saturn_timeline(question: str) -> bool:
+    """Recognise a request for every calculated Saturn-cycle period, not one.
+
+    The standard Sade Sati question asks for the current or next cycle.  Words
+    such as ``all``, ``sabhi``, or ``kitni baar`` explicitly request a
+    birth-to-horizon list, so it needs a wider calculation range.
+    """
+    if not _asks_saturn_cycle(question):
+        return False
+    text = question.casefold()
+    return any(term in text for term in (
+        "all", "every", "complete list", "whole life", "lifetime", "how many times",
+        "sabhi", "saare", "puri life", "poori life", "jeewan", "jeevan", "kitni bar", "kitni baar",
+        "सभी", "सारे", "पूरी ज़िंदगी", "पूरी जिंदगी", "जीवन", "कितनी बार",
+    ))
+
+
+def _asks_daily_rahu_kaal(question: str) -> bool:
+    text = question.casefold()
+    return any(term in text for term in (
+        "rahu kaal", "rahu kal", "rahu kaal", "राहु काल", "राहुकाल",
+    ))
+
+
+def _asks_rahu_dasha_timeline(question: str) -> bool:
+    text = question.casefold()
+    has_rahu = any(term in text for term in ("rahu", "राहु"))
+    has_dasha = any(term in text for term in ("dasha", "mahadasha", "antardasha", "दशा", "महादशा", "अंतरदशा"))
+    return has_rahu and has_dasha
+
+
 def _requested_transit_planets(question: str) -> tuple[str, ...]:
     """Return the slow planets explicitly named in a date-oriented transit question."""
     text = question.casefold()
+    # Rahu Kaal is a daily local-Panchang interval, not Rahu's sign transit.
+    if _asks_daily_rahu_kaal(question):
+        return ()
     if any(term in text for term in ("dasha", "mahadasha", "antardasha", "दशा", "महादशा", "अंतरदशा")):
         return ()
     date_terms = (
@@ -1988,6 +2022,36 @@ def _dasha_period_reply(question: str, chart_context: dict[str, Any], response_l
     return f"{reply}."
 
 
+def _rahu_dasha_timeline_reply(
+    question: str,
+    chart_context: dict[str, Any],
+    response_language: str,
+) -> str | None:
+    """List calculated Rahu Mahadasha spans across the configured life horizon."""
+    if response_language not in {"English", "Hindi (Devanagari only)"} or not _asks_rahu_dasha_timeline(question):
+        return None
+    timeline = chart_context.get("vimshottari_lifetime")
+    if not isinstance(timeline, dict):
+        return None
+    periods = timeline.get("periods")
+    if not isinstance(periods, list):
+        return None
+    rahu_periods = [
+        item for item in periods
+        if isinstance(item, dict) and item.get("lord") == "Rahu" and item.get("start") and item.get("end")
+    ]
+    if not rahu_periods:
+        return None
+    hindi = response_language.startswith("Hindi")
+    items = [
+        f"{_format_exact_timing_date(str(item['start']), hindi)} से {_format_exact_timing_date(str(item['end']), hindi)}"
+        for item in rahu_periods
+    ]
+    if hindi:
+        return "उत्तर: जन्म से 120 वर्ष की गणना-सीमा में राहु की महादशा के चरण ये हैं: " + "; ".join(items) + "।"
+    return "Across the birth-to-age-120 calculation horizon, your Rahu mahadasha periods are: " + "; ".join(items) + "."
+
+
 def _saturn_cycle_reply(
     question: str,
     chart_context: dict[str, Any],
@@ -2023,6 +2087,24 @@ def _saturn_cycle_reply(
         if reference is not None and isinstance(windows, list):
             current_window, next_window, previous_window = _cycle_window_at_or_next(windows, reference)
             hindi = response_language.startswith("Hindi")
+            if _asks_lifetime_saturn_timeline(question):
+                dated_windows = [
+                    window for window in windows
+                    if isinstance(window, dict) and window.get("start") and window.get("end")
+                ]
+                if dated_windows:
+                    items = [
+                        f"{index + 1}. {_format_exact_timing_date(str(window['start']), hindi)} से "
+                        f"{_format_exact_timing_date(str(window['end']), hindi)}"
+                        for index, window in enumerate(dated_windows)
+                    ]
+                    if asks_sade_sati:
+                        if hindi:
+                            return "उत्तर: जन्म से 100 वर्ष की गणना-सीमा तक आपकी साढ़ेसाती के पूरे चक्र ये हैं: " + "; ".join(items) + "।"
+                        return "Your calculated Sade Sati cycles from birth through the age-100 calculation horizon are: " + "; ".join(items) + "."
+                    if hindi:
+                        return "उत्तर: जन्म से 100 वर्ष की गणना-सीमा तक आपके ढैया के चरण ये हैं: " + "; ".join(items) + "।"
+                    return "Your calculated Dhaiya periods from birth through the age-100 calculation horizon are: " + "; ".join(items) + "."
             if current_window is not None:
                 start = _format_exact_timing_date(str(current_window["start"]), hindi)
                 end = _format_exact_timing_date(str(current_window["end"]), hindi)
@@ -2707,7 +2789,7 @@ def _muhurat_location_query(message: str) -> str | None:
     without_dates = _MUHURAT_ISO_DATE_PATTERN.sub(" ", _MUHURAT_DATE_PATTERN.sub(" ", message))
     for segment in re.split(r"[,;|]", without_dates):
         candidate = re.sub(
-            r"\b(?:in|at|city|location|for|on|from|to|between|and|please|muhurat|muhurta|shubh|auspicious)\b",
+            r"\b(?:in|at|city|location|for|on|from|to|between|and|please|muhurat|muhurta|shubh|auspicious|rahu\s+kaal|rahu\s+kal)\b",
             " ",
             segment,
             flags=re.IGNORECASE,
@@ -2797,6 +2879,75 @@ def _is_calculated_muhurat_reply(value: str) -> bool:
     ) or (
         "local panchang" in lowered and "window is" in lowered
     )
+
+
+def _pending_rahu_kaal_language(history: list[Any]) -> str | None:
+    """Preserve the language of a preceding Rahu-Kaal request for a compact follow-up."""
+    for item in reversed(history):
+        if _history_message_value(item, "role") != "user":
+            continue
+        content = _history_message_value(item, "content")
+        if _asks_daily_rahu_kaal(content):
+            return _response_language(content)
+    return None
+
+
+async def _rahu_kaal_reply(
+    request: AstroChatRequest,
+    response_language: str,
+    history: list[Any],
+) -> str | None:
+    """Calculate a daily local Rahu Kaal only when date and city are known.
+
+    Rahu Kaal is deliberately kept out of natal/transit templates: it is a
+    daily Panchang interval that changes with the local sunrise and sunset.
+    """
+    asks_now = _asks_daily_rahu_kaal(request.question)
+    followup_language = _pending_rahu_kaal_language(history)
+    if not asks_now and followup_language is None:
+        return None
+    reply_language = followup_language if not asks_now else response_language
+    hindi = reply_language.startswith("Hindi")
+    text = request.question.casefold()
+    asks_count = any(term in text for term in (
+        "kitni bar", "kitni baar", "how many", "count", "कितनी बार",
+    ))
+    if asks_now and asks_count:
+        if hindi:
+            return "उत्तर: राहु काल व्यक्तिगत जीवन-चक्र नहीं है; यह स्थानीय सूर्योदय और सूर्यास्त के आधार पर हर दिन बनता है। इसलिए जीवन में यह कितनी बार आया, इसकी व्यक्तिगत गिनती नहीं होती। किसी खास दिन का राहु काल जानने के लिए शहर और तारीख भेजें।"
+        return "Rahu Kaal is not a personal life-cycle period; it occurs every day from local sunrise and sunset. So it does not have a personal lifetime count. Send a city and date to calculate it for a specific day."
+
+    dates = _muhurat_dates_from_message(request.question)
+    location_query = _muhurat_location_query(request.question)
+    if dates is None or location_query is None:
+        if hindi:
+            return "उत्तर: राहु काल हर दिन और स्थान के अनुसार बदलता है। इसका सही स्थानीय समय जानने के लिए कृपया शहर/स्थान और तारीख भेजें, जैसे: कानपुर, 16-12-2026।"
+        return "Rahu Kaal changes every day and by location. Please send the city or location and date, for example: Kanpur, 2026-12-16."
+    try:
+        matches = await search_locations(location_query)
+    except ValueError:
+        matches = []
+    if not matches:
+        if hindi:
+            return "उत्तर: मैं उस स्थान की पुष्टि नहीं कर पाया। कृपया देश के साथ शहर भेजें, या अक्षांश, देशांतर और समय-क्षेत्र दें।"
+        return "I could not confirm that location. Please send the city with its country, or provide latitude, longitude, and timezone."
+    location = matches[0]
+    selected_date = dates[0]
+    calendar = panchang(CalendarRequest(
+        date=selected_date,
+        timezone=str(location["timezone"]),
+        latitude=float(location["latitude"]),
+        longitude=float(location["longitude"]),
+    ))
+    rahu = calendar.get("rahu_kaal") or {}
+    if not rahu.get("start") or not rahu.get("end"):
+        return None
+    location_label = _muhurat_location_label(location_query, location, hindi=hindi)
+    local_day, start_time = _muhurat_local_datetime(str(rahu["start"]), str(location["timezone"]), hindi)
+    _, end_time = _muhurat_local_datetime(str(rahu["end"]), str(location["timezone"]), hindi)
+    if hindi:
+        return f"उत्तर: {location_label} के स्थानीय पंचांग के अनुसार, {local_day} को राहु काल {start_time} से {end_time} तक है।"
+    return f"According to the local Panchang for {location_label}, Rahu Kaal on {local_day} is from {start_time} to {end_time}."
 
 
 async def _muhurat_followup_reply(
@@ -5238,7 +5389,15 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         }
         if _asks_saturn_cycle(request.question):
             try:
-                chart_context["saturn_cycle_timeline"] = saturn_cycle_timeline(transit_request, settings)
+                if _asks_lifetime_saturn_timeline(request.question):
+                    chart_context["saturn_cycle_timeline"] = saturn_cycle_timeline(
+                        transit_request,
+                        settings,
+                        start_datetime=request.birth_datetime,
+                        end_datetime=request.birth_datetime + timedelta(days=int(100 * 365.2425)),
+                    )
+                else:
+                    chart_context["saturn_cycle_timeline"] = saturn_cycle_timeline(transit_request, settings)
             except Exception:
                 # A live status is still safe to show if the optional longer
                 # timeline cannot be calculated for an unusual profile.
@@ -5251,6 +5410,18 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
                 )
             except Exception:
                 logger.warning("Planet transit timeline calculation failed", exc_info=True)
+
+    if _asks_rahu_dasha_timeline(request.question):
+        try:
+            chart_context["vimshottari_lifetime"] = vimshottari_dasha(DashaRequest(
+                birth_datetime=request.birth_datetime,
+                timezone=request.timezone,
+                latitude=request.latitude,
+                longitude=request.longitude,
+                years=120,
+            ), settings)
+        except Exception:
+            logger.warning("Rahu dasha lifetime calculation failed", exc_info=True)
 
     response_language = _response_language(request.question)
     passages = await _knowledge_context(request.question, settings)
@@ -5287,11 +5458,14 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     )
     muhurat_followup = await _muhurat_followup_reply(request, response_language, history)
     muhurat_guidance = _muhurat_finder_guidance(request.question, response_language)
+    rahu_kaal_reply = await _rahu_kaal_reply(request, response_language, history)
     direct_answer = (
         functional_planet_reply
         or muhurat_followup
         or muhurat_guidance
+        or rahu_kaal_reply
         or _sensitive_timing_boundary_reply(request.question, response_language)
+        or _rahu_dasha_timeline_reply(request.question, chart_context, response_language)
         or _dasha_period_reply(request.question, chart_context, response_language)
         or _planetary_transit_dates_reply(request.question, chart_context, response_language)
         or _saturn_cycle_reply(request.question, chart_context, response_language)
