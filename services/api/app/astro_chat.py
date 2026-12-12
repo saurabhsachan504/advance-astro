@@ -842,7 +842,9 @@ def _question_intent_components(question: str) -> tuple[str, ...]:
         components.append("engineering_core_career")
 
     has_foreign = any(term in text for term in ("foreign", "abroad", "overseas", "videsh", "study visa"))
-    has_study = any(term in text for term in ("study", "padhai", "education", "college", "university", "degree"))
+    has_study = any(term in text for term in (
+        "study", "studies", "studying", "padhai", "education", "college", "university", "degree",
+    ))
     has_job = any(term in text for term in ("job", "naukri", "career", "work", "employment"))
     has_study_to_work_sequence = any(term in text for term in (
         "study ke baad", "padhai ke baad", "education ke baad", "after study", "after education",
@@ -901,6 +903,117 @@ def _question_intent_components(question: str) -> tuple[str, ...]:
         components.append("vehicle_type_comparison")
 
     return tuple(components)
+
+
+_TOPIC_TO_READING_DOMAIN = {
+    "career": "career",
+    "relationships": "relationships",
+    "children": "children",
+    "wealth": "wealth",
+    "education": "education",
+    "foreign": "foreign",
+    "property": "property",
+    "family": "family",
+    "health": "health",
+    "legal": "legal",
+    "remedies": "remedies",
+}
+
+
+def _question_domain_signal_scores(question: str, topics: tuple[str, ...] | None = None) -> dict[str, int]:
+    """Collect broad life-domain evidence without choosing an answer template.
+
+    This is deliberately a *signal* layer, not a catalogue of individual
+    questions. It combines the retrieval taxonomy with the app's established
+    subject recognisers, so an unfamiliar combined question can retain all of
+    its meaningful life areas instead of being flattened to its first keyword.
+    """
+    text = question.casefold()
+    scores = {domain: 0 for domain in _READING_DOMAINS}
+    for topic in topics if topics is not None else infer_topics(question):
+        domain = _TOPIC_TO_READING_DOMAIN.get(topic)
+        if domain:
+            scores[domain] += 3
+
+    # Existing profile vocabularies remain useful as light evidence. Ignore
+    # one- and two-letter Latin abbreviations here: for example, ``it`` is a
+    # valid career term only when another classifier has established context.
+    for domain, keywords in _QUESTION_PROFILES:
+        for keyword in keywords:
+            if re.fullmatch(r"[a-z0-9]+", keyword) and len(keyword) < 3:
+                continue
+            if _question_keyword_matches(text, keyword):
+                scores[domain] += 1
+        scores[domain] = min(scores[domain], 6)
+
+    recognisers: tuple[tuple[str, Any], ...] = (
+        ("health", _is_health_question),
+        ("legal", _is_legal_subject_question),
+        ("relationships", _is_relationship_subject_question),
+        ("wealth", _is_wealth_primary_question),
+        ("education", _is_education_primary_question),
+        ("foreign", _is_foreign_primary_question),
+        ("property", _is_property_primary_question),
+        ("family", _is_family_primary_question),
+        ("children", _is_child_primary_question),
+        ("career", _is_business_primary_question),
+    )
+    for domain, recognises in recognisers:
+        if recognises(question):
+            scores[domain] += 3
+    return {domain: score for domain, score in scores.items() if score}
+
+
+def _question_semantic_plan(question: str, topics: tuple[str, ...] | None = None) -> dict[str, Any]:
+    """Describe the visitor's broad intent for calculation and answer shaping.
+
+    The primary domain remains deterministic for timing/rule calculations.
+    Supporting domains preserve additional subjects such as career *and*
+    savings after a move abroad, so dynamic replies do not silently answer
+    only one clause of a natural question.
+    """
+    resolved_topics = topics if topics is not None else infer_topics(question)
+    primary = _reading_domain(question, resolved_topics)
+    scores = _question_domain_signal_scores(question, resolved_topics)
+    ranked = sorted(scores, key=lambda domain: (-scores[domain], domain))
+    supporting = [domain for domain in ranked if domain != primary and scores[domain] >= 3]
+    components = _question_intent_components(question)
+    text = question.casefold()
+    relation: str | None = None
+    if any(term in text for term in (
+        "after", "before", "following", "post ", "ke baad", "ke pehle", "baad mein",
+        "à¤•à¥‡ à¤¬à¤¾à¤¦", "à¤•à¥‡ à¤ªà¤¹à¤²à¥‡",
+    )):
+        relation = "sequence"
+    elif any(_question_keyword_matches(text, term) for term in (
+        "vs", "versus", "between", "better", "choose", "ya", "or", "à¤¯à¤¾",
+    )):
+        relation = "comparison"
+    elif len(supporting) > 0:
+        relation = "combined"
+
+    covered_domains = {
+        "employment_vs_business": {"career"},
+        "engineering_core_career": {"career"},
+        "foreign_study_to_job": {"foreign", "education", "career"},
+        "post_marriage_finance": {"relationships", "wealth"},
+        "mnc_technology_career": {"career"},
+        "remote_mnc_career": {"career"},
+        "family_business_vs_independent": {"career"},
+        "partnership_vs_solo_business": {"career"},
+        "vehicle_colour_preference": {"property"},
+        "vehicle_type_comparison": {"property"},
+    }
+    handled = set().union(*(covered_domains.get(component, set()) for component in components)) if components else set()
+    requires_compositional_reply = bool(supporting) and not set(supporting).issubset(handled)
+    return {
+        "primary_domain": primary,
+        "supporting_domains": supporting[:3],
+        "intent": _question_intent(question),
+        "components": list(components),
+        "relation": relation,
+        "requires_compositional_reply": requires_compositional_reply,
+    }
 
 
 def _requested_timing_horizon_days(question: str) -> int | None:
@@ -1267,6 +1380,9 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
     for domain, keywords in _QUESTION_PROFILES:
         if any(_question_keyword_matches(lowered, keyword) for keyword in keywords):
             return domain
+    broad_scores = _question_domain_signal_scores(question, topics)
+    if broad_scores:
+        return max(broad_scores, key=lambda domain: (broad_scores[domain], domain == "career"))
     return next((topic for topic in _READING_DOMAINS if topic in topics), None)
 
 
@@ -1329,8 +1445,8 @@ def _is_foreign_priority_question(question: str) -> bool:
         return False
     # Study followed by work abroad remains a migration/career outcome, even
     # when the two phrases are separated by a few words in a natural query.
-    return any(_question_keyword_matches(text, term) for term in ("job", "work", "naukri")) and any(
-        _question_keyword_matches(text, term) for term in ("study", "padhai", "education")
+    return any(_question_keyword_matches(text, term) for term in ("job", "work", "naukri", "career")) and any(
+        _question_keyword_matches(text, term) for term in ("study", "studies", "studying", "padhai", "education")
     )
 
 
@@ -4348,18 +4464,25 @@ def _verified_reading_lens(question: str, chart_context: dict[str, Any]) -> dict
     """
     topics = infer_topics(question)
     domain = _reading_domain(question, topics)
+    semantic_plan = _question_semantic_plan(question, topics)
     rule_summary = focus_rule_summary(chart_context["rule_engine"], domain) if chart_context.get("rule_engine") else None
     if domain is None:
         return {
             "focus": "current timing and the whole-chart context",
             "question": question,
             "active_topics": list(topics),
+            "semantic_plan": semantic_plan,
+            "supporting_focuses": [],
             "review_order": ["birth chart context", "active dasha", "current transit when supplied"],
             "active_timing": chart_context.get("current_vimshottari_period"),
             "rule_engine_review": None,
         }
 
-    specification = _READING_DOMAINS[domain]
+    selected_domains = [domain]
+    for supporting_domain in semantic_plan["supporting_domains"]:
+        if supporting_domain in _READING_DOMAINS and supporting_domain not in selected_domains:
+            selected_domains.append(supporting_domain)
+    specifications = [_READING_DOMAINS[selected_domain] for selected_domain in selected_domains]
     ascendant_sign = str(chart_context["ascendant"]["sign"])
     ascendant_index = SIGNS.index(ascendant_sign)
     planets = {str(item["name"]): item for item in chart_context["planets"]}
@@ -4368,7 +4491,10 @@ def _verified_reading_lens(question: str, chart_context: dict[str, Any]) -> dict
         return ((SIGNS.index(sign) - ascendant_index) % 12) + 1
 
     relevant_houses: list[dict[str, Any]] = []
-    for house in specification["houses"]:
+    selected_houses = tuple(dict.fromkeys(
+        house for specification in specifications for house in specification["houses"]
+    ))
+    for house in selected_houses:
         sign = SIGNS[(ascendant_index + house - 1) % 12]
         lord = SIGN_LORDS[sign]
         lord_position = planets.get(lord)
@@ -4382,19 +4508,26 @@ def _verified_reading_lens(question: str, chart_context: dict[str, Any]) -> dict
             }
         )
 
+    selected_significators = tuple(dict.fromkeys(
+        planet for specification in specifications for planet in specification["significators"]
+    ))
     significators = [
         {
             "planet": planet,
             "sign": planets[planet]["sign"],
             "house_from_lagna": house_from_lagna(str(planets[planet]["sign"])),
         }
-        for planet in specification["significators"]
+        for planet in selected_significators
         if planet in planets
     ]
     return {
-        "focus": specification["label"],
+        "focus": _READING_DOMAINS[domain]["label"],
         "question": question,
         "active_topics": list(topics),
+        "semantic_plan": semantic_plan,
+        "supporting_focuses": [
+            _READING_DOMAINS[item]["label"] for item in semantic_plan["supporting_domains"]
+        ],
         "relevant_houses_and_lords": relevant_houses,
         "natural_significators": significators,
         "active_timing": chart_context.get("current_vimshottari_period"),
@@ -5224,6 +5357,12 @@ def _with_timing_addendum(answer: str, timing_addendum: str, question: str = "")
         _question_intent_components(question)
     ):
         return answer
+    # A combined question reaches the model precisely because neither a
+    # single-domain template nor a generic timing opener can cover every
+    # requested subject. Preserve that composed answer and append the one
+    # deterministic primary-domain period instead of replacing its content.
+    if question and _question_semantic_plan(question).get("requires_compositional_reply"):
+        return f"{answer.strip()} {timing_addendum.strip()}"
     if question and should_reply_in_hindi(question):
         # A calculated yes/no-style reply has already stated the direct result.
         # Keep it visible and append the independently calculated time window
@@ -5268,6 +5407,8 @@ def _model_chart_facts(
         "ascendant": chart_context.get("ascendant"),
         "relevant_houses_and_lords": reading_lens.get("relevant_houses_and_lords", []),
         "natural_significators": reading_lens.get("natural_significators", []),
+        "supporting_focuses": reading_lens.get("supporting_focuses", []),
+        "semantic_plan": reading_lens.get("semantic_plan", {}),
         "active_vimshottari_period": chart_context.get("current_vimshottari_period"),
         "rule_to_answer_evidence": rule_to_answer_evidence,
     }
@@ -5502,6 +5643,10 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     has_external_classical_reference = any(_is_external_classical_reference(item) for item in passages)
     history = [{"role": item.role, "content": item.content} for item in request.history[-8:]]
     reading_lens = _verified_reading_lens(request.question, chart_context)
+    semantic_plan = reading_lens.get("semantic_plan")
+    if not isinstance(semantic_plan, dict):
+        semantic_plan = _question_semantic_plan(request.question)
+    requires_compositional_reply = bool(semantic_plan.get("requires_compositional_reply"))
     advanced_cross_check = _advanced_cross_check(
         request,
         settings,
@@ -5544,16 +5689,25 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
             if _is_partner_loyalty_question(request.question)
             else None
         )
-        or _focused_timing_reply(request.question, response_language)
+        or (
+            _focused_timing_reply(request.question, response_language)
+            if not requires_compositional_reply
+            else None
+        )
     )
-    if direct_answer is None:
+    if direct_answer is None and not requires_compositional_reply:
         direct_answer = _natural_topic_reply(request.question, reading_lens, response_language)
-    if direct_answer is None:
+    if direct_answer is None and not requires_compositional_reply:
         direct_answer = _sarvartha_wealth_reply(
             request.question, reading_lens, response_language, passages,
         )
     binary_answer = _binary_life_reply(request.question, reading_lens, response_language)
-    if binary_answer is not None and muhurat_guidance is None and muhurat_followup is None:
+    if (
+        binary_answer is not None
+        and not requires_compositional_reply
+        and muhurat_guidance is None
+        and muhurat_followup is None
+    ):
         direct_answer = binary_answer
     # Retrieved classics remain part of the answer evidence and their source
     # chips are preserved below the reply. For common personal questions, a
@@ -5599,7 +5753,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         now=datetime.now(ZoneInfo(request.timezone)),
     )
     timing_addendum = _timing_addendum(timing, response_language, chart_context.get("current_gochar"))
-    if binary_answer is not None:
+    if binary_answer is not None and not requires_compositional_reply:
         immediate_job_change = _immediate_job_change_reply(request.question, timing)
         if immediate_job_change is not None:
             binary_answer = immediate_job_change
@@ -5619,6 +5773,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         "intent": _question_intent(request.question),
         "intent_components": list(_question_intent_components(request.question)),
         "question_domain": question_domain,
+        "semantic_plan": semantic_plan,
         "requested_analysis_layers": list(_requested_analysis_layers(request.question)),
         "answer_shape": _answer_shape(request.question, question_domain),
         "first_paragraph_verified_facts": first_paragraph_facts,
@@ -5642,6 +5797,13 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         answer_blueprint["intent_component_contract"] = (
             "Answer every listed intent component directly. Do not collapse a comparison into one option, "
             "or reduce a combined study, career, relationship, finance, or foreign question to only one keyword."
+        )
+    if requires_compositional_reply:
+        supporting_domains = ", ".join(str(item) for item in semantic_plan.get("supporting_domains", []))
+        answer_blueprint["compositional_answer_contract"] = (
+            "This is a combined question. Answer the primary subject and every supporting subject directly in one coherent reply; "
+            f"the supporting domains are: {supporting_domains}. Treat sequence or comparison wording as part of the visitor's actual request, "
+            "not as incidental keywords. Do not answer only the first topic."
         )
     if business_decision_question:
         answer_blueprint["business_decision_rule"] = (

@@ -635,6 +635,36 @@ def test_mixed_question_intents_remain_visible_in_direct_replies():
     assert partnership is not None and "स्वतंत्र रूप से काम" in partnership and "साझेदारी" in partnership
 
 
+def test_broad_semantic_plan_keeps_all_domains_of_an_unfamiliar_combined_question():
+    plan = astro_chat._question_semantic_plan(
+        "After studying abroad, how will my career, savings, and relationship adjustment be?"
+    )
+
+    assert plan["primary_domain"] == "foreign"
+    assert {"career", "wealth", "relationships"}.issubset(set(plan["supporting_domains"]))
+    assert plan["relation"] == "sequence"
+    assert plan["requires_compositional_reply"] is True
+
+
+def test_broad_semantic_plan_keeps_a_known_foreign_study_to_job_path_compact():
+    plan = astro_chat._question_semantic_plan("Can I get a job abroad after completing my studies?")
+
+    assert plan["primary_domain"] == "foreign"
+    assert "foreign_study_to_job" in plan["components"]
+    assert plan["requires_compositional_reply"] is False
+
+
+def test_compositional_hindi_timing_reply_keeps_every_answered_subject_before_its_window():
+    question = "Videsh mein padhai ke baad career, savings aur relationship adjustment kaisa rahega?"
+    answer = "उत्तर: पढ़ाई के बाद करियर, बचत और रिश्ते—तीनों को साथ लेकर चलना महत्वपूर्ण रहेगा।"
+    timing = "दशा के हिसाब से, अप्रैल 2027 से जून 2027 के बीच विदेश से जुड़े अवसर अनुकूल बन रहे हैं।"
+
+    result = _with_timing_addendum(answer, timing, question)
+
+    assert result.startswith(answer)
+    assert result.endswith(timing)
+
+
 def test_mixed_question_formatting_preserves_every_requested_subject():
     partnership_question = "Kya mujhe partnership mein business karna chahiye ya akela kaam karna better rahega?"
     partnership = (
