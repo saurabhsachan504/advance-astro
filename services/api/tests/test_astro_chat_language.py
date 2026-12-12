@@ -654,6 +654,31 @@ def test_broad_semantic_plan_keeps_a_known_foreign_study_to_job_path_compact():
     assert plan["requires_compositional_reply"] is False
 
 
+def test_structured_intent_analysis_preserves_language_domains_sequence_and_comparison():
+    analysis = astro_chat._question_intent_analysis(
+        "Should I take a job abroad after graduation or build a business later, and how will it affect my savings?"
+    )
+
+    assert analysis["language"] == "English"
+    assert analysis["question_form"] == "comparison"
+    assert {"foreign", "education", "career", "wealth"}.issubset(set(analysis["all_domains"]))
+    assert "sequence" in analysis["time_context"]
+    assert analysis["answer_requirements"]["opening"] == "direct_comparison"
+    assert analysis["answer_requirements"]["timing_only_when_requested"] is True
+
+
+def test_structured_intent_analysis_recognises_hindi_priority_across_multiple_domains():
+    analysis = astro_chat._question_intent_analysis(
+        "मेरी पढ़ाई, नौकरी और विदेश जाने में अभी किसे प्राथमिकता दूँ?"
+    )
+
+    assert analysis["language"].startswith("Hindi")
+    assert analysis["question_form"] == "priority"
+    assert {"education", "career", "foreign"}.issubset(set(analysis["all_domains"]))
+    assert "present_decision" in analysis["time_context"]
+    assert analysis["answer_requirements"]["opening"] == "clear_priority"
+
+
 def test_compositional_replies_cover_every_detected_subject_without_model_flattening():
     overseas_lens = {
         "semantic_plan": {

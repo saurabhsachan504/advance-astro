@@ -946,15 +946,26 @@ def _question_domain_signal_scores(question: str, topics: tuple[str, ...] | None
                 scores[domain] += 1
         scores[domain] = min(scores[domain], 6)
 
-    # Savings and financial-planning words are often a supporting clause of a
-    # larger question (for example, career *and* savings after study abroad),
-    # not the primary subject. Give that explicit clause enough weight to stay
-    # in the semantic plan instead of relying on a primary-domain recogniser.
-    if any(_question_keyword_matches(text, keyword) for keyword in (
-        "saving", "savings", "income", "financial", "finance", "finances",
-        "paisa", "aamdani", "bachat", "आय", "बचत", "वित्तीय",
-    )):
-        scores["wealth"] += 3
+    # A domain can be an explicit supporting clause rather than the primary
+    # subject. Preserve it with a strong semantic signal instead of relying
+    # only on a primary-domain recogniser. This is intentionally domain-level
+    # vocabulary, not a catalogue of individual question templates.
+    explicit_domain_terms = {
+        "career": ("job", "naukri", "career", "work", "employment", "profession", "promotion", "interview", "business", "startup", "नौकरी", "करियर", "काम", "व्यवसाय"),
+        "relationships": ("marriage", "married", "shaadi", "shadi", "vivah", "relationship", "spouse", "life partner", "dating", "love", "विवाह", "शादी", "रिश्ता", "जीवनसाथी"),
+        "wealth": ("saving", "savings", "income", "financial", "finance", "finances", "paisa", "aamdani", "bachat", "आय", "बचत", "वित्तीय"),
+        "education": ("study", "studies", "studying", "education", "college", "university", "course", "exam", "admission", "scholarship", "graduation", "graduate", "degree", "padhai", "पढ़ाई", "शिक्षा"),
+        "foreign": ("foreign", "abroad", "overseas", "international", "visa", "immigration", "relocation", "videsh", "विदेश"),
+        "property": ("property", "house", "land", "flat", "vehicle", "car", "bike", "gaadi", "संपत्ति", "वाहन"),
+        "family": ("family", "parent", "parents", "sibling", "brother", "sister", "inheritance", "parivar", "परिवार", "माता", "पिता", "भाई", "बहन"),
+        "children": ("child", "children", "baby", "son", "daughter", "bacha", "bachche", "संतान", "बच्चा", "बच्चे"),
+        "health": ("health", "illness", "recovery", "surgery", "fitness", "digestion", "stress", "sehat", "स्वास्थ्य", "बीमारी"),
+        "legal": ("legal", "court", "case", "lawyer", "dispute", "litigation", "कानून", "अदालत", "विवाद"),
+        "remedies": ("remedy", "upay", "mantra", "gemstone", "dosha", "उपाय", "मंत्र", "रत्न", "दोष"),
+    }
+    for domain, keywords in explicit_domain_terms.items():
+        if any(_question_keyword_matches(text, keyword) for keyword in keywords):
+            scores[domain] += 3
 
     recognisers: tuple[tuple[str, Any], ...] = (
         ("health", _is_health_question),
@@ -1022,7 +1033,7 @@ def _question_semantic_plan(question: str, topics: tuple[str, ...] | None = None
     requires_compositional_reply = bool(supporting) and not set(supporting).issubset(handled)
     return {
         "primary_domain": primary,
-        "supporting_domains": supporting[:3],
+        "supporting_domains": supporting[:4],
         "intent": _question_intent(question),
         "components": list(components),
         "relation": relation,
@@ -1159,6 +1170,89 @@ def _compositional_life_reply(
     }
     result = [clauses[item] for item in ("foreign", "education", "career", "wealth", "relationships", "family", "property") if item in domains]
     return "; ".join(sentence[:1].upper() + sentence[1:] for sentence in result) + "." if result else None
+
+
+def _question_intent_analysis(
+    question: str,
+    semantic_plan: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Create the explicit answer plan used by calculation, RAG, and prose.
+
+    This is the app's structured understanding layer.  It deliberately keeps
+    *what the visitor asked* separate from the astrology conclusion: language,
+    all life domains, question form, sequence/comparison/priority semantics,
+    timing context, and named entities are available to every later stage.
+    """
+    plan = semantic_plan or _question_semantic_plan(question)
+    text = question.casefold().strip()
+    domains = [
+        str(domain)
+        for domain in [plan.get("primary_domain"), *plan.get("supporting_domains", [])]
+        if domain
+    ]
+    relation = plan.get("relation") or "single_subject"
+    timing_requested = _question_intent(question) == "timing"
+    binary = _is_binary_life_question(question)
+    priority = relation == "priority" or any(marker in text for marker in (
+        "priority", "prioritise", "prioritize", "pehle", "kis par", "पहले", "प्राथमिकता",
+    ))
+    comparison = relation == "comparison" or any(marker in text for marker in (
+        " vs ", " versus ", "better", "choose", " ya ", " or ", "या",
+    ))
+    time_context: list[str] = []
+    if any(marker in text for marker in ("now", "currently", "abhi", "आज", "अभी")):
+        time_context.append("present_decision")
+    if any(marker in text for marker in ("next ", "upcoming", "agle", "aane wale", "अगले", "आने वाले")):
+        time_context.append("bounded_future")
+    if any(marker in text for marker in ("after", "before", "following", "post ", "ke baad", "ke pehle", "बाद", "पहले")):
+        time_context.append("sequence")
+    if any(marker in text for marker in ("lifetime", "life me", "jeewan", "jeevan", "पूरे जीवन", "जीवन में")):
+        time_context.append("lifetime")
+
+    entity_patterns = {
+        "study_abroad": ("study abroad", "studying abroad", "foreign study", "विदेश में पढ़ाई"),
+        "post_marriage": ("after marriage", "post marriage", "shaadi ke baad", "shadi ke baad", "विवाह के बाद", "शादी के बाद"),
+        "employment": ("job", "naukri", "employment", "नौकरी"),
+        "business": ("business", "startup", "partnership", "व्यवसाय", "साझेदारी"),
+        "property_or_vehicle": ("property", "house", "vehicle", "car", "bike", "संपत्ति", "वाहन", "कार", "बाइक"),
+        "family_member": ("parent", "sibling", "brother", "sister", "spouse", "child", "parents", "भाई", "बहन", "माता", "पिता", "बच्चे"),
+    }
+    entities = [
+        label for label, markers in entity_patterns.items()
+        if any(_question_keyword_matches(text, marker) for marker in markers)
+    ]
+    clauses = [
+        part.strip(" ,;:.?।")
+        for part in re.split(r"\s*(?:,|;|\band\b|\baur\b|\bthen\b|\bafter\b|\bbefore\b|और|फिर)\s*", question, flags=re.IGNORECASE)
+        if len(part.strip(" ,;:.?।")) >= 3
+    ]
+    if comparison:
+        opening = "direct_comparison"
+    elif priority:
+        opening = "clear_priority"
+    elif binary:
+        opening = "yes_no_or_likely"
+    elif timing_requested:
+        opening = "timing_result"
+    else:
+        opening = "direct_subject_answer"
+    return {
+        "language": _response_language(question),
+        "question_form": "comparison" if comparison else "priority" if priority else "binary" if binary else "timing" if timing_requested else "reading",
+        "primary_domain": plan.get("primary_domain"),
+        "all_domains": domains,
+        "relation": relation,
+        "time_context": list(dict.fromkeys(time_context)),
+        "entities": entities,
+        "clauses": clauses[:6],
+        "requires_compositional_reply": bool(plan.get("requires_compositional_reply")),
+        "answer_requirements": {
+            "must_address_domains": domains,
+            "opening": opening,
+            "timing_only_when_requested": not timing_requested,
+            "keep_sequence_or_comparison": relation in {"sequence", "comparison", "priority"},
+        },
+    }
 
 
 def _requested_timing_horizon_days(question: str) -> int | None:
@@ -4610,6 +4704,7 @@ def _verified_reading_lens(question: str, chart_context: dict[str, Any]) -> dict
     topics = infer_topics(question)
     domain = _reading_domain(question, topics)
     semantic_plan = _question_semantic_plan(question, topics)
+    intent_analysis = _question_intent_analysis(question, semantic_plan)
     rule_summary = focus_rule_summary(chart_context["rule_engine"], domain) if chart_context.get("rule_engine") else None
     if domain is None:
         return {
@@ -4617,6 +4712,7 @@ def _verified_reading_lens(question: str, chart_context: dict[str, Any]) -> dict
             "question": question,
             "active_topics": list(topics),
             "semantic_plan": semantic_plan,
+            "intent_analysis": intent_analysis,
             "supporting_focuses": [],
             "review_order": ["birth chart context", "active dasha", "current transit when supplied"],
             "active_timing": chart_context.get("current_vimshottari_period"),
@@ -4670,6 +4766,7 @@ def _verified_reading_lens(question: str, chart_context: dict[str, Any]) -> dict
         "question": question,
         "active_topics": list(topics),
         "semantic_plan": semantic_plan,
+        "intent_analysis": intent_analysis,
         "supporting_focuses": [
             _READING_DOMAINS[item]["label"] for item in semantic_plan["supporting_domains"]
         ],
@@ -5557,6 +5654,7 @@ def _model_chart_facts(
         "natural_significators": reading_lens.get("natural_significators", []),
         "supporting_focuses": reading_lens.get("supporting_focuses", []),
         "semantic_plan": reading_lens.get("semantic_plan", {}),
+        "intent_analysis": reading_lens.get("intent_analysis", {}),
         "active_vimshottari_period": chart_context.get("current_vimshottari_period"),
         "rule_to_answer_evidence": rule_to_answer_evidence,
     }
@@ -5794,6 +5892,10 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     semantic_plan = reading_lens.get("semantic_plan")
     if not isinstance(semantic_plan, dict):
         semantic_plan = _question_semantic_plan(request.question)
+    intent_analysis = reading_lens.get("intent_analysis")
+    if not isinstance(intent_analysis, dict):
+        intent_analysis = _question_intent_analysis(request.question, semantic_plan)
+        reading_lens["intent_analysis"] = intent_analysis
     requires_compositional_reply = bool(semantic_plan.get("requires_compositional_reply"))
     advanced_cross_check = _advanced_cross_check(
         request,
@@ -5932,12 +6034,13 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         "intent_components": list(_question_intent_components(request.question)),
         "question_domain": question_domain,
         "semantic_plan": semantic_plan,
+        "intent_analysis": intent_analysis,
         "requested_analysis_layers": list(_requested_analysis_layers(request.question)),
         "answer_shape": _answer_shape(request.question, question_domain),
         "first_paragraph_verified_facts": first_paragraph_facts,
         "required_flow": (
             ["one natural consultation paragraph", "server highlighted timing paragraph"]
-            if timing else
+            if timing and intent_analysis.get("question_form") == "timing" else
             ["one natural consultation paragraph", "no extra paragraph or unrelated life area"]
         ),
         "style": "Return one natural Pandit ji-style paragraph only. Use one or two relevant supplied chart facts naturally; the server renders its calculated timing sentence as a separate highlighted paragraph.",
@@ -5955,6 +6058,15 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         answer_blueprint["intent_component_contract"] = (
             "Answer every listed intent component directly. Do not collapse a comparison into one option, "
             "or reduce a combined study, career, relationship, finance, or foreign question to only one keyword."
+        )
+    requirements = intent_analysis.get("answer_requirements", {})
+    if isinstance(requirements, dict):
+        must_address = ", ".join(str(item) for item in requirements.get("must_address_domains", []))
+        answer_blueprint["intent_resolution_contract"] = (
+            f"Opening style: {requirements.get('opening', 'direct_subject_answer')}. "
+            f"Directly address every detected domain: {must_address or 'the stated subject'}. "
+            "Preserve the visitor's sequence, comparison, or priority wording when present. "
+            "Do not add a time window unless the visitor explicitly asked for timing."
         )
     if requires_compositional_reply:
         supporting_domains = ", ".join(str(item) for item in semantic_plan.get("supporting_domains", []))
