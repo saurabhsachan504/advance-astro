@@ -997,23 +997,30 @@ def _question_semantic_plan(question: str, topics: tuple[str, ...] | None = None
     primary = _reading_domain(question, resolved_topics)
     scores = _question_domain_signal_scores(question, resolved_topics)
     ranked = sorted(scores, key=lambda domain: (-scores[domain], domain))
-    supporting = [domain for domain in ranked if domain != primary and scores[domain] >= 3]
+    all_supporting = [domain for domain in ranked if domain != primary and scores[domain] >= 3]
+    # Keep the chart/RAG calculation lens deliberately compact, but retain
+    # every detected domain for the answer contract.  A visitor may naturally
+    # ask about five connected areas even though only the four strongest
+    # supporting lenses should be expanded into the calculation context.
+    supporting = all_supporting[:4]
     components = _question_intent_components(question)
     text = question.casefold()
     relation: str | None = None
+    # Priority and comparison are explicit decisions, so they must win over
+    # incidental sequence words such as "after graduation" or "later".
     if any(term in text for term in (
-        "after", "before", "following", "post ", "ke baad", "ke pehle", "baad mein",
-        "à¤•à¥‡ à¤¬à¤¾à¤¦", "à¤•à¥‡ à¤ªà¤¹à¤²à¥‡",
-    )):
-        relation = "sequence"
-    elif any(term in text for term in (
-        "priority", "prioritise", "prioritize", "first", "pehle", "kis par focus",
+        "priority", "prioritise", "prioritize", "first", "pehle", "kis par focus", "प्राथमिकता", "किसे प्राथमिकता",
     )):
         relation = "priority"
     elif any(_question_keyword_matches(text, term) for term in (
-        "vs", "versus", "between", "better", "choose", "ya", "or", "à¤¯à¤¾",
+        "vs", "versus", "between", "better", "choose", "ya", "or", "या",
     )):
         relation = "comparison"
+    elif any(term in text for term in (
+        "after", "before", "following", "post ", "ke baad", "ke pehle", "baad mein",
+        "के बाद", "के पहले",
+    )):
+        relation = "sequence"
     elif len(supporting) > 0:
         relation = "combined"
 
@@ -1030,10 +1037,11 @@ def _question_semantic_plan(question: str, topics: tuple[str, ...] | None = None
         "vehicle_type_comparison": {"property"},
     }
     handled = set().union(*(covered_domains.get(component, set()) for component in components)) if components else set()
-    requires_compositional_reply = bool(supporting) and not set(supporting).issubset(handled)
+    requires_compositional_reply = bool(all_supporting) and not set(all_supporting).issubset(handled)
     return {
         "primary_domain": primary,
-        "supporting_domains": supporting[:4],
+        "supporting_domains": supporting,
+        "all_domains": list(dict.fromkeys([primary, *all_supporting])) if primary else all_supporting,
         "intent": _question_intent(question),
         "components": list(components),
         "relation": relation,
@@ -1180,6 +1188,100 @@ def _compositional_life_reply(
     return "; ".join(sentence[:1].upper() + sentence[1:] for sentence in result) + "." if result else None
 
 
+def _intent_clause_plan(
+    question: str,
+    *,
+    relation: str,
+    timing_requested: bool,
+    known_domains: list[str],
+) -> list[dict[str, Any]]:
+    """Break a natural-language question into answerable visitor requests.
+
+    This is intentionally lightweight and deterministic: it identifies the
+    *shape* of each request, rather than pretending that keywords can decide
+    an astrological outcome.  The resulting plan lets the model and the
+    deterministic reply layer preserve a comparison plus its consequence
+    (for example, a decision about work abroad and its effect on savings).
+    """
+    # A comma in "study, job and foreign travel" is a list, not three
+    # separate questions.  Split only at a semicolon or at a follow-up clause
+    # that visibly asks for another result/effect.
+    clause_separator = (
+        r"\s*;\s*|\s*,\s*(?=(?:(?:and|aur|और)\s+)?"
+        r"(?:how|what|when|will|would|can|should|whether|क्या|कैसे|कब|"
+        r"(?:income|savings|finance|आय|बचत).{0,40}?(?:affect|effect|impact|asar|prabhav|असर|प्रभाव)))"
+    )
+    raw_parts = [
+        part.strip(" ,;:.?।")
+        for part in re.split(clause_separator, question, flags=re.IGNORECASE)
+        if len(part.strip(" ,;:.?।")) >= 3
+    ]
+    if not raw_parts:
+        raw_parts = [question.strip()]
+
+    plans: list[dict[str, Any]] = []
+    impact_markers = (
+        "affect", "effect", "impact", "influence", "asar", "prabhav", "असर", "प्रभाव",
+    )
+    decision_markers = (
+        "should", "choose", "better", "vs", "versus", " or ", " ya ", "क्या", "चाहिए", "या ",
+    )
+    priority_markers = ("priority", "prioritise", "prioritize", "pehle", "प्राथमिकता", "किसे")
+    timing_markers = ("when", "kab", "timing", "period", "कब", "समय", "अवधि")
+
+    for index, part in enumerate(raw_parts):
+        part_text = part.casefold()
+        clause_scores = _question_domain_signal_scores(part)
+        clause_domains = sorted(clause_scores, key=lambda domain: (-clause_scores[domain], domain))
+        # A dependent phrase such as "how will it affect my savings" needs
+        # the primary decision's context as well as its own explicit domain.
+        if not clause_domains:
+            clause_domains = list(known_domains)
+        if any(marker in part_text for marker in impact_markers):
+            role = "impact"
+        elif any(marker in part_text for marker in priority_markers):
+            role = "priority"
+        elif relation == "comparison" and (
+            index == 0 or any(marker in part_text for marker in decision_markers)
+        ):
+            role = "comparison"
+        elif timing_requested and any(marker in part_text for marker in timing_markers):
+            role = "timing"
+        elif any(marker in part_text for marker in decision_markers):
+            role = "decision"
+        else:
+            role = "outlook"
+        plans.append({
+            "order": index + 1,
+            "text": part,
+            "role": role,
+            "domains": [domain for domain in clause_domains if domain in known_domains] or clause_domains,
+        })
+
+    # A single-clause comparison may contain an additional finance, family,
+    # or health consequence after an "and how/aur ... asar" phrase. Split it
+    # once so both requested outcomes remain visible to the answer contract.
+    if len(plans) == 1:
+        only = plans[0]
+        split = re.split(
+            r"\s+(?:and|aur|और)\s+(?=(?:how|what|when|will|would|can|should|whether|क्या|कैसे|कब|कितना|कितनी|"
+            r"(?:income|savings|finance|आय|बचत).{0,40}?(?:affect|effect|impact|asar|prabhav|असर|प्रभाव)))",
+            str(only["text"]),
+            maxsplit=1,
+            flags=re.IGNORECASE,
+        )
+        if len(split) == 2:
+            first, second = (item.strip(" ,;:.?।") for item in split)
+            if first and second:
+                plans = _intent_clause_plan(
+                    f"{first}, {second}",
+                    relation=relation,
+                    timing_requested=timing_requested,
+                    known_domains=known_domains,
+                )
+    return plans[:6]
+
+
 def _question_intent_analysis(
     question: str,
     semantic_plan: dict[str, Any] | None = None,
@@ -1193,11 +1295,13 @@ def _question_intent_analysis(
     """
     plan = semantic_plan or _question_semantic_plan(question)
     text = question.casefold().strip()
-    domains = [
-        str(domain)
-        for domain in [plan.get("primary_domain"), *plan.get("supporting_domains", [])]
-        if domain
-    ]
+    domains = [str(domain) for domain in plan.get("all_domains", []) if domain]
+    if not domains:
+        domains = [
+            str(domain)
+            for domain in [plan.get("primary_domain"), *plan.get("supporting_domains", [])]
+            if domain
+        ]
     relation = plan.get("relation") or "single_subject"
     timing_requested = _question_intent(question) == "timing"
     binary = _is_binary_life_question(question)
@@ -1229,11 +1333,13 @@ def _question_intent_analysis(
         label for label, markers in entity_patterns.items()
         if any(_question_keyword_matches(text, marker) for marker in markers)
     ]
-    clauses = [
-        part.strip(" ,;:.?।")
-        for part in re.split(r"\s*(?:,|;|\band\b|\baur\b|\bthen\b|\bafter\b|\bbefore\b|और|फिर)\s*", question, flags=re.IGNORECASE)
-        if len(part.strip(" ,;:.?।")) >= 3
-    ]
+    clause_plan = _intent_clause_plan(
+        question,
+        relation=relation,
+        timing_requested=timing_requested,
+        known_domains=domains,
+    )
+    clauses = [str(item["text"]) for item in clause_plan]
     if comparison:
         opening = "direct_comparison"
     elif priority:
@@ -1253,12 +1359,15 @@ def _question_intent_analysis(
         "time_context": list(dict.fromkeys(time_context)),
         "entities": entities,
         "clauses": clauses[:6],
+        "clause_plan": clause_plan,
         "requires_compositional_reply": bool(plan.get("requires_compositional_reply")),
         "answer_requirements": {
             "must_address_domains": domains,
             "opening": opening,
             "timing_only_when_requested": not timing_requested,
             "keep_sequence_or_comparison": relation in {"sequence", "comparison", "priority"},
+            "answer_each_clause_in_order": len(clause_plan) > 1,
+            "requested_clause_roles": [str(item["role"]) for item in clause_plan],
         },
     }
 
@@ -6076,6 +6185,18 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
             "Preserve the visitor's sequence, comparison, or priority wording when present. "
             "Do not add a time window unless the visitor explicitly asked for timing."
         )
+        clause_plan = intent_analysis.get("clause_plan", [])
+        if requirements.get("answer_each_clause_in_order") and isinstance(clause_plan, list):
+            clause_roles = " then ".join(
+                str(item.get("role", "subject"))
+                for item in clause_plan
+                if isinstance(item, dict)
+            )
+            answer_blueprint["clause_resolution_contract"] = (
+                "Resolve each visitor request in its original order. "
+                f"The request sequence is: {clause_roles or 'subject'}. "
+                "Do not omit a stated consequence, such as an effect on savings, family, health, or another named life area."
+            )
     if requires_compositional_reply:
         supporting_domains = ", ".join(str(item) for item in semantic_plan.get("supporting_domains", []))
         answer_blueprint["compositional_answer_contract"] = (

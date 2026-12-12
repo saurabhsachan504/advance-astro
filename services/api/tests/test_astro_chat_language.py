@@ -679,6 +679,28 @@ def test_structured_intent_analysis_recognises_hindi_priority_across_multiple_do
     assert analysis["answer_requirements"]["opening"] == "clear_priority"
 
 
+def test_phase_two_clause_plan_keeps_a_comparison_and_its_savings_effect_separate():
+    question = "Should I take a job abroad after graduation or build a business later, and how will it affect my savings?"
+    plan = astro_chat._question_semantic_plan(question)
+    analysis = astro_chat._question_intent_analysis(question, plan)
+
+    assert plan["relation"] == "comparison"
+    assert {"foreign", "education", "career", "wealth"}.issubset(set(analysis["all_domains"]))
+    assert [item["role"] for item in analysis["clause_plan"]] == ["comparison", "impact"]
+    assert "wealth" in analysis["clause_plan"][1]["domains"]
+    assert analysis["answer_requirements"]["answer_each_clause_in_order"] is True
+
+
+def test_phase_two_clause_plan_keeps_hindi_priority_and_its_effect_in_order():
+    question = "मेरी पढ़ाई, नौकरी और विदेश जाने में अभी किसे प्राथमिकता दूँ, और बचत पर इसका क्या असर पड़ेगा?"
+    analysis = astro_chat._question_intent_analysis(question)
+
+    assert analysis["question_form"] == "priority"
+    assert {"education", "career", "foreign", "wealth"}.issubset(set(analysis["all_domains"]))
+    assert [item["role"] for item in analysis["clause_plan"]] == ["priority", "impact"]
+    assert analysis["answer_requirements"]["opening"] == "clear_priority"
+
+
 def test_compositional_replies_cover_every_detected_subject_without_model_flattening():
     overseas_lens = {
         "semantic_plan": {
