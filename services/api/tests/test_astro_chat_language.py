@@ -724,23 +724,29 @@ def test_phase_two_priority_composer_answers_study_job_foreign_and_savings_toget
 def test_phase_two_property_priority_uses_property_not_marriage_timing():
     question = "After marriage, should I prioritise buying a house or building savings first, and when may the better period begin?"
     plan = astro_chat._question_semantic_plan(question)
-    lens = {
-        "semantic_plan": {
-            **plan,
-            "primary_domain": "property",
-            "supporting_domains": ["wealth", "relationships"],
-            "all_domains": ["property", "wealth", "relationships"],
-            "relation": "priority",
-            "requires_compositional_reply": True,
-        },
-    }
+    lens = {"semantic_plan": plan}
 
     answer = astro_chat._compositional_life_reply(question, lens, "English")
 
     assert plan["primary_domain"] == "property"
+    assert plan["requires_compositional_reply"] is True
     assert answer is not None and answer.startswith("Building savings")
     assert "home plan" in answer
     assert "marriage" not in answer.casefold()
+
+
+def test_admission_with_future_career_effect_keeps_the_education_timing_lens():
+    question = "When should I prioritise admission preparation, and how could it affect my future career opportunities?"
+    plan = astro_chat._question_semantic_plan(question)
+    lens = {"semantic_plan": plan}
+
+    answer = astro_chat._compositional_life_reply(question, lens, "English")
+
+    assert astro_chat._reading_domain(question, astro_chat.infer_topics(question)) == "education"
+    assert astro_chat._timing_question_focus(question, "education") == "admission"
+    assert plan["requires_compositional_reply"] is True
+    assert answer is not None and answer.startswith("Prioritise admission preparation")
+    assert "future career opportunities" in answer
 
 
 def test_phase_two_foreign_work_before_business_answers_the_decision_and_savings():

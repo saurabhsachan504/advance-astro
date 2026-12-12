@@ -1038,6 +1038,13 @@ def _question_semantic_plan(question: str, topics: tuple[str, ...] | None = None
     }
     handled = set().union(*(covered_domains.get(component, set()) for component in components)) if components else set()
     all_domains = list(dict.fromkeys([primary, *all_supporting])) if primary else all_supporting
+    # These are genuine two-part visitor requests even if retrieval topics are
+    # sparse.  Preserve both sides of the request so the deterministic
+    # composer cannot fall back to a generic career or marriage response.
+    if _is_admission_career_timing_question(question):
+        all_domains = list(dict.fromkeys([primary, "education", "career", *all_domains]))
+    if _is_property_savings_priority_question(question):
+        all_domains = list(dict.fromkeys([primary, "property", "wealth", *all_domains]))
     # A specialised component may cover a secondary domain while the visitor's
     # actual primary decision remains unanswered (for example marriage context
     # plus a house-versus-savings choice). Compose whenever any subject in the
@@ -1087,6 +1094,10 @@ def _compositional_life_reply(
     property = "property" in domains
     health = "health" in domains
     vehicle = any(_question_keyword_matches(text, item) for item in ("vehicle", "car", "bike", "gaadi", "वाहन", "कार", "बाइक", "गाड़ी"))
+    admission = any(_question_keyword_matches(text, item) for item in (
+        "admission", "application", "apply", "college seat", "college application",
+        "प्रवेश", "दाखिला", "एडमिशन", "आवेदन",
+    ))
     business = any(_question_keyword_matches(text, item) for item in ("business", "partnership", "व्यवसाय", "साझेदारी"))
     sibling = any(_question_keyword_matches(text, item) for item in ("sibling", "brother", "sister", "bhai", "behen", "भाई", "बहन"))
     family_adjustment = any(item in text for item in ("family", "adjustment", "parivar", "ghar", "परिवार", "घर"))
@@ -1124,6 +1135,12 @@ def _compositional_life_reply(
                     " पढ़ाई और स्थान-परिवर्तन के शुरुआती खर्च बचत को कुछ समय के लिए धीमा कर सकते हैं, इसलिए अभी छोटा नियमित बचत-बजट रखना बेहतर रहेगा।"
                     if wealth else ""
                 )
+            )
+        if admission and education and career:
+            return (
+                prefix +
+                "प्रवेश-तैयारी, आवेदन और आवश्यक दस्तावेज़ों को अभी पहली प्राथमिकता देना अधिक उचित रहेगा। "
+                "इससे आगे की पढ़ाई का आधार मजबूत होगा और भविष्य के करियर अवसरों के लिए आपकी तैयारी बेहतर रहेगी।"
             )
         if priority and property and wealth:
             return (
@@ -1193,6 +1210,11 @@ def _compositional_life_reply(
                 " Initial study and relocation costs may slow savings temporarily, so keep a small regular savings budget in place."
                 if wealth else ""
             )
+        )
+    if admission and education and career:
+        return (
+            "Prioritise admission preparation, applications, and required documents first. "
+            "This can build a stronger academic foundation and improve your readiness for future career opportunities."
         )
     if priority and property and wealth:
         return (
@@ -1675,6 +1697,12 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
     # that the visitor is actually asking about before broad keyword matches.
     if _is_study_job_foreign_priority_question(question):
         return "education"
+    # Admission remains an education-timing question even when the visitor
+    # also asks about the later career benefit.  Without this guard, the word
+    # "career" can select the job lens and return a job-change window instead
+    # of the requested application/admission period.
+    if _is_admission_career_timing_question(question):
+        return "education"
     if _is_property_savings_priority_question(question):
         return "property"
     if _is_state_pcs_career_question(question) or _is_career_healthcare_question(question) or _is_engineering_career_question(question) or _is_career_context_question(question) or _is_teaching_or_interview_career_question(question):
@@ -1862,6 +1890,19 @@ def _is_study_job_foreign_priority_question(question: str) -> bool:
         "foreign", "abroad", "overseas", "videsh", "विदेश",
     ))
     return has_priority and has_study and has_work and has_foreign
+
+
+def _is_admission_career_timing_question(question: str) -> bool:
+    """Keep admission timing primary when career is an explicitly later effect."""
+    text = question.casefold()
+    has_admission = any(_question_keyword_matches(text, term) for term in (
+        "admission", "application", "apply", "college seat", "college application",
+        "प्रवेश", "दाखिला", "एडमिशन", "आवेदन",
+    ))
+    has_career = any(_question_keyword_matches(text, term) for term in (
+        "career", "job", "work", "नौकरी", "करियर",
+    ))
+    return has_admission and has_career and _question_intent(question) == "timing"
 
 
 def _is_property_savings_priority_question(question: str) -> bool:
