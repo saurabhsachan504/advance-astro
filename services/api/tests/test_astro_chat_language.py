@@ -2056,3 +2056,90 @@ def test_compact_hindi_format_keeps_only_the_direct_result():
     )
 
     assert result == "उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, विवाह के लिए अनुकूल समय बन रहा है।"
+
+
+def test_phase_three_composer_handles_new_combined_decisions_without_falling_back_to_one_topic():
+    job_study_business = astro_chat._compositional_life_reply(
+        "Should I change my job, pursue higher studies, or start a side business first?",
+        {"semantic_plan": astro_chat._question_semantic_plan("Should I change my job, pursue higher studies, or start a side business first?")},
+        "English",
+    )
+    foreign_return = astro_chat._compositional_life_reply(
+        "After studying abroad, should I work there or return to India for my career?",
+        {"semantic_plan": astro_chat._question_semantic_plan("After studying abroad, should I work there or return to India for my career?")},
+        "English",
+    )
+    parents_relocation = astro_chat._compositional_life_reply(
+        "Should I move to another city for a job while managing my parents' responsibilities?",
+        {"semantic_plan": astro_chat._question_semantic_plan("Should I move to another city for a job while managing my parents' responsibilities?")},
+        "English",
+    )
+
+    assert job_study_business is not None and job_study_business.startswith("For now, prioritising higher study")
+    assert "job preparation" in job_study_business and "side business" in job_study_business
+    assert foreign_return is not None and foreign_return.startswith("After studying abroad, gaining work experience there first")
+    assert "Returning to India" in foreign_return
+    assert parents_relocation is not None and "parental responsibilities" in parents_relocation
+
+
+def test_phase_three_vehicle_budget_question_never_enters_muhurat_flow():
+    question = "Should I buy a vehicle now or keep saving for property, and what precautions protect my down payment?"
+    plan = astro_chat._question_semantic_plan(question)
+    answer = astro_chat._compositional_life_reply(question, {"semantic_plan": plan}, "English")
+
+    assert {"property", "wealth"}.issubset(set(plan["all_domains"]))
+    assert astro_chat._muhurat_finder_guidance(question, "English") is None
+    assert astro_chat._muhurat_event_from_text(question) is None
+    assert answer is not None and "emergency fund" in answer and "property goal" in answer
+
+
+def test_dasha_question_with_current_and_next_period_keeps_exact_dasha_dates():
+    context = {
+        "current_vimshottari_period": {
+            "lord": "Mercury",
+            "start": "2013-06-29T00:00:00+05:30",
+            "end": "2030-06-29T00:00:00+05:30",
+            "antardasha_lord": "Jupiter",
+            "antardasha_start": "2025-07-14T00:00:00+05:30",
+            "antardasha_end": "2027-10-20T00:00:00+05:30",
+        },
+        "next_vimshottari_period": {
+            "lord": "Ketu",
+            "start": "2030-06-29T00:00:00+05:30",
+            "end": "2037-06-29T00:00:00+05:30",
+        },
+    }
+
+    answer = astro_chat._dasha_period_reply(
+        "When will my current Mahadasha and Antardasha end, and what should I focus on before the next Mahadasha begins?",
+        context,
+        "English",
+    )
+
+    assert answer is not None
+    assert "Mercury mahadasha, from 29 June 2013 to 29 June 2030" in answer
+    assert "Jupiter antardasha from 14 July 2025 to 20 October 2027" in answer
+    assert "Ketu mahadasha, from 29 June 2030 to 29 June 2037" in answer
+    assert "April 2027" not in answer
+
+
+def test_phase_three_followup_keeps_the_prior_foreign_job_decision_in_context():
+    answer = astro_chat._contextual_followup_reply(
+        "If I choose that option, how should I protect my savings?",
+        [
+            {"role": "user", "content": "Should I take a job abroad first or start a business later?"},
+            {"role": "assistant", "content": "A direct comparison reply."},
+        ],
+        "English",
+    )
+
+    assert answer is not None
+    assert answer.startswith("For the job-abroad option")
+    assert "emergency fund" in answer and "fixed monthly saving" in answer
+
+
+def test_event_specific_education_timing_does_not_reuse_the_property_primary_house():
+    assert astro_chat._timing_question_focus("When should I apply for a master's degree?", "education") == "higher_education"
+    assert astro_chat._timing_primary_house("education", "higher_education", (4, 5, 9)) == 9
+    assert astro_chat._timing_primary_house("education", "admission", (4, 5, 9)) == 5
+    assert astro_chat._timing_primary_house("property", "property", (4, 11, 2)) == 4

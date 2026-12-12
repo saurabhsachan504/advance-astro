@@ -1043,14 +1043,25 @@ def _question_semantic_plan(question: str, topics: tuple[str, ...] | None = None
     # composer cannot fall back to a generic career or marriage response.
     if _is_admission_career_timing_question(question):
         all_domains = list(dict.fromkeys([primary, "education", "career", *all_domains]))
-    if _is_property_savings_priority_question(question):
+    if _is_property_savings_priority_question(question) or _is_vehicle_property_finance_question(question):
         all_domains = list(dict.fromkeys([primary, "property", "wealth", *all_domains]))
+    if _is_job_study_business_choice(question):
+        all_domains = list(dict.fromkeys([primary, "career", "education", *all_domains]))
+    if _is_foreign_study_work_location_choice(question):
+        all_domains = list(dict.fromkeys([primary, "foreign", "education", "career", *all_domains]))
+    if _is_parents_relocation_question(question):
+        all_domains = list(dict.fromkeys([primary, "career", "family", "foreign", *all_domains]))
     # A specialised component may cover a secondary domain while the visitor's
     # actual primary decision remains unanswered (for example marriage context
     # plus a house-versus-savings choice). Compose whenever any subject in the
     # complete request is still unresolved.
     unhandled_domains = set(all_domains) - handled
-    requires_compositional_reply = len(all_domains) > 1 and bool(unhandled_domains)
+    # A known specialist component may cover all of its technical domains, but
+    # an explicit comparison still needs a visitor-facing decision.  Do not
+    # hand such questions back to the prose model as a single-topic reading.
+    requires_compositional_reply = len(all_domains) > 1 and (
+        bool(unhandled_domains) or relation in {"comparison", "priority"}
+    )
     return {
         "primary_domain": primary,
         "supporting_domains": supporting,
@@ -1060,6 +1071,49 @@ def _question_semantic_plan(question: str, topics: tuple[str, ...] | None = None
         "relation": relation,
         "requires_compositional_reply": requires_compositional_reply,
     }
+
+
+def _is_vehicle_property_finance_question(question: str) -> bool:
+    """Recognise a purchase-budget decision, not an auspicious-date request."""
+    text = question.casefold()
+    has_vehicle = any(_question_keyword_matches(text, term) for term in (
+        "vehicle", "car", "bike", "gaadi", "\u0935\u093e\u0939\u0928", "\u0915\u093e\u0930", "\u092c\u093e\u0907\u0915", "\u0917\u093e\u0921\u093c\u0940",
+    ))
+    has_property = any(_question_keyword_matches(text, term) for term in (
+        "property", "house", "home", "flat", "land", "ghar", "\u0938\u0902\u092a\u0924\u094d\u0924\u093f", "\u092a\u094d\u0930\u0949\u092a\u0930\u094d\u091f\u0940", "\u0918\u0930",
+    ))
+    has_financial_planning = any(_question_keyword_matches(text, term) for term in (
+        "saving", "savings", "budget", "down payment", "emergency fund", "loan", "emi", "afford", "precaution", "plan", "bachat", "budget", "downpayment", "\u092c\u091a\u0924", "\u092c\u091c\u091f", "\u0921\u093e\u0909\u0928 \u092a\u0947\u092e\u0947\u0902\u091f", "\u0938\u093e\u0935\u0927\u093e\u0928\u0940", "\u092f\u094b\u091c\u0928\u093e",
+    ))
+    return has_vehicle and has_property and has_financial_planning
+
+
+def _is_job_study_business_choice(question: str) -> bool:
+    """Recognise a three-way employment, study, and business decision."""
+    text = question.casefold()
+    has_job = any(_question_keyword_matches(text, term) for term in ("job", "naukri", "\u0928\u094c\u0915\u0930\u0940"))
+    has_study = any(_question_keyword_matches(text, term) for term in ("study", "higher studies", "master", "degree", "padhai", "\u092a\u0922\u093c\u093e\u0908"))
+    has_business = any(_question_keyword_matches(text, term) for term in ("business", "side business", "side venture", "startup", "vyapar", "\u0935\u094d\u092f\u0935\u0938\u093e\u092f"))
+    return has_job and has_study and has_business
+
+
+def _is_foreign_study_work_location_choice(question: str) -> bool:
+    """Recognise study-abroad questions that compare overseas work and return."""
+    text = question.casefold()
+    has_study = any(_question_keyword_matches(text, term) for term in ("study", "studies", "studying", "education", "padhai", "\u092a\u0922\u093c\u093e\u0908"))
+    has_foreign = any(_question_keyword_matches(text, term) for term in ("foreign", "abroad", "overseas", "videsh", "\u0935\u093f\u0926\u0947\u0936"))
+    has_work = any(_question_keyword_matches(text, term) for term in ("job", "work", "career", "naukri", "kaam", "\u0928\u094c\u0915\u0930\u0940", "\u0915\u093e\u092e"))
+    has_return = any(_question_keyword_matches(text, term) for term in ("return", "india", "bharat", "laut", "\u092d\u093e\u0930\u0924", "\u0932\u094c\u091f"))
+    return has_study and has_foreign and has_work and has_return
+
+
+def _is_parents_relocation_question(question: str) -> bool:
+    """Recognise career relocation questions that also name parental duties."""
+    text = question.casefold()
+    has_parent = any(_question_keyword_matches(text, term) for term in ("parent", "parents", "mother", "father", "mata", "pita", "\u092e\u093e\u0924\u093e", "\u092a\u093f\u0924\u093e"))
+    has_work = any(_question_keyword_matches(text, term) for term in ("job", "career", "work", "naukri", "\u0928\u094c\u0915\u0930\u0940", "\u0915\u0930\u093f\u092f\u0930"))
+    has_move = any(_question_keyword_matches(text, term) for term in ("relocate", "relocation", "another city", "other city", "move", "city", "shehar", "\u0936\u0939\u0930", "\u0926\u0942\u0938\u0930\u0947 \u0936\u0939\u0930"))
+    return has_parent and has_work and has_move
 
 
 def _compositional_life_reply(
@@ -1080,6 +1134,10 @@ def _compositional_life_reply(
     protected_priority = (
         _is_admission_career_timing_question(question)
         or _is_property_savings_priority_question(question)
+        or _is_vehicle_property_finance_question(question)
+        or _is_job_study_business_choice(question)
+        or _is_foreign_study_work_location_choice(question)
+        or _is_parents_relocation_question(question)
     )
     if not plan.get("requires_compositional_reply") and not protected_priority:
         return None
@@ -1092,6 +1150,14 @@ def _compositional_life_reply(
         domains.update({"education", "career"})
     if _is_property_savings_priority_question(question):
         domains.update({"property", "wealth"})
+    if _is_vehicle_property_finance_question(question):
+        domains.update({"property", "wealth"})
+    if _is_job_study_business_choice(question):
+        domains.update({"career", "education"})
+    if _is_foreign_study_work_location_choice(question):
+        domains.update({"foreign", "education", "career"})
+    if _is_parents_relocation_question(question):
+        domains.update({"career", "family", "foreign"})
     text = question.casefold()
     foreign = "foreign" in domains
     education = "education" in domains
@@ -1121,9 +1187,30 @@ def _compositional_life_reply(
         and any(item in text for item in ("before", "after", "later", "then", "pehle", "baad", "पहले", "बाद"))
     )
     binary_question = _is_binary_life_question(question)
+    job_study_business_choice = _is_job_study_business_choice(question)
+    foreign_study_work_location_choice = _is_foreign_study_work_location_choice(question)
+    parents_relocation = _is_parents_relocation_question(question)
 
     if response_language.startswith("Hindi"):
         prefix = "उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, "
+        if job_study_business_choice:
+            return (
+                prefix
+                + "फिलहाल पढ़ाई और कौशल-विकास को पहली प्राथमिकता देना अधिक संतुलित रहेगा, जबकि नौकरी की तैयारी साथ-साथ रखी जा सकती है। "
+                "साइड व्यवसाय को अनुभव, समय और नियमित आय बनने के बाद छोटे स्तर से शुरू करना अधिक व्यावहारिक रहेगा; इससे तीनों विकल्पों में अनावश्यक जोखिम कम होगा।"
+            )
+        if foreign_study_work_location_choice:
+            return (
+                prefix
+                + "विदेश में पढ़ाई पूरी करने के बाद वहीं नौकरी का अनुभव लेना पहले अधिक उपयोगी दिखता है, क्योंकि उससे कौशल, नेटवर्क और आर्थिक आधार बन सकता है। "
+                "भारत लौटकर काम करना तब अधिक संतुलित रहेगा जब परिवार, दीर्घकालिक करियर-भूमिका और बचत-लक्ष्य उस निर्णय के पक्ष में हों; शुरुआत में रहने और स्थान-परिवर्तन के खर्च का अलग बजट रखें।"
+            )
+        if parents_relocation:
+            return (
+                prefix
+                + "नौकरी के लिए दूसरे शहर जाना करियर के लिए उपयोगी हो सकता है, लेकिन माता-पिता की जिम्मेदारियों को पहले से व्यवस्थित रखना जरूरी रहेगा। "
+                "रहने की व्यवस्था, नियमित मुलाकात या सहायता, आपातकालीन खर्च और परिवार में जिम्मेदारियों का स्पष्ट बंटवारा तय करके आगे बढ़ें, ताकि करियर और पारिवारिक दायित्वों के बीच संतुलन बना रहे।"
+            )
         if (job_vs_business or foreign_work_before_business) and foreign:
             return (
                 prefix +
@@ -1189,6 +1276,12 @@ def _compositional_life_reply(
                 "विदेश में पढ़ाई के बाद करियर में आगे बढ़ने के संकेत हैं, और स्थिर काम मिलने पर आय व बचत भी मजबूत हो सकती है। "
                 "शुरुआती चरण में पढ़ाई, रहने और स्थान-परिवर्तन के खर्च बचत की गति को धीमा रख सकते हैं; इसलिए नौकरी शुरू होने के बाद नियमित बचत-योजना बनाना अधिक संतुलित रहेगा।"
             )
+        if foreign and career and wealth:
+            return (
+                prefix
+                + "विदेश में नौकरी चुनने पर बचत सुरक्षित रखने के लिए पहले रहने, यात्रा और शुरुआती बसने के खर्च का अलग बजट बनाएं। "
+                "आपात-निधि बनाए रखें, आय स्थिर होने तक बड़े ऋण या निवेश से बचें, और हर महीने की निश्चित बचत को अलग रखें; इससे करियर का अवसर और दीर्घकालिक आर्थिक लक्ष्य साथ चल सकेंगे।"
+            )
         clauses = {
             "foreign": "विदेश से जुड़े अवसरों में तैयारी और सही अवसर चुनने पर प्रगति के संकेत हैं",
             "education": "पढ़ाई और कौशल-विकास को मजबूत आधार बनाना अधिक लाभकारी रहेगा",
@@ -1201,6 +1294,21 @@ def _compositional_life_reply(
         result = [clauses[item] for item in ("foreign", "education", "career", "wealth", "relationships", "family", "property") if item in domains]
         return prefix + "; ".join(result) + "।" if result else None
 
+    if job_study_business_choice:
+        return (
+            "For now, prioritising higher study and skill development looks most balanced, while keeping job preparation active alongside it. "
+            "Build a side business gradually after your experience, available time, and regular income are more stable; this keeps all three options practical without taking unnecessary risk."
+        )
+    if foreign_study_work_location_choice:
+        return (
+            "After studying abroad, gaining work experience there first looks more useful because it can strengthen your skills, network, and financial base. "
+            "Returning to India is likely to be the more balanced choice when family priorities, the long-term role you want, and savings goals support it; budget separately for initial living and relocation costs."
+        )
+    if parents_relocation:
+        return (
+            "Relocating to another city for work can support career growth, provided parental responsibilities are planned clearly in advance. "
+            "Set up practical support, regular contact or visits, an emergency budget, and a clear division of family duties so the move does not create avoidable pressure at home."
+        )
     if (job_vs_business or foreign_work_before_business) and foreign:
         return (
             "Taking a job abroad first looks like the more balanced path, because it can build your skills, network, and financial base. "
@@ -1258,6 +1366,11 @@ def _compositional_life_reply(
         return (
             "After studying abroad, career prospects look supportive, and income and savings can strengthen once work becomes stable. "
             "The initial study, living, and relocation costs may slow savings, so building a regular savings plan after employment begins is the more balanced approach."
+        )
+    if foreign and career and wealth:
+        return (
+            "If you take a job abroad, protect savings by setting a separate budget for housing, travel, and initial settling-in costs before you rely on the new income. "
+            "Keep an emergency fund, avoid large debt or investments until income is stable, and automate a fixed monthly saving amount so the career opportunity also supports your long-term financial goals."
         )
     clauses = {
         "foreign": "foreign opportunities can improve with careful preparation",
@@ -2658,7 +2771,10 @@ def _dasha_period_reply(question: str, chart_context: dict[str, Any], response_l
         return None
     hindi = response_language.startswith("Hindi")
     wants_next = any(term in text for term in ("next", "upcoming", "agli", "aane wali", "अगली", "आने वाली"))
-    if wants_next:
+    asks_current_or_antar = any(term in text for term in (
+        "current", "active", "antardasha", "which", "abhi", "chal", "वर्तमान", "अंतरदशा", "कौनसी", "चल",
+    ))
+    if wants_next and not asks_current_or_antar:
         upcoming = chart_context.get("next_vimshottari_period")
         if isinstance(upcoming, dict) and all(upcoming.get(field) for field in ("lord", "start", "end")):
             start = _format_exact_timing_date(str(upcoming["start"]), hindi)
@@ -2673,14 +2789,29 @@ def _dasha_period_reply(question: str, chart_context: dict[str, Any], response_l
     maha_start = _format_exact_timing_date(str(active["start"]), hindi)
     maha_end = _format_exact_timing_date(str(active["end"]), hindi)
     antar, antar_start, antar_end = active.get("antardasha_lord"), active.get("antardasha_start"), active.get("antardasha_end")
+    next_period = chart_context.get("next_vimshottari_period")
+    has_next_period = isinstance(next_period, dict) and all(
+        next_period.get(field) for field in ("lord", "start", "end")
+    )
     if hindi:
         reply = f"उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, इस समय {_hindi_term(str(active['lord']))} की महादशा {maha_start} से {maha_end} तक चल रही है"
         if antar and antar_start and antar_end:
             reply += f" और {_hindi_term(str(antar))} की अंतरदशा {_format_exact_timing_date(str(antar_start), True)} से {_format_exact_timing_date(str(antar_end), True)} तक है"
+        if wants_next and has_next_period:
+            next_start = _format_exact_timing_date(str(next_period["start"]), True)
+            next_end = _format_exact_timing_date(str(next_period["end"]), True)
+            reply += f"। इसके बाद {_hindi_term(str(next_period['lord']))} की अगली महादशा {next_start} से {next_end} तक रहेगी। अगले चरण से पहले लंबित काम, कौशल और वित्तीय योजना को व्यवस्थित रखना अधिक उपयोगी रहेगा"
         return f"{reply}।"
     reply = f"Your current calculated Vimshottari period is {active['lord']} mahadasha, from {maha_start} to {maha_end}"
     if antar and antar_start and antar_end:
         reply += f", with {antar} antardasha from {_format_exact_timing_date(str(antar_start), False)} to {_format_exact_timing_date(str(antar_end), False)}"
+    if wants_next and has_next_period:
+        next_start = _format_exact_timing_date(str(next_period["start"]), False)
+        next_end = _format_exact_timing_date(str(next_period["end"]), False)
+        reply += (
+            f". The next period is {next_period['lord']} mahadasha, from {next_start} to {next_end}. "
+            "Before it begins, focus on completing pending commitments, strengthening useful skills, and keeping financial plans organised"
+        )
     return f"{reply}."
 
 
@@ -3308,13 +3439,16 @@ def _muhurat_finder_guidance(question: str, response_language: str) -> str | Non
     quietly reuse birth-place data or invent an auspicious date.
     """
     text = question.casefold()
+    # A vehicle/property budgeting decision is not asking for Panchang-based
+    # date selection merely because it contains the word "purchase".
+    if _is_vehicle_property_finance_question(question):
+        return None
     selection_terms = (
         "muhurat", "muhurta", "auspicious date", "auspicious time", "shubh date", "shubh samay",
         "shubh tithi", "shubh muhurat", "शुभ मुहूर्त", "शुभ तारीख", "शुभ समय", "मुहूर्त",
-        "गृह प्रवेश", "griha pravesh", "housewarming", "naming ceremony", "naamkaran",
-        "vehicle purchase", "वाहन खरीद", "गाड़ी खरीद", "business launch",
     )
-    if not any(term in text for term in selection_terms):
+    inherently_muhurat_events = ("गृह प्रवेश", "griha pravesh", "housewarming", "naming ceremony", "naamkaran")
+    if not any(term in text for term in selection_terms) and not any(term in text for term in inherently_muhurat_events):
         return None
     if response_language == "English":
         return (
@@ -3378,11 +3512,11 @@ def _muhurat_event_from_text(question: str) -> str | None:
     is_selection = any(term in text for term in ("muhurat", "muhurta", "auspicious", "shubh", "शुभ", "मुहूर्त", "तारीख"))
     if any(term in text for term in ("griha pravesh", "गृह प्रवेश", "housewarming")):
         return "griha_pravesh"
-    if any(term in text for term in ("vehicle purchase", "वाहन खरीद", "गाड़ी खरीद", "car purchase", "bike purchase")) or (is_selection and any(term in text for term in ("vehicle", "car", "bike", "gaadi", "वाहन", "गाड़ी"))):
+    if is_selection and any(term in text for term in ("vehicle purchase", "वाहन खरीद", "गाड़ी खरीद", "car purchase", "bike purchase", "vehicle", "car", "bike", "gaadi", "वाहन", "गाड़ी")):
         return "vehicle_purchase"
-    if any(term in text for term in ("property purchase", "property kharid", "संपत्ति खरीद", "प्रॉपर्टी खरीद")) or (is_selection and any(term in text for term in ("property", "flat", "land", "home", "ghar", "संपत्ति", "प्रॉपर्टी", "घर"))):
+    if is_selection and any(term in text for term in ("property purchase", "property kharid", "संपत्ति खरीद", "प्रॉपर्टी खरीद", "property", "flat", "land", "home", "ghar", "संपत्ति", "प्रॉपर्टी", "घर")):
         return "property_purchase"
-    if any(term in text for term in ("business launch", "business start", "व्यवसाय शुरू", "बिजनेस शुरू")) or (is_selection and any(term in text for term in ("business", "startup", "व्यवसाय", "बिजनेस"))):
+    if is_selection and any(term in text for term in ("business launch", "business start", "व्यवसाय शुरू", "बिजनेस शुरू", "business", "startup", "व्यवसाय", "बिजनेस")):
         return "business_launch"
     if any(term in text for term in ("naming ceremony", "naamkaran", "नामकरण")) or (is_selection and "naming" in text):
         return "naming_ceremony"
@@ -3399,6 +3533,45 @@ def _history_message_value(item: Any, field: str) -> str:
     else:
         value = getattr(item, field, None)
     return str(value or "")
+
+
+def _contextual_followup_reply(question: str, history: list[Any], response_language: str) -> str | None:
+    """Resolve a short follow-up from the immediately relevant visitor turn.
+
+    This is intentionally narrow: it carries forward an explicit decision the
+    visitor just discussed, rather than guessing personal facts from an older
+    conversation.  More detailed chart interpretation remains in the normal
+    reading pipeline.
+    """
+    text = question.casefold()
+    refers_back = any(_question_keyword_matches(text, marker) for marker in (
+        "if i choose", "that option", "this option", "that choice", "agar main", "is option", "us option", "ye option", "वह विकल्प", "इस विकल्प",
+    ))
+    asks_savings = any(_question_keyword_matches(text, marker) for marker in (
+        "saving", "savings", "budget", "financial", "bachat", "पैसा", "बचत", "बजट",
+    ))
+    if not (refers_back and asks_savings):
+        return None
+    prior_user_questions = [
+        _history_message_value(item, "content").casefold()
+        for item in history[-6:]
+        if _history_message_value(item, "role") == "user"
+    ]
+    discussed_foreign_job = any(
+        any(_question_keyword_matches(message, marker) for marker in ("job abroad", "work abroad", "foreign job", "overseas job", "विदेश में नौकरी", "विदेशी नौकरी"))
+        for message in prior_user_questions
+    )
+    if not discussed_foreign_job:
+        return None
+    if response_language.startswith("Hindi"):
+        return (
+            "उत्तर: विदेश में नौकरी वाले विकल्प में बचत सुरक्षित रखने के लिए पहले रहने, यात्रा और शुरुआती बसने के खर्च का अलग बजट बनाएं। "
+            "आपात-निधि बनाए रखें, आय स्थिर होने तक बड़े ऋण या निवेश से बचें, और हर महीने की तय बचत को अलग रखें।"
+        )
+    return (
+        "For the job-abroad option, protect savings by setting a separate budget for housing, travel, and initial settling-in costs first. "
+        "Keep an emergency fund, avoid major debt or investments until income is stable, and automate a fixed monthly saving amount."
+    )
 
 
 def _pending_muhurat_event(question: str, history: list[Any]) -> str | None:
@@ -4754,6 +4927,8 @@ def _timing_question_focus(question: str, domain: str) -> str:
     if any(term in lowered for term in ("inheritance", "virasat", "uttaradhikar", "पैतृक", "विरासत", "उत्तराधिकार")):
         return "inheritance"
     if domain == "education":
+        if any(term in lowered for term in ("master", "masters", "higher studies", "postgraduate", "phd", "mtech", "mba", "higher education", "\u0909\u091a\u094d\u091a \u0936\u093f\u0915\u094d\u0937\u093e")):
+            return "higher_education"
         if any(term in lowered for term in ("admission", "admit", "college seat", "प्रवेश", "दाखिला", "एडमिशन")):
             return "admission"
         if any(term in lowered for term in ("scholarship", "स्कॉलरशिप", "छात्रवृत्ति")):
@@ -4768,6 +4943,21 @@ def _timing_question_focus(question: str, domain: str) -> str:
         if any(term in lowered for term in ("job", "naukri", "naukari", "नौकरी")):
             return "job"
     return domain
+
+
+def _timing_primary_house(domain: str, focus: str, houses: tuple[int, ...]) -> int:
+    """Select the event-specific house before ranking a dasha window.
+
+    Education and property both include the fourth house in a broad reading,
+    but admission and higher education must not automatically inherit a home
+    or property window.  This keeps the date ranking tied to what was asked.
+    """
+    if domain == "education":
+        if focus == "higher_education" and 9 in houses:
+            return 9
+        if focus in {"admission", "exam", "scholarship"} and 5 in houses:
+            return 5
+    return int(houses[0])
 
 
 def _timing_windows(
@@ -4791,11 +4981,13 @@ def _timing_windows(
 
     specification = _READING_DOMAINS[domain]
     ascendant_index = SIGNS.index(str(chart_context["ascendant"]["sign"]))
+    focus = _timing_question_focus(question, domain)
+    primary_house = _timing_primary_house(domain, focus, specification["houses"])
+    ordered_houses = (primary_house, *[house for house in specification["houses"] if house != primary_house])
     relevant_lords = {
         SIGN_LORDS[SIGNS[(ascendant_index + house - 1) % 12]]
-        for house in specification["houses"]
+        for house in ordered_houses
     }
-    primary_house = int(specification["houses"][0])
     primary_lord = SIGN_LORDS[SIGNS[(ascendant_index + primary_house - 1) % 12]]
     significators = set(specification["significators"])
     advanced_cross_check = advanced_cross_check or {}
@@ -4856,8 +5048,8 @@ def _timing_windows(
         }
     return {
         "domain": specification["label"],
-        "question_focus": _timing_question_focus(question, domain),
-        "relevant_houses": list(specification["houses"]),
+        "question_focus": focus,
+        "relevant_houses": list(ordered_houses),
         "primary_event_lord": primary_lord,
         "kp_candidate_significators": sorted(kp_significators),
         "kp_event_scores": kp_event_scores,
@@ -6173,6 +6365,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     ]
     has_external_classical_reference = any(_is_external_classical_reference(item) for item in passages)
     history = [{"role": item.role, "content": item.content} for item in request.history[-8:]]
+    contextual_followup = _contextual_followup_reply(request.question, history, response_language)
     reading_lens = _verified_reading_lens(request.question, chart_context)
     semantic_plan = reading_lens.get("semantic_plan")
     if not isinstance(semantic_plan, dict):
@@ -6202,17 +6395,19 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         if _is_functional_planet_question(request.question)
         else None
     )
+    dasha_reply = _dasha_period_reply(request.question, chart_context, response_language)
     muhurat_followup = await _muhurat_followup_reply(request, response_language, history)
     muhurat_guidance = _muhurat_finder_guidance(request.question, response_language)
     rahu_kaal_reply = await _rahu_kaal_reply(request, response_language, history)
     direct_answer = (
         functional_planet_reply
+        or contextual_followup
         or muhurat_followup
         or muhurat_guidance
         or rahu_kaal_reply
         or _sensitive_timing_boundary_reply(request.question, response_language)
         or _rahu_dasha_timeline_reply(request.question, chart_context, response_language)
-        or _dasha_period_reply(request.question, chart_context, response_language)
+        or dasha_reply
         or _planetary_transit_dates_reply(request.question, chart_context, response_language)
         or _saturn_cycle_reply(request.question, chart_context, response_language)
         or _yoga_dosha_chat_reply(request.question, chart_context, response_language)
@@ -6257,6 +6452,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         and not _is_property_savings_priority_question(request.question)
         and muhurat_guidance is None
         and muhurat_followup is None
+        and dasha_reply is None
     ):
         direct_answer = binary_answer
     # Retrieved classics remain part of the answer evidence and their source
@@ -6649,6 +6845,14 @@ async def stream_astro_answer(
         if visible_tail:
             yield _sse({"delta": visible_tail})
     raw_answer = "".join(raw_answer_parts)
+    if not raw_answer.strip():
+        # A successful HTTP stream can still terminate without content.  The
+        # browser must receive the same calculated fallback used for ordinary
+        # completion failures, never an empty assistant bubble.
+        fallback = _format_consultation_reply(fallback_answer, calculation_summary, bool(timing_addendum), question)
+        yield _sse({"delta": _with_timing_addendum(fallback, timing_addendum, question)})
+        yield _sse({"done": True, "sources": [], "rag_used": False, "fallback_used": True})
+        return
     cleaned_answer = _clean_chat_markdown(raw_answer)
     if raw_answer and normalize_hindi:
         # The browser receives an authoritative final replacement after streaming.
