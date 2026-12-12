@@ -1012,7 +1012,7 @@ def _question_semantic_plan(question: str, topics: tuple[str, ...] | None = None
         "priority", "prioritise", "prioritize", "first", "pehle", "kis par focus", "प्राथमिकता", "किसे प्राथमिकता",
     )):
         relation = "priority"
-    elif any(_question_keyword_matches(text, term) for term in (
+    elif any(_question_operator_matches(text, term) for term in (
         "vs", "versus", "between", "better", "choose", "ya", "or", "या",
     )):
         relation = "comparison"
@@ -1310,7 +1310,7 @@ def _question_intent_analysis(
     ))
     # ``या`` must be matched as its own word. A plain substring match would
     # incorrectly classify words such as ``जाने`` as an either/or comparison.
-    comparison = relation == "comparison" or any(_question_keyword_matches(text, marker) for marker in (
+    comparison = relation == "comparison" or any(_question_operator_matches(text, marker) for marker in (
         "vs", "versus", "between", "better", "choose", "ya", "or", "या",
     ))
     time_context: list[str] = []
@@ -2179,6 +2179,16 @@ def _question_keyword_matches(question: str, keyword: str) -> bool:
     if re.search(r"[a-z]", keyword):
         return re.search(rf"(?<![a-z0-9]){re.escape(keyword)}(?![a-z0-9])", question) is not None
     return keyword in question
+
+
+def _question_operator_matches(question: str, marker: str) -> bool:
+    """Match an either/or operator as a separate word in every language.
+
+    Unlike catalogue topics, operators such as ``या`` must never be matched
+    inside an ordinary Devanagari word (for example ``जाने``).  Unicode word
+    boundaries preserve the intended Hindi/Hinglish comparison behaviour.
+    """
+    return re.search(rf"(?<!\w){re.escape(marker)}(?!\w)", question) is not None
 
 
 def _answer_shape(question: str, domain: str | None) -> str:
