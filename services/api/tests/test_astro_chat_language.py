@@ -681,6 +681,7 @@ def test_compositional_replies_cover_every_detected_subject_without_model_flatte
 
     assert overseas is not None and "career" in overseas.casefold() and "savings" in overseas.casefold()
     assert vehicle is not None and "vehicle" in vehicle.casefold() and "savings" in vehicle.casefold() and "property" in vehicle.casefold()
+    assert vehicle.startswith("Yes,")
     assert not any(year in overseas for year in ("2026", "2027", "2028"))
     assert not any(year in vehicle for year in ("2026", "2027", "2028"))
 

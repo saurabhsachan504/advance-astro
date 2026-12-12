@@ -1065,6 +1065,7 @@ def _compositional_life_reply(
         item in text for item in ("priority", "prioritise", "prioritize", "pehle", "kis par", "पहले", "प्राथमिकता", "किसे प्राथमिकता")
     )
     job_vs_business = _is_job_vs_business_question(question)
+    binary_question = _is_binary_life_question(question)
 
     if response_language.startswith("Hindi"):
         prefix = "उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, "
@@ -1094,8 +1095,8 @@ def _compositional_life_reply(
             )
         if vehicle and property and wealth:
             return (
-                prefix +
-                "वाहन लेना संभव है, पर इससे बचत और संपत्ति-योजना पर अतिरिक्त दबाव पड़ सकता है। "
+                prefix + ("हाँ, " if binary_question else "")
+                + "वाहन लेना संभव है, पर इससे बचत और संपत्ति-योजना पर अतिरिक्त दबाव पड़ सकता है। "
                 "यदि वाहन के बाद भी आपकी आपात बचत और घर या संपत्ति का बजट सुरक्षित रहता है, तो आगे बढ़ना संतुलित रहेगा; अन्यथा संपत्ति-लक्ष्य को प्राथमिकता देना बेहतर होगा।"
             )
         if business and sibling and career and wealth:
@@ -1138,7 +1139,8 @@ def _compositional_life_reply(
         )
     if vehicle and property and wealth:
         return (
-            "A vehicle purchase is possible, but it may put extra pressure on savings and a property plan. "
+            ("Yes, " if binary_question else "")
+            + "a vehicle purchase is possible, but it may put extra pressure on savings and a property plan. "
             "Proceed only if an emergency fund and the home or property budget remain protected; otherwise, prioritising the property goal is the more balanced choice."
         )
     if business and sibling and career and wealth:
