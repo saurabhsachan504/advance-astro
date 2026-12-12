@@ -1324,6 +1324,7 @@ def _compositional_life_reply(
         or _is_foreign_study_work_location_choice(question)
         or _is_parents_relocation_question(question)
         or _is_education_loan_vs_work_question(question)
+        or "partnership_vs_solo_business" in _question_intent_components(question)
     )
     if not plan.get("requires_compositional_reply") and not protected_priority:
         return None
@@ -1384,9 +1385,16 @@ def _compositional_life_reply(
     foreign_study_work_location_choice = _is_foreign_study_work_location_choice(question)
     parents_relocation = _is_parents_relocation_question(question)
     education_loan_vs_work = _is_education_loan_vs_work_question(question)
+    partnership_vs_solo_business = "partnership_vs_solo_business" in _question_intent_components(question)
 
     if response_language.startswith("Hindi"):
         prefix = "उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, "
+        if partnership_vs_solo_business:
+            return (
+                prefix
+                + "शुरुआत में स्वतंत्र रूप से काम करना अधिक संतुलित रहेगा, क्योंकि निर्णय और जिम्मेदारियाँ आपके नियंत्रण में रहेंगी। "
+                "साझेदारी तभी चुनें जब भूमिका, पूंजी, लाभ-वितरण और लिखित शर्तें पहले से पूरी तरह स्पष्ट हों।"
+            )
         if education_loan_vs_work:
             return (
                 prefix
@@ -1499,6 +1507,11 @@ def _compositional_life_reply(
         result = [clauses[item] for item in ("foreign", "education", "career", "wealth", "relationships", "family", "property") if item in domains]
         return prefix + "; ".join(result) + "।" if result else None
 
+    if partnership_vs_solo_business:
+        return (
+            "Starting independently looks more balanced at first because decisions and responsibilities remain under your control. "
+            "Choose a partnership only when roles, capital, profit-sharing, and written terms are fully clear in advance."
+        )
     if education_loan_vs_work:
         return (
             "Building a stable income and savings base first looks more balanced, while keeping higher-study preparation and applications active. "
