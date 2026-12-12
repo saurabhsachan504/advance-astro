@@ -1458,11 +1458,14 @@ def test_partner_loyalty_question_uses_the_direct_verified_format():
     assert not _is_partner_loyalty_question("Meri shadi kab hogi?")
     assert not _is_partner_loyalty_question("Kya meri kundali mein inter-caste marriage ke yog hain?")
     result = _relationship_loyalty_reply(lens, "Hindi")
+    english_result = _relationship_loyalty_reply(lens, "English")
 
     assert result is not None
-    assert result.startswith("आपकी कुंडली और ग्रह-दशा के अनुसार, रिश्ते में भरोसा")
-    assert "पार्टनर के वफ़ादार रहने की संभावना" in result
-    assert "सप्तम भाव" not in result
+    assert "निजी व्यवहार" in result
+    assert "निश्चित भविष्यवाणी" in result
+    assert "संभावना" not in result
+    assert english_result is not None
+    assert "cannot responsibly determine another person's loyalty" in english_result
 
 
 def test_hindi_timing_addendum_shows_the_calculated_window():
@@ -2151,6 +2154,57 @@ def test_phase_three_followup_keeps_the_prior_foreign_job_decision_in_context():
     assert answer is not None
     assert answer.startswith("For the job-abroad option")
     assert "emergency fund" in answer and "fixed monthly saving" in answer
+
+
+def test_followup_does_not_reuse_an_older_foreign_job_turn_after_a_newer_decision():
+    answer = astro_chat._contextual_followup_reply(
+        "If I choose that option, how should I protect my savings?",
+        [
+            {"role": "user", "content": "Should I take a job abroad first or start a business later?"},
+            {"role": "assistant", "content": "A direct comparison reply."},
+            {"role": "user", "content": "Should I buy a vehicle now or save for a home first?"},
+            {"role": "assistant", "content": "A vehicle and property comparison."},
+        ],
+        "English",
+    )
+
+    assert answer is None
+
+
+def test_saturn_cycle_question_never_requests_generic_saturn_transit_dates():
+    assert astro_chat._requested_transit_planets(
+        "Meri current Shani Sade Sati ka phase kya hai aur kab tak rahega?"
+    ) == ()
+    assert astro_chat._requested_transit_planets(
+        "When does Saturn enter its next sign?"
+    ) == ("Saturn",)
+
+
+def test_guaranteed_chat_fallback_is_never_blank_for_transport_failures():
+    english = astro_chat._guaranteed_chat_fallback("", "Should I take a loan for higher studies?", False)
+    hindi = astro_chat._guaranteed_chat_fallback("", "Mujhe higher studies ke liye loan lena chahiye?", True)
+
+    assert english.startswith("Based on the available chart context")
+    assert "कुंडली-गणना" in hindi
+
+
+def test_remote_mnc_question_gets_its_own_career_exposure_and_savings_reply():
+    answer = astro_chat._compositional_life_reply(
+        "Can a remote job in an MNC help my career, foreign exposure, and long-term savings?",
+        {
+            "semantic_plan": {
+                "primary_domain": "career",
+                "supporting_domains": ["foreign", "wealth"],
+                "all_domains": ["career", "foreign", "wealth"],
+                "requires_compositional_reply": True,
+            },
+        },
+        "English",
+    )
+
+    assert answer is not None
+    assert "remote role" in answer and "multinational company" in answer
+    assert "international exposure" in answer and "emergency fund" in answer
 
 
 def test_event_specific_education_timing_does_not_reuse_the_property_primary_house():

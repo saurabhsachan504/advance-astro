@@ -842,8 +842,14 @@ export default function WorkspacePage() {
         }
         if (done) break;
       }
-      if (!answer.trim())
-        throw new Error("Astro AI returned an empty reply. Please try again.");
+      if (!answer.trim()) {
+        // The API normally supplies a calculated fallback. Preserve a readable
+        // last resort if an interrupted proxy drops every SSE event.
+        answer = hindiReply
+          ? "उत्तर: उपलब्ध कुंडली-गणना के आधार पर इस विषय में चरणबद्ध और संतुलित निर्णय लेना अधिक उचित रहेगा। कृपया प्रश्न दोबारा भेजें ताकि विस्तृत उत्तर दिया जा सके।"
+          : "Based on the available chart context, a gradual and well-planned approach is the more balanced choice. Please send the question again for a detailed reading.";
+        updateReply(answer, false, hindiReply);
+      }
     } catch (error) {
       const message =
         error instanceof Error

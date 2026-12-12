@@ -1347,6 +1347,11 @@ def _compositional_life_reply(
         foreign and career and business
         and any(item in text for item in ("before", "after", "later", "then", "pehle", "baad", "पहले", "बाद"))
     )
+    foreign_job_choice = any(
+        _question_keyword_matches(text, marker)
+        for marker in ("job abroad", "work abroad", "foreign job", "overseas job", "विदेश में नौकरी", "विदेशी नौकरी")
+    )
+    remote_mnc = "remote_mnc_career" in _question_intent_components(question)
     binary_question = _is_binary_life_question(question)
     job_study_business_choice = _is_job_study_business_choice(question)
     foreign_study_work_location_choice = _is_foreign_study_work_location_choice(question)
@@ -1431,13 +1436,18 @@ def _compositional_life_reply(
                 + "वाहन लेना संभव है, पर इससे बचत और संपत्ति-योजना पर अतिरिक्त दबाव पड़ सकता है। "
                 "यदि वाहन के बाद भी आपकी आपात बचत और घर या संपत्ति का बजट सुरक्षित रहता है, तो आगे बढ़ना संतुलित रहेगा; अन्यथा संपत्ति-लक्ष्य को प्राथमिकता देना बेहतर होगा।"
             )
+        if remote_mnc and career:
+            return (
+                prefix + "दूरस्थ भूमिका या बहुराष्ट्रीय कंपनी में काम करियर और अंतरराष्ट्रीय अनुभव के लिए उपयोगी हो सकता है। "
+                "यदि शुरुआती आय का एक निश्चित हिस्सा बचत, आपात-निधि और किसी बड़े खर्च के अलग बजट में रखा जाए, तो यह अवसर दीर्घकालिक आर्थिक लक्ष्य भी मजबूत कर सकता है।"
+            )
         if foreign and education and career and wealth:
             return (
                 prefix +
                 "विदेश में पढ़ाई के बाद करियर में आगे बढ़ने के संकेत हैं, और स्थिर काम मिलने पर आय व बचत भी मजबूत हो सकती है। "
                 "शुरुआती चरण में पढ़ाई, रहने और स्थान-परिवर्तन के खर्च बचत की गति को धीमा रख सकते हैं; इसलिए नौकरी शुरू होने के बाद नियमित बचत-योजना बनाना अधिक संतुलित रहेगा।"
             )
-        if foreign and career and wealth:
+        if foreign and career and wealth and foreign_job_choice:
             return (
                 prefix
                 + "विदेश में नौकरी चुनने पर बचत सुरक्षित रखने के लिए पहले रहने, यात्रा और शुरुआती बसने के खर्च का अलग बजट बनाएं। "
@@ -1523,12 +1533,17 @@ def _compositional_life_reply(
             + "a vehicle purchase is possible, but it may put extra pressure on savings and a property plan. "
             "Proceed only if an emergency fund and the home or property budget remain protected; otherwise, prioritising the property goal is the more balanced choice."
         )
+    if remote_mnc and career:
+        return (
+            "A remote role or a position with a multinational company can support career growth and international exposure. "
+            "Protect long-term savings by directing a fixed part of the initial income to savings and an emergency fund, while keeping major expenses in a separate budget."
+        )
     if foreign and education and career and wealth:
         return (
             "After studying abroad, career prospects look supportive, and income and savings can strengthen once work becomes stable. "
             "The initial study, living, and relocation costs may slow savings, so building a regular savings plan after employment begins is the more balanced approach."
         )
-    if foreign and career and wealth:
+    if foreign and career and wealth and foreign_job_choice:
         return (
             "If you take a job abroad, protect savings by setting a separate budget for housing, travel, and initial settling-in costs before you rely on the new income. "
             "Keep an emergency fund, avoid large debt or investments until income is stable, and automate a fixed monthly saving amount so the career opportunity also supports your long-term financial goals."
@@ -2655,26 +2670,25 @@ def _is_partner_loyalty_question(question: str) -> bool:
 
 
 def _relationship_loyalty_reply(reading_lens: dict[str, Any], response_language: str) -> str | None:
-    """Return the approved direct format for a partner-loyalty question.
+    """Keep questions about another person's loyalty within a safe boundary.
 
-    The response is intentionally limited to chart factors the app calculated.
-    It does not infer another person's private conduct or make a guarantee.
+    A birth chart can be used for a visitor's reflective relationship context,
+    but cannot establish a partner's hidden intent, loyalty, or private
+    conduct. This must run before marriage timing/templates so a loyalty
+    question never becomes an unrelated marriage prediction.
     """
-    if not response_language.startswith("Hindi") or str(reading_lens.get("focus")) != "relationships and marriage":
-        return None
-
-    seventh_lord = next(
-        (item.get("lord") for item in reading_lens.get("relevant_houses_and_lords", []) if item.get("house_from_lagna") == 7),
-        None,
-    )
-    has_venus = any(item.get("planet") == "Venus" for item in reading_lens.get("natural_significators", []))
-    if not seventh_lord or not has_venus:
-        return None
-
-    return (
-        "आपकी कुंडली और ग्रह-दशा के अनुसार, रिश्ते में भरोसा और जिम्मेदारी के संकेत अच्छे हैं और "
-        "पार्टनर के वफ़ादार रहने की संभावना अनुकूल दिखाई देती है।"
-    )
+    del reading_lens  # The boundary is the same regardless of chart factors.
+    if response_language.startswith("Hindi"):
+        return (
+            "उत्तर: कुंडली से किसी दूसरे व्यक्ति की वफादारी या निजी व्यवहार की निश्चित भविष्यवाणी जिम्मेदारी से नहीं की जा सकती। "
+            "रिश्ते में स्पष्ट संवाद, आपसी भरोसा, व्यवहार में निरंतरता और स्वस्थ सीमाओं को प्राथमिकता देना अधिक सहायक रहेगा।"
+        )
+    if response_language == "English":
+        return (
+            "A chart cannot responsibly determine another person's loyalty or private conduct. "
+            "Prioritise clear communication, mutual trust, consistent behaviour, and healthy boundaries in the relationship."
+        )
+    return None
 
 
 def _format_exact_timing_date(value: str, hindi: bool) -> str:
@@ -2783,6 +2797,11 @@ def _asks_rahu_dasha_timeline(question: str) -> bool:
 def _requested_transit_planets(question: str) -> tuple[str, ...]:
     """Return the slow planets explicitly named in a date-oriented transit question."""
     text = question.casefold()
+    # Sade Sati and Dhaiya use a natal-Moon-relative Saturn-cycle calculation,
+    # not Saturn's generic sign-transit timeline. This must precede the Saturn
+    # name match below so a phase question keeps its calculated cycle details.
+    if _asks_saturn_cycle(question):
+        return ()
     # Rahu Kaal is a daily local-Panchang interval, not Rahu's sign transit.
     if _asks_daily_rahu_kaal(question):
         return ()
@@ -3725,14 +3744,20 @@ def _contextual_followup_reply(question: str, history: list[Any], response_langu
     ))
     if not (refers_back and asks_savings):
         return None
-    prior_user_questions = [
-        _history_message_value(item, "content").casefold()
-        for item in history[-6:]
-        if _history_message_value(item, "role") == "user"
-    ]
+    # Only inherit the immediately preceding visitor decision. Looking through
+    # older turns made a new remote/MNC question reuse an unrelated job-abroad
+    # answer from earlier in the conversation.
+    previous_user_question = next(
+        (
+            _history_message_value(item, "content").casefold()
+            for item in reversed(history)
+            if _history_message_value(item, "role") == "user"
+        ),
+        "",
+    )
     discussed_foreign_job = any(
-        any(_question_keyword_matches(message, marker) for marker in ("job abroad", "work abroad", "foreign job", "overseas job", "विदेश में नौकरी", "विदेशी नौकरी"))
-        for message in prior_user_questions
+        _question_keyword_matches(previous_user_question, marker)
+        for marker in ("job abroad", "work abroad", "foreign job", "overseas job", "विदेश में नौकरी", "विदेशी नौकरी")
     )
     if not discussed_foreign_job:
         return None
@@ -6613,16 +6638,16 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         or _sensitive_timing_boundary_reply(request.question, response_language)
         or _rahu_dasha_timeline_reply(request.question, chart_context, response_language)
         or dasha_reply
+        or (
+            _relationship_loyalty_reply(reading_lens, response_language)
+            if _is_partner_loyalty_question(request.question)
+            else None
+        )
         or _planetary_transit_dates_reply(request.question, chart_context, response_language)
         or _saturn_cycle_reply(request.question, chart_context, response_language)
         or _yoga_dosha_chat_reply(request.question, chart_context, response_language)
         or _specialist_hindi_reply(
             request.question, reading_lens, chart_context, advanced_cross_check, response_language,
-        )
-        or (
-            _relationship_loyalty_reply(reading_lens, response_language)
-            if _is_partner_loyalty_question(request.question)
-            else None
         )
         or (
             _focused_timing_reply(request.question, response_language)
@@ -6954,6 +6979,27 @@ def _english_fallback() -> str:
     return "I’m sorry, the local model did not return an English reply. Please try again."
 
 
+def _guaranteed_chat_fallback(fallback_answer: str, question: str, normalize_hindi: bool = False) -> str:
+    """Return a non-empty visitor-safe fallback for every chat transport path.
+
+    Normal preparation supplies a chart-grounded fallback. This last guard
+    still matters when an integration bug or a future route passes an empty
+    value: an empty SSE response otherwise becomes an opaque browser error.
+    """
+    candidate = _clean_chat_markdown(str(fallback_answer or "")).strip()
+    if candidate:
+        return candidate
+    if normalize_hindi or should_reply_in_hindi(question):
+        return (
+            "उत्तर: उपलब्ध कुंडली-गणना के आधार पर इस विषय में चरणबद्ध और संतुलित निर्णय लेना अधिक उचित रहेगा। "
+            "कृपया प्रश्न दोबारा भेजें ताकि विस्तृत उत्तर दिया जा सके।"
+        )
+    return (
+        "Based on the available chart context, a gradual and well-planned approach is the more balanced choice. "
+        "Please send the question again for a detailed reading."
+    )
+
+
 async def answer_astro_question(request: AstroChatRequest, settings: Settings) -> dict[str, Any]:
     messages, sources, timing_addendum, calculation_summary, direct_answer, fallback_answer = await prepare_astro_chat(request, settings)
     return await _answer_from_prepared_chat(
@@ -6995,6 +7041,13 @@ async def _answer_from_prepared_chat(
             logger.warning("Using calculated fallback after local LLM completion retries were exhausted")
             answer = fallback_answer
             used_fallback = True
+    if not str(answer or "").strip():
+        answer = _guaranteed_chat_fallback(
+            fallback_answer,
+            request.question,
+            should_reply_in_hindi(request.question),
+        )
+        used_fallback = True
     if should_reply_in_hindi(request.question):
         answer = _normalise_hindi_reply(answer)
     elif _contains_devanagari(answer):
@@ -7026,6 +7079,7 @@ async def stream_astro_answer(
     question: str = "",
 ) -> AsyncIterator[str]:
     """Forward vLLM's OpenAI stream as small browser-safe Server-Sent Events."""
+    fallback_answer = _guaranteed_chat_fallback(fallback_answer, question, normalize_hindi)
     if direct_answer:
         rendered_direct = _format_consultation_reply(
             _normalise_hindi_reply(direct_answer) if normalize_hindi else _clean_chat_markdown(direct_answer),
