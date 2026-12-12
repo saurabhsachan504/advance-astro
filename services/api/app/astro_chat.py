@@ -5706,13 +5706,12 @@ def _format_consultation_reply(
     # streamed and non-streamed renderers both pass through this function.  A
     # common English timing question must never expose an LLM chart recap or a
     # raw ISO timestamp instead of its calculated month-year window.
-    # Preserve a completed multi-domain/priority answer.  The old English
-    # timing guard was designed to prevent an LLM recap, but it also replaced
-    # a correct deterministic answer such as admission-versus-career or
-    # home-versus-savings with a generic single-domain sentence.
+    # Preserve the two explicit priority decisions handled by the deterministic
+    # composer. The normal English timing guard must remain active for other
+    # focused timing subjects such as inheritance, family, and admission-only
+    # questions, where it protects against an LLM recap.
     preserve_composed_timing = question and (
-        _question_semantic_plan(question).get("requires_compositional_reply")
-        or _is_admission_career_timing_question(question)
+        _is_admission_career_timing_question(question)
         or _is_property_savings_priority_question(question)
     )
     if (
