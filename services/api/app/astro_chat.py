@@ -1077,13 +1077,21 @@ def _compositional_life_reply(
     plan = reading_lens.get("semantic_plan")
     if not isinstance(plan, dict):
         plan = _question_semantic_plan(question)
-    if not plan.get("requires_compositional_reply"):
+    protected_priority = (
+        _is_admission_career_timing_question(question)
+        or _is_property_savings_priority_question(question)
+    )
+    if not plan.get("requires_compositional_reply") and not protected_priority:
         return None
 
     plan_domains = plan.get("all_domains")
     if not isinstance(plan_domains, list):
         plan_domains = [plan.get("primary_domain"), *plan.get("supporting_domains", [])]
     domains = {str(item) for item in plan_domains if item}
+    if _is_admission_career_timing_question(question):
+        domains.update({"education", "career"})
+    if _is_property_savings_priority_question(question):
+        domains.update({"property", "wealth"})
     text = question.casefold()
     foreign = "foreign" in domains
     education = "education" in domains
@@ -6206,9 +6214,18 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         or (
             _focused_timing_reply(request.question, response_language)
             if not requires_compositional_reply
+            and not _is_admission_career_timing_question(request.question)
+            and not _is_property_savings_priority_question(request.question)
             else None
         )
     )
+    if direct_answer is None:
+        # A protected multi-domain priority question is intentionally handled
+        # here even if an older/sparse topic plan did not flag composition.
+        # This prevents the generic English topic template from replacing the
+        # visitor's explicit admission-versus-career or home-versus-savings
+        # decision.
+        direct_answer = _compositional_life_reply(request.question, reading_lens, response_language)
     if direct_answer is None and not requires_compositional_reply:
         direct_answer = _natural_topic_reply(request.question, reading_lens, response_language)
     if direct_answer is None and not requires_compositional_reply:
@@ -6223,6 +6240,8 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     if (
         binary_answer is not None
         and not requires_compositional_reply
+        and not _is_admission_career_timing_question(request.question)
+        and not _is_property_savings_priority_question(request.question)
         and muhurat_guidance is None
         and muhurat_followup is None
     ):

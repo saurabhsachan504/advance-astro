@@ -749,6 +749,22 @@ def test_admission_with_future_career_effect_keeps_the_education_timing_lens():
     assert "future career opportunities" in answer
 
 
+def test_protected_priority_composer_still_answers_when_a_sparse_plan_misses_composition():
+    admission = astro_chat._compositional_life_reply(
+        "When should I prioritise admission preparation, and how could it affect my future career opportunities?",
+        {"semantic_plan": {"primary_domain": "education", "supporting_domains": [], "requires_compositional_reply": False}},
+        "English",
+    )
+    property_reply = astro_chat._compositional_life_reply(
+        "After marriage, should I prioritise buying a house or building savings first, and when may the better period begin?",
+        {"semantic_plan": {"primary_domain": "relationships", "supporting_domains": [], "requires_compositional_reply": False}},
+        "English",
+    )
+
+    assert admission is not None and admission.startswith("Prioritise admission preparation")
+    assert property_reply is not None and property_reply.startswith("Building savings")
+
+
 def test_phase_two_foreign_work_before_business_answers_the_decision_and_savings():
     question = "Can working abroad first help my career and savings before I start a business in India later?"
     lens = {
