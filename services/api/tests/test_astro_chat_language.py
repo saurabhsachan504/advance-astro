@@ -2123,6 +2123,21 @@ def test_dasha_question_with_current_and_next_period_keeps_exact_dasha_dates():
     assert "April 2027" not in answer
 
 
+def test_formatter_preserves_exact_dasha_reply_over_generic_english_timing_guard():
+    question = "When will my current Mahadasha and Antardasha end, and what should I focus on before the next Mahadasha begins?"
+    direct = (
+        "Your current calculated Vimshottari period is Mercury mahadasha, from 29 June 2013 to 29 June 2030, "
+        "with Jupiter antardasha from 14 July 2025 to 20 October 2027. "
+        "The next period is Ketu mahadasha, from 29 June 2030 to 29 June 2037."
+    )
+
+    assert astro_chat._format_consultation_reply(
+        direct,
+        has_server_timing=True,
+        question=question,
+    ) == direct
+
+
 def test_phase_three_followup_keeps_the_prior_foreign_job_decision_in_context():
     answer = astro_chat._contextual_followup_reply(
         "If I choose that option, how should I protect my savings?",

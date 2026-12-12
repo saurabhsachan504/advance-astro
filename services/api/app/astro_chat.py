@@ -2815,6 +2815,18 @@ def _dasha_period_reply(question: str, chart_context: dict[str, Any], response_l
     return f"{reply}."
 
 
+def _is_exact_dasha_dates_question(question: str) -> bool:
+    """Whether the visitor explicitly requested a Vimshottari date period."""
+    text = question.casefold()
+    mentions_dasha = any(term in text for term in (
+        "dasha", "mahadasha", "antardasha", "vimshottari", "\u0926\u0936\u093e", "\u092e\u0939\u093e\u0926\u0936\u093e", "\u0905\u0902\u0924\u0930\u0926\u0936\u093e", "\u0935\u093f\u0902\u0936\u094b\u0924\u094d\u0924\u0930\u0940",
+    ))
+    asks_period = any(term in text for term in (
+        "when", "from", "until", "till", "date", "dates", "period", "current", "active", "next", "kab", "kab se", "kab tak", "kaunsi", "abhi", "agli", "chal", "\u0915\u092c", "\u0915\u092c \u0938\u0947", "\u0915\u092c \u0924\u0915", "\u0935\u0930\u094d\u0924\u092e\u093e\u0928", "\u0905\u0917\u0932\u0940", "\u091a\u0932",
+    ))
+    return mentions_dasha and asks_period
+
+
 def _rahu_dasha_timeline_reply(
     question: str,
     chart_context: dict[str, Any],
@@ -5893,6 +5905,15 @@ def _format_consultation_reply(
             return f"उत्तर: {body}".strip()
         return body
 
+    # A Mahadasha/Antardasha question asks for a calculated Vimshottari
+    # timeline, not for an event window.  In particular, do not let the
+    # English timing-reply safeguard below replace its exact dates with a
+    # generic study, career, or property period.
+    if question and _is_exact_dasha_dates_question(question):
+        if _contains_devanagari(body):
+            return f"उत्तर: {body}".strip()
+        return body
+
     # The main preparation path normally supplies this compact answer before
     # any model call.  Keep a final server-side guard here as well because the
     # streamed and non-streamed renderers both pass through this function.  A
@@ -6499,6 +6520,11 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         now=datetime.now(ZoneInfo(request.timezone)),
     )
     timing_addendum = _timing_addendum(timing, response_language, chart_context.get("current_gochar"))
+    # The calculated Dasha reply already carries its Mahadasha, Antardasha,
+    # and next-period dates.  A domain-level event window would be unrelated
+    # and can only make a correct timeline look contradictory.
+    if dasha_reply is not None:
+        timing_addendum = ""
     # A multi-domain reading or decision does not implicitly ask for one
     # domain's date window. Keep timing only when the visitor actually asks
     # for a period, otherwise a career date can wrongly appear in a question
