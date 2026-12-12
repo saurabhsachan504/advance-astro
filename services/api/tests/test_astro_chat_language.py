@@ -701,6 +701,100 @@ def test_phase_two_clause_plan_keeps_hindi_priority_and_its_effect_in_order():
     assert analysis["answer_requirements"]["opening"] == "clear_priority"
 
 
+def test_phase_two_priority_composer_answers_study_job_foreign_and_savings_together():
+    question = "मेरी पढ़ाई, नौकरी और विदेश जाने में अगले 12 महीनों में किसे पहली प्राथमिकता दूँ, और बचत पर क्या असर पड़ेगा?"
+    lens = {
+        "semantic_plan": {
+            "primary_domain": "education",
+            "supporting_domains": ["career", "foreign", "wealth"],
+            "all_domains": ["education", "career", "foreign", "wealth"],
+            "relation": "priority",
+            "requires_compositional_reply": True,
+        },
+    }
+
+    answer = astro_chat._compositional_life_reply(question, lens, "Hindi (Hinglish)")
+
+    assert answer is not None
+    assert "पढ़ाई और कौशल-विकास को पहली प्राथमिकता" in answer
+    assert "नौकरी की तैयारी" in answer and "विदेश जाने" in answer
+    assert "बचत" in answer
+
+
+def test_phase_two_property_priority_uses_property_not_marriage_timing():
+    question = "After marriage, should I prioritise buying a house or building savings first, and when may the better period begin?"
+    plan = astro_chat._question_semantic_plan(question)
+    lens = {
+        "semantic_plan": {
+            **plan,
+            "primary_domain": "property",
+            "supporting_domains": ["wealth", "relationships"],
+            "all_domains": ["property", "wealth", "relationships"],
+            "relation": "priority",
+            "requires_compositional_reply": True,
+        },
+    }
+
+    answer = astro_chat._compositional_life_reply(question, lens, "English")
+
+    assert plan["primary_domain"] == "property"
+    assert answer is not None and answer.startswith("Building savings")
+    assert "home plan" in answer
+    assert "marriage" not in answer.casefold()
+
+
+def test_phase_two_foreign_work_before_business_answers_the_decision_and_savings():
+    question = "Can working abroad first help my career and savings before I start a business in India later?"
+    lens = {
+        "semantic_plan": {
+            "primary_domain": "foreign",
+            "supporting_domains": ["career", "wealth"],
+            "all_domains": ["foreign", "career", "wealth"],
+            "relation": "sequence",
+            "requires_compositional_reply": True,
+        },
+    }
+
+    answer = astro_chat._compositional_life_reply(question, lens, "English")
+
+    assert answer is not None and answer.startswith("Taking a job abroad first")
+    assert "business gradually" in answer and "support savings" in answer
+
+
+def test_phase_two_health_priority_and_sibling_business_keep_their_actual_subjects():
+    health_lens = {
+        "semantic_plan": {
+            "primary_domain": "health",
+            "supporting_domains": ["career"],
+            "all_domains": ["health", "career"],
+            "relation": "priority",
+            "requires_compositional_reply": True,
+        },
+    }
+    sibling_lens = {
+        "semantic_plan": {
+            "primary_domain": "career",
+            "supporting_domains": ["wealth", "family", "relationships"],
+            "all_domains": ["career", "wealth", "family", "relationships"],
+            "relation": "combined",
+            "requires_compositional_reply": True,
+        },
+    }
+
+    health = astro_chat._compositional_life_reply(
+        "मेरी health, stress और job performance—तीनों में अभी किसे पहले संभालना चाहिए?", health_lens, "Hindi (Hinglish)",
+    )
+    sibling = astro_chat._compositional_life_reply(
+        "क्या भाई/बहन के साथ partnership business मेरी income बढ़ा सकता है, और family relationship पर इसका क्या प्रभाव पड़ेगा?",
+        sibling_lens,
+        "Hindi (Hinglish)",
+    )
+
+    assert health is not None and "स्वास्थ्य और तनाव-प्रबंधन को पहली प्राथमिकता" in health and "नौकरी के प्रदर्शन" in health
+    assert sibling is not None and "भाई-बहन के साथ साझेदारी" in sibling and "पारिवारिक संबंध" in sibling
+    assert "विवाह के बाद" not in sibling
+
+
 def test_compositional_replies_cover_every_detected_subject_without_model_flattening():
     overseas_lens = {
         "semantic_plan": {

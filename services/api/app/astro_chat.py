@@ -1037,11 +1037,17 @@ def _question_semantic_plan(question: str, topics: tuple[str, ...] | None = None
         "vehicle_type_comparison": {"property"},
     }
     handled = set().union(*(covered_domains.get(component, set()) for component in components)) if components else set()
-    requires_compositional_reply = bool(all_supporting) and not set(all_supporting).issubset(handled)
+    all_domains = list(dict.fromkeys([primary, *all_supporting])) if primary else all_supporting
+    # A specialised component may cover a secondary domain while the visitor's
+    # actual primary decision remains unanswered (for example marriage context
+    # plus a house-versus-savings choice). Compose whenever any subject in the
+    # complete request is still unresolved.
+    unhandled_domains = set(all_domains) - handled
+    requires_compositional_reply = len(all_domains) > 1 and bool(unhandled_domains)
     return {
         "primary_domain": primary,
         "supporting_domains": supporting,
-        "all_domains": list(dict.fromkeys([primary, *all_supporting])) if primary else all_supporting,
+        "all_domains": all_domains,
         "intent": _question_intent(question),
         "components": list(components),
         "relation": relation,
@@ -1067,7 +1073,10 @@ def _compositional_life_reply(
     if not plan.get("requires_compositional_reply"):
         return None
 
-    domains = {str(item) for item in [plan.get("primary_domain"), *plan.get("supporting_domains", [])] if item}
+    plan_domains = plan.get("all_domains")
+    if not isinstance(plan_domains, list):
+        plan_domains = [plan.get("primary_domain"), *plan.get("supporting_domains", [])]
+    domains = {str(item) for item in plan_domains if item}
     text = question.casefold()
     foreign = "foreign" in domains
     education = "education" in domains
@@ -1076,19 +1085,27 @@ def _compositional_life_reply(
     relationships = "relationships" in domains
     family = "family" in domains
     property = "property" in domains
+    health = "health" in domains
     vehicle = any(_question_keyword_matches(text, item) for item in ("vehicle", "car", "bike", "gaadi", "वाहन", "कार", "बाइक", "गाड़ी"))
     business = any(_question_keyword_matches(text, item) for item in ("business", "partnership", "व्यवसाय", "साझेदारी"))
     sibling = any(_question_keyword_matches(text, item) for item in ("sibling", "brother", "sister", "bhai", "behen", "भाई", "बहन"))
     family_adjustment = any(item in text for item in ("family", "adjustment", "parivar", "ghar", "परिवार", "घर"))
+    marriage_context = any(_question_keyword_matches(text, item) for item in (
+        "after marriage", "post marriage", "shaadi ke baad", "shadi ke baad", "vivah ke baad", "शादी के बाद", "विवाह के बाद",
+    ))
     priority = plan.get("relation") == "priority" or any(
         item in text for item in ("priority", "prioritise", "prioritize", "pehle", "kis par", "पहले", "प्राथमिकता", "किसे प्राथमिकता")
     )
     job_vs_business = _is_job_vs_business_question(question)
+    foreign_work_before_business = (
+        foreign and career and business
+        and any(item in text for item in ("before", "after", "later", "then", "pehle", "baad", "पहले", "बाद"))
+    )
     binary_question = _is_binary_life_question(question)
 
     if response_language.startswith("Hindi"):
         prefix = "उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, "
-        if job_vs_business and foreign:
+        if (job_vs_business or foreign_work_before_business) and foreign:
             return (
                 prefix +
                 "पहले विदेश में नौकरी या पेशेवर अनुभव लेना अधिक संतुलित विकल्प दिखता है; इससे कौशल, नेटवर्क और आर्थिक आधार मजबूत हो सकते हैं। "
@@ -1098,23 +1115,42 @@ def _compositional_life_reply(
                     if wealth else ""
                 )
             )
-        if foreign and education and career and wealth:
-            return (
-                prefix +
-                "विदेश में पढ़ाई के बाद करियर में आगे बढ़ने के संकेत हैं, और स्थिर काम मिलने पर आय व बचत भी मजबूत हो सकती है। "
-                "शुरुआती चरण में पढ़ाई, रहने और स्थान-परिवर्तन के खर्च बचत की गति को धीमा रख सकते हैं; इसलिए नौकरी शुरू होने के बाद नियमित बचत-योजना बनाना अधिक संतुलित रहेगा।"
-            )
         if priority and education and career and foreign:
             return (
                 prefix +
                 "अभी पढ़ाई और कौशल-विकास को पहली प्राथमिकता देना अधिक उचित रहेगा। "
                 "नौकरी की तैयारी साथ-साथ रखें, और विदेश जाने को पढ़ाई या काम के लिए अगला योजनाबद्ध कदम बनाएं; इससे तीनों लक्ष्यों में टकराव कम होगा।"
+                + (
+                    " पढ़ाई और स्थान-परिवर्तन के शुरुआती खर्च बचत को कुछ समय के लिए धीमा कर सकते हैं, इसलिए अभी छोटा नियमित बचत-बजट रखना बेहतर रहेगा।"
+                    if wealth else ""
+                )
             )
-        if relationships and career and wealth and (family or family_adjustment):
+        if priority and property and wealth:
             return (
                 prefix +
-                "विवाह के बाद करियर में स्थिरता और आय को व्यवस्थित करने के संकेत हैं, जबकि पारिवारिक समायोजन के लिए स्पष्ट संवाद और साझा जिम्मेदारियाँ महत्वपूर्ण रहेंगी। "
-                "आय, खर्च और बचत पर जीवनसाथी के साथ पहले से सहमति बनाने से करियर और घर—दोनों का संतुलन बेहतर रह सकता है।"
+                "फिलहाल घर या संपत्ति खरीदने से पहले बचत और आपात-निधि को मजबूत करना अधिक संतुलित रहेगा। "
+                "डाउन पेमेंट, नियमित खर्च और आवश्यक दस्तावेज़ सुरक्षित होने पर घर की योजना आगे बढ़ाएं; इससे विवाह के बाद के आर्थिक लक्ष्यों पर अनावश्यक दबाव नहीं पड़ेगा।"
+            )
+        if priority and health and career:
+            return (
+                prefix +
+                "अभी स्वास्थ्य और तनाव-प्रबंधन को पहली प्राथमिकता देना अधिक सही रहेगा, क्योंकि यही नौकरी के प्रदर्शन को स्थिर रखने की बुनियाद बनेगा। "
+                "नींद, दिनचर्या, काम का दबाव और आवश्यक चिकित्सकीय सलाह पर ध्यान दें; फिर नौकरी के लक्ष्यों को चरणबद्ध तरीके से आगे बढ़ाना अधिक संतुलित रहेगा।"
+            )
+        if business and sibling and career and wealth:
+            return (
+                prefix +
+                "भाई-बहन के साथ साझेदारी वाला व्यवसाय आय बढ़ाने में सहायक हो सकता है, लेकिन केवल स्पष्ट भूमिकाओं और अनुशासित व्यवस्था के साथ। "
+                "शुरुआत छोटे स्तर से करें और पूंजी, काम की जिम्मेदारी, लाभ-वितरण तथा बाहर निकलने के नियम लिखित में तय रखें, ताकि व्यवसाय और पारिवारिक संबंध दोनों सुरक्षित रहें।"
+            )
+        if relationships and career and wealth and marriage_context and (family or family_adjustment):
+            return (
+                prefix + (
+                    "पहले पारिवारिक समायोजन, स्पष्ट संवाद और साझा जिम्मेदारियों को स्थिर करना अधिक उचित रहेगा; उसके साथ करियर और बचत की योजना बनाएं। "
+                    if priority else
+                    "विवाह के बाद करियर में स्थिरता और आय को व्यवस्थित करने के संकेत हैं, जबकि पारिवारिक समायोजन के लिए स्पष्ट संवाद और साझा जिम्मेदारियाँ महत्वपूर्ण रहेंगी। "
+                )
+                + "आय, खर्च और बचत पर जीवनसाथी के साथ पहले से सहमति बनाने से करियर और घर—दोनों का संतुलन बेहतर रह सकता है।"
             )
         if vehicle and property and wealth:
             return (
@@ -1122,11 +1158,11 @@ def _compositional_life_reply(
                 + "वाहन लेना संभव है, पर इससे बचत और संपत्ति-योजना पर अतिरिक्त दबाव पड़ सकता है। "
                 "यदि वाहन के बाद भी आपकी आपात बचत और घर या संपत्ति का बजट सुरक्षित रहता है, तो आगे बढ़ना संतुलित रहेगा; अन्यथा संपत्ति-लक्ष्य को प्राथमिकता देना बेहतर होगा।"
             )
-        if business and sibling and career and wealth:
+        if foreign and education and career and wealth:
             return (
                 prefix +
-                "भाई-बहन के साथ साझेदारी वाला व्यवसाय आर्थिक रूप से उपयोगी हो सकता है, लेकिन केवल स्पष्ट भूमिकाओं और अनुशासित व्यवस्था के साथ। "
-                "शुरुआत छोटे स्तर से करें और पूंजी, काम की जिम्मेदारी, लाभ-वितरण तथा बाहर निकलने के नियम लिखित में तय रखें, ताकि व्यवसाय और पारिवारिक संबंध दोनों सुरक्षित रहें।"
+                "विदेश में पढ़ाई के बाद करियर में आगे बढ़ने के संकेत हैं, और स्थिर काम मिलने पर आय व बचत भी मजबूत हो सकती है। "
+                "शुरुआती चरण में पढ़ाई, रहने और स्थान-परिवर्तन के खर्च बचत की गति को धीमा रख सकते हैं; इसलिए नौकरी शुरू होने के बाद नियमित बचत-योजना बनाना अधिक संतुलित रहेगा।"
             )
         clauses = {
             "foreign": "विदेश से जुड़े अवसरों में तैयारी और सही अवसर चुनने पर प्रगति के संकेत हैं",
@@ -1140,7 +1176,7 @@ def _compositional_life_reply(
         result = [clauses[item] for item in ("foreign", "education", "career", "wealth", "relationships", "family", "property") if item in domains]
         return prefix + "; ".join(result) + "।" if result else None
 
-    if job_vs_business and foreign:
+    if (job_vs_business or foreign_work_before_business) and foreign:
         return (
             "Taking a job abroad first looks like the more balanced path, because it can build your skills, network, and financial base. "
             "After returning to India, starting a business gradually is likely to be more practical than taking on a large business risk immediately."
@@ -1149,20 +1185,38 @@ def _compositional_life_reply(
                 if wealth else ""
             )
         )
-    if foreign and education and career and wealth:
-        return (
-            "After studying abroad, career prospects look supportive, and income and savings can strengthen once work becomes stable. "
-            "The initial study, living, and relocation costs may slow savings, so building a regular savings plan after employment begins is the more balanced approach."
-        )
     if priority and education and career and foreign:
         return (
             "For now, prioritising study and skill development looks most suitable. "
             "Keep job preparation running in parallel, then make foreign study or work the next planned step; this gives all three goals a clearer sequence."
+            + (
+                " Initial study and relocation costs may slow savings temporarily, so keep a small regular savings budget in place."
+                if wealth else ""
+            )
         )
-    if relationships and career and wealth and (family or family_adjustment):
+    if priority and property and wealth:
         return (
-            "After marriage, career stability and better financial organisation look possible, while family adjustment will depend strongly on clear communication and shared responsibilities. "
-            "Agreeing early on income, expenses, savings, and household roles can help keep both career and family life balanced."
+            "Building savings and an emergency fund before buying a home looks more balanced for now. "
+            "Move the home plan forward once the down payment, recurring costs, and paperwork are protected, so it does not put unnecessary pressure on long-term financial goals."
+        )
+    if priority and health and career:
+        return (
+            "For now, prioritising health and stress management is the more suitable step, because it supports stable job performance. "
+            "Protect sleep, routine, workload boundaries, and any needed medical advice first; then progress with career goals in manageable stages."
+        )
+    if business and sibling and career and wealth:
+        return (
+            "A business partnership with a sibling may support income, but only with clear roles and disciplined structure. "
+            "Start on a manageable scale and document capital, responsibilities, profit sharing, and an exit process so that both the business and family relationship remain protected."
+        )
+    if relationships and career and wealth and marriage_context and (family or family_adjustment):
+        return (
+            (
+                "Prioritise family adjustment, clear communication, and shared responsibilities first; then build career and savings plans alongside them. "
+                if priority else
+                "After marriage, career stability and better financial organisation look possible, while family adjustment will depend strongly on clear communication and shared responsibilities. "
+            )
+            + "Agreeing early on income, expenses, savings, and household roles can help keep both career and family life balanced."
         )
     if vehicle and property and wealth:
         return (
@@ -1170,10 +1224,10 @@ def _compositional_life_reply(
             + "a vehicle purchase is possible, but it may put extra pressure on savings and a property plan. "
             "Proceed only if an emergency fund and the home or property budget remain protected; otherwise, prioritising the property goal is the more balanced choice."
         )
-    if business and sibling and career and wealth:
+    if foreign and education and career and wealth:
         return (
-            "A business partnership with a sibling may support finances, but only with clear roles and disciplined structure. "
-            "Start on a manageable scale and document capital, responsibilities, profit sharing, and an exit process so that both the business and family relationship remain protected."
+            "After studying abroad, career prospects look supportive, and income and savings can strengthen once work becomes stable. "
+            "The initial study, living, and relocation costs may slow savings, so building a regular savings plan after employment begins is the more balanced approach."
         )
     clauses = {
         "foreign": "foreign opportunities can improve with careful preparation",
@@ -1619,6 +1673,10 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
     # house, or education can take over the reply.
     # A few topics deliberately combine two life areas.  Resolve the subject
     # that the visitor is actually asking about before broad keyword matches.
+    if _is_study_job_foreign_priority_question(question):
+        return "education"
+    if _is_property_savings_priority_question(question):
+        return "property"
     if _is_state_pcs_career_question(question) or _is_career_healthcare_question(question) or _is_engineering_career_question(question) or _is_career_context_question(question) or _is_teaching_or_interview_career_question(question):
         return "career"
     if _is_foreign_priority_question(question):
@@ -1786,6 +1844,39 @@ def _is_explicit_wealth_question(question: str) -> bool:
     return any(_question_keyword_matches(text, term) for term in (
         "wealthy", "luxury", "luxurious", "daridra", "poverty", "ameer", "crorepati", "inheritance", "paitrik", "virasat", "uttaradhikar", "पैतृक", "विरासत", "उत्तराधिकार",
     ))
+
+
+def _is_study_job_foreign_priority_question(question: str) -> bool:
+    """Recognise an explicit next-step ranking across study, work, and abroad."""
+    text = question.casefold()
+    has_priority = any(_question_keyword_matches(text, term) for term in (
+        "priority", "prioritise", "prioritize", "first", "pehle", "प्राथमिकता", "पहले",
+    ))
+    has_study = any(_question_keyword_matches(text, term) for term in (
+        "study", "education", "padhai", "पढ़ाई", "शिक्षा",
+    ))
+    has_work = any(_question_keyword_matches(text, term) for term in (
+        "job", "career", "work", "naukri", "नौकरी", "करियर",
+    ))
+    has_foreign = any(_question_keyword_matches(text, term) for term in (
+        "foreign", "abroad", "overseas", "videsh", "विदेश",
+    ))
+    return has_priority and has_study and has_work and has_foreign
+
+
+def _is_property_savings_priority_question(question: str) -> bool:
+    """Keep a house-versus-savings decision in its property lens."""
+    text = question.casefold()
+    has_priority = any(_question_keyword_matches(text, term) for term in (
+        "priority", "prioritise", "prioritize", "first", "pehle", "प्राथमिकता", "पहले",
+    ))
+    has_property = any(_question_keyword_matches(text, term) for term in (
+        "house", "home", "property", "flat", "land", "ghar", "घर", "संपत्ति",
+    ))
+    has_savings = any(_question_keyword_matches(text, term) for term in (
+        "savings", "saving", "finance", "financial", "income", "bachat", "बचत", "आय",
+    ))
+    return has_priority and has_property and has_savings
 
 
 def _is_foreign_priority_question(question: str) -> bool:
