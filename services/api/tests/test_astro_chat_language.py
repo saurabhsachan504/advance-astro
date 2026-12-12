@@ -654,6 +654,56 @@ def test_broad_semantic_plan_keeps_a_known_foreign_study_to_job_path_compact():
     assert plan["requires_compositional_reply"] is False
 
 
+def test_compositional_replies_cover_every_detected_subject_without_model_flattening():
+    overseas_lens = {
+        "semantic_plan": {
+            "primary_domain": "foreign",
+            "supporting_domains": ["education", "career", "wealth"],
+            "relation": "sequence",
+            "requires_compositional_reply": True,
+        },
+    }
+    vehicle_lens = {
+        "semantic_plan": {
+            "primary_domain": "property",
+            "supporting_domains": ["wealth"],
+            "relation": "combined",
+            "requires_compositional_reply": True,
+        },
+    }
+
+    overseas = astro_chat._compositional_life_reply(
+        "After studying abroad, how will my career and savings be?", overseas_lens, "English",
+    )
+    vehicle = astro_chat._compositional_life_reply(
+        "Will buying a vehicle now affect my savings and property plans?", vehicle_lens, "English",
+    )
+
+    assert overseas is not None and "career" in overseas.casefold() and "savings" in overseas.casefold()
+    assert vehicle is not None and "vehicle" in vehicle.casefold() and "savings" in vehicle.casefold() and "property" in vehicle.casefold()
+    assert not any(year in overseas for year in ("2026", "2027", "2028"))
+    assert not any(year in vehicle for year in ("2026", "2027", "2028"))
+
+
+def test_compositional_hindi_reply_preserves_all_sentences_in_final_formatter():
+    question = "विदेश में पढ़ाई के बाद career और savings कैसी रह सकती है?"
+    lens = {
+        "semantic_plan": {
+            "primary_domain": "foreign",
+            "supporting_domains": ["education", "career", "wealth"],
+            "relation": "sequence",
+            "requires_compositional_reply": True,
+        },
+    }
+
+    answer = astro_chat._compositional_life_reply(question, lens, "Hindi (Hinglish)")
+    rendered = _format_consultation_reply(answer or "", question=question)
+
+    assert answer is not None and "करियर" in answer and "बचत" in answer
+    assert "स्थिर काम मिलने" in rendered
+    assert "बचत-योजना" in rendered
+
+
 def test_compositional_hindi_timing_reply_keeps_every_answered_subject_before_its_window():
     question = "Videsh mein padhai ke baad career, savings aur relationship adjustment kaisa rahega?"
     answer = "उत्तर: पढ़ाई के बाद करियर, बचत और रिश्ते—तीनों को साथ लेकर चलना महत्वपूर्ण रहेगा।"

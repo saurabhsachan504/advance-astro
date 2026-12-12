@@ -985,6 +985,10 @@ def _question_semantic_plan(question: str, topics: tuple[str, ...] | None = None
         "à¤•à¥‡ à¤¬à¤¾à¤¦", "à¤•à¥‡ à¤ªà¤¹à¤²à¥‡",
     )):
         relation = "sequence"
+    elif any(term in text for term in (
+        "priority", "prioritise", "prioritize", "first", "pehle", "kis par focus",
+    )):
+        relation = "priority"
     elif any(_question_keyword_matches(text, term) for term in (
         "vs", "versus", "between", "better", "choose", "ya", "or", "à¤¯à¤¾",
     )):
@@ -1014,6 +1018,135 @@ def _question_semantic_plan(question: str, topics: tuple[str, ...] | None = None
         "relation": relation,
         "requires_compositional_reply": requires_compositional_reply,
     }
+
+
+def _compositional_life_reply(
+    question: str,
+    reading_lens: dict[str, Any],
+    response_language: str,
+) -> str | None:
+    """Give multi-subject questions a complete direct answer without flattening.
+
+    This operates at the domain and relationship level (sequence, priority, or
+    comparison), rather than creating a fixed template for each possible user
+    sentence. It prevents a general model reply from answering only its first
+    keyword or adding an unrelated date window.
+    """
+    plan = reading_lens.get("semantic_plan")
+    if not isinstance(plan, dict):
+        plan = _question_semantic_plan(question)
+    if not plan.get("requires_compositional_reply"):
+        return None
+
+    domains = {str(item) for item in [plan.get("primary_domain"), *plan.get("supporting_domains", [])] if item}
+    text = question.casefold()
+    foreign = "foreign" in domains
+    education = "education" in domains
+    career = "career" in domains
+    wealth = "wealth" in domains
+    relationships = "relationships" in domains
+    family = "family" in domains
+    property = "property" in domains
+    vehicle = any(_question_keyword_matches(text, item) for item in ("vehicle", "car", "bike", "gaadi", "वाहन", "कार", "बाइक", "गाड़ी"))
+    business = any(_question_keyword_matches(text, item) for item in ("business", "partnership", "व्यवसाय", "साझेदारी"))
+    sibling = any(_question_keyword_matches(text, item) for item in ("sibling", "brother", "sister", "bhai", "behen", "भाई", "बहन"))
+    family_adjustment = any(item in text for item in ("family", "adjustment", "parivar", "ghar", "परिवार", "घर"))
+    priority = plan.get("relation") == "priority" or any(
+        item in text for item in ("priority", "prioritise", "prioritize", "pehle", "kis par", "पहले", "प्राथमिकता", "किसे प्राथमिकता")
+    )
+    job_vs_business = _is_job_vs_business_question(question)
+
+    if response_language.startswith("Hindi"):
+        prefix = "उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, "
+        if foreign and education and career and wealth:
+            return (
+                prefix +
+                "विदेश में पढ़ाई के बाद करियर में आगे बढ़ने के संकेत हैं, और स्थिर काम मिलने पर आय व बचत भी मजबूत हो सकती है। "
+                "शुरुआती चरण में पढ़ाई, रहने और स्थान-परिवर्तन के खर्च बचत की गति को धीमा रख सकते हैं; इसलिए नौकरी शुरू होने के बाद नियमित बचत-योजना बनाना अधिक संतुलित रहेगा।"
+            )
+        if job_vs_business and foreign:
+            return (
+                prefix +
+                "पहले विदेश में नौकरी या पेशेवर अनुभव लेना अधिक संतुलित विकल्प दिखता है; इससे कौशल, नेटवर्क और आर्थिक आधार मजबूत हो सकते हैं। "
+                "भारत लौटने के बाद व्यवसाय को चरणबद्ध रूप से शुरू करना, सीधे बड़े जोखिम लेने की तुलना में अधिक व्यावहारिक रहेगा।"
+            )
+        if priority and education and career and foreign:
+            return (
+                prefix +
+                "अभी पढ़ाई और कौशल-विकास को पहली प्राथमिकता देना अधिक उचित रहेगा। "
+                "नौकरी की तैयारी साथ-साथ रखें, और विदेश जाने को पढ़ाई या काम के लिए अगला योजनाबद्ध कदम बनाएं; इससे तीनों लक्ष्यों में टकराव कम होगा।"
+            )
+        if relationships and career and wealth and (family or family_adjustment):
+            return (
+                prefix +
+                "विवाह के बाद करियर में स्थिरता और आय को व्यवस्थित करने के संकेत हैं, जबकि पारिवारिक समायोजन के लिए स्पष्ट संवाद और साझा जिम्मेदारियाँ महत्वपूर्ण रहेंगी। "
+                "आय, खर्च और बचत पर जीवनसाथी के साथ पहले से सहमति बनाने से करियर और घर—दोनों का संतुलन बेहतर रह सकता है।"
+            )
+        if vehicle and property and wealth:
+            return (
+                prefix +
+                "वाहन लेना संभव है, पर इससे बचत और संपत्ति-योजना पर अतिरिक्त दबाव पड़ सकता है। "
+                "यदि वाहन के बाद भी आपकी आपात बचत और घर या संपत्ति का बजट सुरक्षित रहता है, तो आगे बढ़ना संतुलित रहेगा; अन्यथा संपत्ति-लक्ष्य को प्राथमिकता देना बेहतर होगा।"
+            )
+        if business and sibling and career and wealth:
+            return (
+                prefix +
+                "भाई-बहन के साथ साझेदारी वाला व्यवसाय आर्थिक रूप से उपयोगी हो सकता है, लेकिन केवल स्पष्ट भूमिकाओं और अनुशासित व्यवस्था के साथ। "
+                "शुरुआत छोटे स्तर से करें और पूंजी, काम की जिम्मेदारी, लाभ-वितरण तथा बाहर निकलने के नियम लिखित में तय रखें, ताकि व्यवसाय और पारिवारिक संबंध दोनों सुरक्षित रहें।"
+            )
+        clauses = {
+            "foreign": "विदेश से जुड़े अवसरों में तैयारी और सही अवसर चुनने पर प्रगति के संकेत हैं",
+            "education": "पढ़ाई और कौशल-विकास को मजबूत आधार बनाना अधिक लाभकारी रहेगा",
+            "career": "करियर में क्रमबद्ध अनुभव और निरंतर प्रयास से आगे बढ़ने की संभावना है",
+            "wealth": "आय और बचत स्पष्ट बजट तथा स्थिर आय के साथ अधिक मजबूत हो सकती है",
+            "relationships": "रिश्तों में स्पष्ट संवाद और अपेक्षाओं का संतुलन महत्वपूर्ण रहेगा",
+            "family": "पारिवारिक निर्णयों में भूमिकाएँ और जिम्मेदारियाँ पहले से स्पष्ट रखना सहायक होगा",
+            "property": "वाहन या संपत्ति का निर्णय बजट और दीर्घकालिक योजना के साथ लेना बेहतर रहेगा",
+        }
+        result = [clauses[item] for item in ("foreign", "education", "career", "wealth", "relationships", "family", "property") if item in domains]
+        return prefix + "; ".join(result) + "।" if result else None
+
+    if foreign and education and career and wealth:
+        return (
+            "After studying abroad, career prospects look supportive, and income and savings can strengthen once work becomes stable. "
+            "The initial study, living, and relocation costs may slow savings, so building a regular savings plan after employment begins is the more balanced approach."
+        )
+    if job_vs_business and foreign:
+        return (
+            "Taking a job abroad first looks like the more balanced path, because it can build your skills, network, and financial base. "
+            "After returning to India, starting a business gradually is likely to be more practical than taking on a large business risk immediately."
+        )
+    if priority and education and career and foreign:
+        return (
+            "For now, prioritising study and skill development looks most suitable. "
+            "Keep job preparation running in parallel, then make foreign study or work the next planned step; this gives all three goals a clearer sequence."
+        )
+    if relationships and career and wealth and (family or family_adjustment):
+        return (
+            "After marriage, career stability and better financial organisation look possible, while family adjustment will depend strongly on clear communication and shared responsibilities. "
+            "Agreeing early on income, expenses, savings, and household roles can help keep both career and family life balanced."
+        )
+    if vehicle and property and wealth:
+        return (
+            "A vehicle purchase is possible, but it may put extra pressure on savings and a property plan. "
+            "Proceed only if an emergency fund and the home or property budget remain protected; otherwise, prioritising the property goal is the more balanced choice."
+        )
+    if business and sibling and career and wealth:
+        return (
+            "A business partnership with a sibling may support finances, but only with clear roles and disciplined structure. "
+            "Start on a manageable scale and document capital, responsibilities, profit sharing, and an exit process so that both the business and family relationship remain protected."
+        )
+    clauses = {
+        "foreign": "foreign opportunities can improve with careful preparation",
+        "education": "study and skill development are a useful foundation",
+        "career": "career progress benefits from steady experience and focused effort",
+        "wealth": "income and savings can become steadier through a clear budget and stable earnings",
+        "relationships": "relationships benefit from clear communication and balanced expectations",
+        "family": "family decisions are smoother when roles and responsibilities are clear",
+        "property": "a vehicle or property decision needs to fit the long-term budget",
+    }
+    result = [clauses[item] for item in ("foreign", "education", "career", "wealth", "relationships", "family", "property") if item in domains]
+    return "; ".join(sentence[:1].upper() + sentence[1:] for sentence in result) + "." if result else None
 
 
 def _requested_timing_horizon_days(question: str) -> int | None:
@@ -5298,7 +5431,10 @@ def _format_consultation_reply(
         # with savings).  Keeping only its first sentence silently drops the
         # second half of what the visitor asked.  Preserve the concise full
         # template after the normal safety filters have run.
-        if question and _question_intent_components(question):
+        if question and (
+            _question_intent_components(question)
+            or _question_semantic_plan(question).get("requires_compositional_reply")
+        ):
             body = re.sub(r"^(?:उत्तर\s*:\s*)", "", body).strip()
             body = re.sub(r"^देखिए[,.।]?\s*", "", body).strip()
             body = re.sub(r"^आपकी कुंडली और ग्रह-दशा के अनुसार,?\s*", "", body)
@@ -5701,6 +5837,10 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         direct_answer = _sarvartha_wealth_reply(
             request.question, reading_lens, response_language, passages,
         )
+    if direct_answer is None and requires_compositional_reply:
+        # Combined questions are answered by the deterministic domain composer
+        # before a prose model can flatten them to the first keyword.
+        direct_answer = _compositional_life_reply(request.question, reading_lens, response_language)
     binary_answer = _binary_life_reply(request.question, reading_lens, response_language)
     if (
         binary_answer is not None
@@ -5753,6 +5893,12 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         now=datetime.now(ZoneInfo(request.timezone)),
     )
     timing_addendum = _timing_addendum(timing, response_language, chart_context.get("current_gochar"))
+    # A multi-domain reading or decision does not implicitly ask for one
+    # domain's date window. Keep timing only when the visitor actually asks
+    # for a period, otherwise a career date can wrongly appear in a question
+    # about sibling partnership, savings, or family adjustment.
+    if requires_compositional_reply and _question_intent(request.question) != "timing":
+        timing_addendum = ""
     if binary_answer is not None and not requires_compositional_reply:
         immediate_job_change = _immediate_job_change_reply(request.question, timing)
         if immediate_job_change is not None:
