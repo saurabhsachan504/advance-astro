@@ -197,6 +197,10 @@ _HINDI_MARKERS = frozenset(
         "aaj", "abhi", "acha", "achha", "apka", "aapka", "aur", "batao", "bataiye", "hai", "hain",
         "hoga", "hogi", "kya", "ka", "ki", "ke", "kab", "kaise", "kyu", "kyun", "mera", "meri",
         "mere", "mujhe", "puchna", "shadi", "shaadi", "swabhav", "vivah", "kis", "shehar", "aayega",
+        # Roman Hindi often has no traditional marker such as "kya". Keep
+        # these inflected verbs here so a question like "Partnership me
+        # startup karun ya solo business better rahega?" stays in Hindi.
+        "karun", "karu", "karna", "rahega", "rahegi", "honge", "banana", "banaun",
     }
 )
 _READING_DOMAINS: dict[str, dict[str, Any]] = {
@@ -878,8 +882,8 @@ def _question_intent_components(question: str) -> tuple[str, ...]:
         term in text for term in ("alag", "independent", "apna kaam", "own business")
     ):
         components.append("family_business_vs_independent")
-    if any(term in text for term in ("partnership", "business partner", "sajhedar")) and any(
-        term in text for term in ("akela", "solo", "alone")
+    if any(term in text for term in ("partnership", "business partner", "sajhedar", "sajhedari")) and any(
+        term in text for term in ("akela", "solo", "alone", "independent", "khud", "apna")
     ):
         components.append("partnership_vs_solo_business")
 
@@ -1258,6 +1262,26 @@ def _is_job_study_business_choice(question: str) -> bool:
     return has_job and has_study and has_business
 
 
+def _is_education_loan_vs_work_question(question: str) -> bool:
+    """Recognise a study-funding decision without treating it as loan advice.
+
+    The direct reply keeps the requested education-versus-income trade-off
+    visible while making clear that affordability and repayment remain real
+    financial decisions, not chart guarantees.
+    """
+    text = question.casefold()
+    has_education = any(_question_keyword_matches(text, term) for term in (
+        "education", "study", "higher studies", "master", "degree", "padhai", "\u0936\u093f\u0915\u094d\u0937\u093e", "\u092a\u0922\u093c\u093e\u0908",
+    ))
+    has_loan = any(_question_keyword_matches(text, term) for term in (
+        "loan", "education loan", "borrow", "debt", "rin", "\u090b\u0923", "\u0915\u0930\u094d\u091c",
+    ))
+    has_work_or_savings = any(_question_keyword_matches(text, term) for term in (
+        "job", "work", "income", "savings", "saving", "naukri", "bachat", "\u0928\u094c\u0915\u0930\u0940", "\u092c\u091a\u0924",
+    ))
+    return has_education and has_loan and has_work_or_savings
+
+
 def _is_foreign_study_work_location_choice(question: str) -> bool:
     """Recognise study-abroad questions that compare overseas work and return."""
     text = question.casefold()
@@ -1299,6 +1323,7 @@ def _compositional_life_reply(
         or _is_job_study_business_choice(question)
         or _is_foreign_study_work_location_choice(question)
         or _is_parents_relocation_question(question)
+        or _is_education_loan_vs_work_question(question)
     )
     if not plan.get("requires_compositional_reply") and not protected_priority:
         return None
@@ -1319,6 +1344,8 @@ def _compositional_life_reply(
         domains.update({"foreign", "education", "career"})
     if _is_parents_relocation_question(question):
         domains.update({"career", "family", "foreign"})
+    if _is_education_loan_vs_work_question(question):
+        domains.update({"education", "career", "wealth"})
     text = question.casefold()
     foreign = "foreign" in domains
     education = "education" in domains
@@ -1356,9 +1383,16 @@ def _compositional_life_reply(
     job_study_business_choice = _is_job_study_business_choice(question)
     foreign_study_work_location_choice = _is_foreign_study_work_location_choice(question)
     parents_relocation = _is_parents_relocation_question(question)
+    education_loan_vs_work = _is_education_loan_vs_work_question(question)
 
     if response_language.startswith("Hindi"):
         prefix = "उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, "
+        if education_loan_vs_work:
+            return (
+                prefix
+                + "फिलहाल नियमित आय और बचत का आधार बनाना अधिक संतुलित रहेगा, जबकि उच्च शिक्षा की तैयारी और आवेदन साथ-साथ रखे जा सकते हैं। "
+                "ऋण तभी लें जब पाठ्यक्रम की कुल लागत, छात्रवृत्ति, संभावित आय और चुकौती-क्षमता का व्यावहारिक आकलन स्पष्ट हो; केवल कुंडली के आधार पर ऋण का निर्णय न लें।"
+            )
         if job_study_business_choice:
             return (
                 prefix
@@ -1465,6 +1499,11 @@ def _compositional_life_reply(
         result = [clauses[item] for item in ("foreign", "education", "career", "wealth", "relationships", "family", "property") if item in domains]
         return prefix + "; ".join(result) + "।" if result else None
 
+    if education_loan_vs_work:
+        return (
+            "Building a stable income and savings base first looks more balanced, while keeping higher-study preparation and applications active. "
+            "Take an education loan only after checking the total course cost, scholarship options, expected income, and a realistic repayment plan; a chart should not decide borrowing on its own."
+        )
     if job_study_business_choice:
         return (
             "For now, prioritising higher study and skill development looks most balanced, while keeping job preparation active alongside it. "
@@ -6158,7 +6197,12 @@ def _format_consultation_reply(
         "नए प्रशिक्षण", "सर्टिफिकेशन", "काम की बारीकियों", "दृश्यता बढ़ा",
         "चिकित्सीय", "स्वास्थ्य और जीवनशैली", "medical", "clinical", "fertility", "treatment",
     )
-    sentences = [sentence for sentence in sentences if not any(token in sentence.casefold() for token in unwanted_generic_advice)]
+    # Health and legal boundary replies deliberately mention clinical care or
+    # treatment. Filtering those safety sentences made a complete direct
+    # answer disappear after formatting. The cleanup applies only to ordinary
+    # astrology prose, never to a safety-boundary response.
+    if not (question and _needs_safety_referral(question)):
+        sentences = [sentence for sentence in sentences if not any(token in sentence.casefold() for token in unwanted_generic_advice)]
     # Local models sometimes append a polite but unhelpful referral after an
     # otherwise complete personality reading. Remove that filler for normal
     # astrology questions; safety-critical questions deliberately retain it.
@@ -7059,6 +7103,20 @@ async def _answer_from_prepared_chat(
     answer = _clean_chat_markdown(answer)
     answer = _format_consultation_reply(answer, calculation_summary, bool(timing_addendum), request.question)
     answer = _with_timing_addendum(answer, timing_addendum, request.question)
+    # Formatting can intentionally remove unsafe model prose. Never let that
+    # leave the visitor with an empty answer bubble: render the same safe
+    # calculated fallback after every final formatting step as well.
+    if not str(answer or "").strip():
+        used_fallback = True
+        answer = _guaranteed_chat_fallback(
+            fallback_answer,
+            request.question,
+            should_reply_in_hindi(request.question),
+        )
+        if should_reply_in_hindi(request.question):
+            answer = _normalise_hindi_reply(answer)
+        answer = _format_consultation_reply(answer, calculation_summary, bool(timing_addendum), request.question)
+        answer = _with_timing_addendum(answer, timing_addendum, request.question)
     return {"answer": answer, "sources": [] if used_fallback else sources, "rag_used": bool(sources) and not used_fallback}
 
 
@@ -7155,6 +7213,11 @@ async def stream_astro_answer(
         yield _sse({"done": True, "sources": [], "rag_used": False, "fallback_used": True})
         return
     cleaned_answer = _clean_chat_markdown(raw_answer)
+    if not cleaned_answer.strip():
+        fallback = _format_consultation_reply(fallback_answer, calculation_summary, bool(timing_addendum), question)
+        yield _sse({"replace": _with_timing_addendum(fallback, timing_addendum, question)})
+        yield _sse({"done": True, "sources": [], "rag_used": False, "fallback_used": True})
+        return
     if raw_answer and normalize_hindi:
         # The browser receives an authoritative final replacement after streaming.
         # This keeps the first response responsive while guaranteeing that a Hindi

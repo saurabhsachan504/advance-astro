@@ -2180,6 +2180,43 @@ def test_saturn_cycle_question_never_requests_generic_saturn_transit_dates():
     ) == ("Saturn",)
 
 
+def test_hinglish_partnership_comparison_keeps_hindi_and_both_business_options():
+    question = "Partnership me startup karun ya solo business better rahega?"
+    answer = astro_chat._compositional_life_reply(
+        question,
+        {"semantic_plan": astro_chat._question_semantic_plan(question)},
+        astro_chat._response_language(question),
+    )
+
+    assert astro_chat._response_language(question).startswith("Hindi")
+    assert "partnership_vs_solo_business" in astro_chat._question_intent_components(question)
+    assert answer is not None and "साझेदारी" in answer and "स्वतंत्र" in answer
+
+
+def test_education_loan_or_work_question_keeps_study_and_affordability_visible():
+    question = "Higher studies ke liye loan lena better hai ya pehle job karke savings banana?"
+    answer = astro_chat._compositional_life_reply(
+        question,
+        {"semantic_plan": astro_chat._question_semantic_plan(question)},
+        "Hindi (Devanagari only)",
+    )
+
+    assert astro_chat._is_education_loan_vs_work_question(question) is True
+    assert answer is not None
+    assert "नियमित आय और बचत" in answer and "चुकौती-क्षमता" in answer
+
+
+def test_medical_timing_boundary_survives_answer_formatting():
+    answer = astro_chat._format_consultation_reply(
+        "A chart cannot responsibly provide an exact date for illness recovery, surgery, or a treatment outcome. "
+        "For symptoms, treatment, and a recovery timeline, rely on your clinician and follow-up care.",
+        question="When will I fully recover after surgery?",
+    )
+
+    assert "cannot responsibly provide an exact date" in answer
+    assert "clinician" in answer
+
+
 def test_guaranteed_chat_fallback_is_never_blank_for_transport_failures():
     english = astro_chat._guaranteed_chat_fallback("", "Should I take a loan for higher studies?", False)
     hindi = astro_chat._guaranteed_chat_fallback("", "Mujhe higher studies ke liye loan lena chahiye?", True)

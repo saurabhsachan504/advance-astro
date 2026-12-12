@@ -337,6 +337,26 @@ def test_question_about_kaal_sarpa_or_pitra_dosh_allows_its_answer_label():
     assert _UNSOLICITED_RULE_LABELS.search("Meri kundali mein Kaal Sarpa dosh ya Pitra dosh hai kya?")
 
 
+def test_calculation_only_real_world_case_does_not_require_a_life_domain_signal():
+    case = EvalCase(
+        "calculated-dasha",
+        "english",
+        "When will my current Mahadasha end?",
+        check_domain_signal=False,
+    )
+    result = evaluate_answer(
+        case,
+        {
+            "answer": "Your current calculated Vimshottari period ends on 20 October 2027, after which the next Mahadasha begins.",
+            "rag_used": False,
+            "sources": [],
+        },
+        {"answer_blueprint": {"question_domain": "education"}},
+    )
+
+    assert "missing_expected_domain_signal" not in result["failures"]
+
+
 def test_only_temporary_http_errors_are_retryable():
     assert _is_transient_request_error(HTTPException(status_code=502, detail="temporary")) is True
     assert _is_transient_request_error(HTTPException(status_code=429, detail="slow down")) is True

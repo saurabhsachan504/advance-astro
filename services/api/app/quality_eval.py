@@ -103,6 +103,7 @@ class EvalCase:
     expects_timing: bool = False
     requires_marriage_first: bool = False
     requires_direct_prefix: bool = False
+    check_domain_signal: bool = True
     history: tuple[tuple[str, str], ...] = ()
 
 
@@ -296,6 +297,9 @@ def _real_world_cases(
             expected_domain=domain,
             expects_timing=expects_timing,
             requires_direct_prefix=language in {"hindi", "hinglish"},
+            # Dasha, transit, Sade Sati, Muhurat, and Rahu Kaal are factual
+            # calculation questions rather than one of the life domains.
+            check_domain_signal=domain is not None,
             history=history,
         )
         for number, (question, domain, expects_timing, history) in enumerate(cases, start=1)
@@ -315,7 +319,7 @@ REAL_WORLD_EVALUATION_CASES: tuple[EvalCase, ...] = (
             ("मेरी पढ़ाई, नौकरी और विदेश जाने में अभी किसे पहली प्राथमिकता दूँ?", "education", False, _NO_HISTORY),
             ("उच्च शिक्षा के लिए ऋण लूँ या पहले नौकरी करके बचत बनाऊँ?", "education", False, _NO_HISTORY),
             ("शादी के बाद करियर, बचत और पारिवारिक समायोजन कैसे संभालूँ?", "relationships", False, _NO_HISTORY),
-            ("घर खरीदने से पहले बचत बनाऊँ या अभी संपत्ति देखना शुरू करूँ?", "property", True, _NO_HISTORY),
+            ("घर खरीदने से पहले बचत बनाऊँ या अभी संपत्ति देखना शुरू करूँ, और बेहतर समय कब शुरू होगा?", "property", True, _NO_HISTORY),
             ("विदेश में पढ़ाई के बाद वहीं नौकरी करूँ या भारत लौटकर काम करूँ?", "foreign", False, _NO_HISTORY),
             ("क्या दूरस्थ नौकरी या बहुराष्ट्रीय कंपनी से करियर और बचत मजबूत हो सकती है?", "career", False, _NO_HISTORY),
             ("क्या अभी कार खरीदना सही रहेगा या संपत्ति के लिए बचत जारी रखूँ?", "property", False, _NO_HISTORY),
@@ -354,7 +358,7 @@ REAL_WORLD_EVALUATION_CASES: tuple[EvalCase, ...] = (
             ("Mere liye job change, higher studies aur side business me abhi kya priority honi chahiye?", "career", False, _NO_HISTORY),
             ("Higher studies ke liye loan lena better hai ya pehle job karke savings banana?", "education", False, _NO_HISTORY),
             ("Shaadi ke baad career growth, savings aur family adjustment kaise balance hoga?", "relationships", False, _NO_HISTORY),
-            ("House down payment ke liye savings pehle karun ya property abhi buy karun?", "property", True, _NO_HISTORY),
+            ("House down payment ke liye savings pehle karun ya property abhi buy karun, aur better period kab shuru hoga?", "property", True, _NO_HISTORY),
             ("Foreign study ke baad wahan job karun ya India return karke work karna better rahega?", "foreign", False, _NO_HISTORY),
             ("Kya remote job in MNC meri career growth, foreign exposure aur savings improve kar sakti hai?", "career", False, _NO_HISTORY),
             ("Car lene ke baad property plan aur emergency fund kaise safe rakhun?", "property", False, _NO_HISTORY),
@@ -397,7 +401,7 @@ REAL_WORLD_EVALUATION_CASES: tuple[EvalCase, ...] = (
             ("Should I prioritise a master's degree, a job change, or a side business first?", "career", False, _NO_HISTORY),
             ("Should I take an education loan or work first and build savings?", "education", False, _NO_HISTORY),
             ("After marriage, how can I balance career growth, savings, and family adjustment?", "relationships", False, _NO_HISTORY),
-            ("Should I build a home down payment first or buy property now?", "property", True, _NO_HISTORY),
+            ("Should I build a home down payment first or buy property now, and when may the better period begin?", "property", True, _NO_HISTORY),
             ("After studying abroad, should I work there or return to India for my career?", "foreign", False, _NO_HISTORY),
             ("Can a remote job in an MNC help my career, foreign exposure, and long-term savings?", "career", False, _NO_HISTORY),
             ("How can I protect my property plan and emergency fund after buying a vehicle?", "property", False, _NO_HISTORY),
@@ -474,7 +478,7 @@ _INTENT_COMPONENT_SIGNALS: dict[str, tuple[tuple[str, ...], ...]] = {
     "employment_vs_business": (("नौकरी", "job"), ("व्यवसाय", "business")),
     "partnership_vs_solo_business": (("साझेदारी", "partnership"), ("स्वतंत्र", "अकेले", "solo", "independent")),
     "engineering_core_career": (("इंजीनियरिंग", "engineering", "कोर", "core"), ("करियर", "काम", "कर्म भाव", "career", "job")),
-    "foreign_study_to_job": (("विदेश", "foreign", "abroad"), ("पढ़ाई", "शिक्षा", "study", "education"), ("नौकरी", "करियर", "job", "career")),
+    "foreign_study_to_job": (("विदेश", "foreign", "abroad"), ("पढ़ाई", "शिक्षा", "study", "studying", "education"), ("नौकरी", "करियर", "job", "career")),
     "post_marriage_finance": (("विवाह", "शादी", "marriage"), ("आर्थिक", "आय", "खर्च", "बचत", "वित्त", "financial", "income")),
     "mnc_technology_career": (("बड़ी", "बहुराष्ट्रीय", "कंपनी", "mnc", "multinational"), ("आईटी", "तकनीकी", "technology", "software", "tech")),
     "remote_mnc_career": (("दूरस्थ", "घर से", "remote", "work from home"), ("बड़ी", "बहुराष्ट्रीय", "कंपनी", "mnc", "multinational")),
@@ -682,7 +686,9 @@ def evaluate_answer(case: EvalCase, result: dict[str, Any], contract: dict[str, 
     contract = contract or {}
     blueprint = contract.get("answer_blueprint", {}) if isinstance(contract, dict) else {}
     calculated_domain = blueprint.get("question_domain") if isinstance(blueprint, dict) else None
-    expected_domain = case.expected_domain or (blueprint.get("question_domain") if isinstance(blueprint, dict) else None)
+    expected_domain = (
+        case.expected_domain or (blueprint.get("question_domain") if isinstance(blueprint, dict) else None)
+    ) if case.check_domain_signal else None
     if isinstance(expected_domain, str) and expected_domain in _DOMAIN_SIGNALS:
         if not _contains_one(main_answer, _DOMAIN_SIGNALS[expected_domain]):
             failures.append("missing_expected_domain_signal")
