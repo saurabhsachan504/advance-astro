@@ -1305,11 +1305,13 @@ def _question_intent_analysis(
     relation = plan.get("relation") or "single_subject"
     timing_requested = _question_intent(question) == "timing"
     binary = _is_binary_life_question(question)
-    priority = relation == "priority" or any(marker in text for marker in (
-        "priority", "prioritise", "prioritize", "pehle", "kis par", "पहले", "प्राथमिकता",
+    priority = relation == "priority" or any(_question_keyword_matches(text, marker) for marker in (
+        "priority", "prioritise", "prioritize", "pehle", "kis par", "पहले", "प्राथमिकता", "किसे प्राथमिकता",
     ))
-    comparison = relation == "comparison" or any(marker in text for marker in (
-        " vs ", " versus ", "better", "choose", " ya ", " or ", "या",
+    # ``या`` must be matched as its own word. A plain substring match would
+    # incorrectly classify words such as ``जाने`` as an either/or comparison.
+    comparison = relation == "comparison" or any(_question_keyword_matches(text, marker) for marker in (
+        "vs", "versus", "between", "better", "choose", "ya", "or", "या",
     ))
     time_context: list[str] = []
     if any(marker in text for marker in ("now", "currently", "abhi", "आज", "अभी")):
