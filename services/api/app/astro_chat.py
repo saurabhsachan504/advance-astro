@@ -1080,17 +1080,17 @@ def _compositional_life_reply(
 
     if response_language.startswith("Hindi"):
         prefix = "उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, "
-        if foreign and education and career and wealth:
-            return (
-                prefix +
-                "विदेश में पढ़ाई के बाद करियर में आगे बढ़ने के संकेत हैं, और स्थिर काम मिलने पर आय व बचत भी मजबूत हो सकती है। "
-                "शुरुआती चरण में पढ़ाई, रहने और स्थान-परिवर्तन के खर्च बचत की गति को धीमा रख सकते हैं; इसलिए नौकरी शुरू होने के बाद नियमित बचत-योजना बनाना अधिक संतुलित रहेगा।"
-            )
         if job_vs_business and foreign:
             return (
                 prefix +
                 "पहले विदेश में नौकरी या पेशेवर अनुभव लेना अधिक संतुलित विकल्प दिखता है; इससे कौशल, नेटवर्क और आर्थिक आधार मजबूत हो सकते हैं। "
                 "भारत लौटने के बाद व्यवसाय को चरणबद्ध रूप से शुरू करना, सीधे बड़े जोखिम लेने की तुलना में अधिक व्यावहारिक रहेगा।"
+            )
+        if foreign and education and career and wealth:
+            return (
+                prefix +
+                "विदेश में पढ़ाई के बाद करियर में आगे बढ़ने के संकेत हैं, और स्थिर काम मिलने पर आय व बचत भी मजबूत हो सकती है। "
+                "शुरुआती चरण में पढ़ाई, रहने और स्थान-परिवर्तन के खर्च बचत की गति को धीमा रख सकते हैं; इसलिए नौकरी शुरू होने के बाद नियमित बचत-योजना बनाना अधिक संतुलित रहेगा।"
             )
         if priority and education and career and foreign:
             return (
@@ -1128,15 +1128,15 @@ def _compositional_life_reply(
         result = [clauses[item] for item in ("foreign", "education", "career", "wealth", "relationships", "family", "property") if item in domains]
         return prefix + "; ".join(result) + "।" if result else None
 
-    if foreign and education and career and wealth:
-        return (
-            "After studying abroad, career prospects look supportive, and income and savings can strengthen once work becomes stable. "
-            "The initial study, living, and relocation costs may slow savings, so building a regular savings plan after employment begins is the more balanced approach."
-        )
     if job_vs_business and foreign:
         return (
             "Taking a job abroad first looks like the more balanced path, because it can build your skills, network, and financial base. "
             "After returning to India, starting a business gradually is likely to be more practical than taking on a large business risk immediately."
+        )
+    if foreign and education and career and wealth:
+        return (
+            "After studying abroad, career prospects look supportive, and income and savings can strengthen once work becomes stable. "
+            "The initial study, living, and relocation costs may slow savings, so building a regular savings plan after employment begins is the more balanced approach."
         )
     if priority and education and career and foreign:
         return (

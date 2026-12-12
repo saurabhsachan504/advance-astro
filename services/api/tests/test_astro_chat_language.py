@@ -711,6 +711,28 @@ def test_compositional_replies_cover_every_detected_subject_without_model_flatte
     assert not any(year in vehicle for year in ("2026", "2027", "2028"))
 
 
+def test_foreign_job_vs_business_comparison_beats_the_generic_study_abroad_reply():
+    lens = {
+        "semantic_plan": {
+            "primary_domain": "foreign",
+            "supporting_domains": ["education", "career", "wealth"],
+            "relation": "comparison",
+            "requires_compositional_reply": True,
+        },
+    }
+
+    answer = astro_chat._compositional_life_reply(
+        "Should I take a job abroad after graduation or build a business later, and how will it affect my savings?",
+        lens,
+        "English",
+    )
+
+    assert answer is not None
+    assert answer.startswith("Taking a job abroad first")
+    assert "financial base" in answer
+    assert "starting a business gradually" in answer
+
+
 def test_compositional_hindi_reply_preserves_all_sentences_in_final_formatter():
     question = "विदेश में पढ़ाई के बाद career और savings कैसी रह सकती है?"
     lens = {
