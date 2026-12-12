@@ -2158,3 +2158,97 @@ def test_event_specific_education_timing_does_not_reuse_the_property_primary_hou
     assert astro_chat._timing_primary_house("education", "higher_education", (4, 5, 9)) == 9
     assert astro_chat._timing_primary_house("education", "admission", (4, 5, 9)) == 5
     assert astro_chat._timing_primary_house("property", "property", (4, 11, 2)) == 4
+
+
+def test_llm_intent_planner_validates_json_and_preserves_secondary_domains():
+    raw = '''```json
+    {
+      "language":"English",
+      "domains":["foreign","career","wealth"],
+      "question_form":"comparison",
+      "relation":"comparison",
+      "options":["job abroad","business later"],
+      "timing_needed":false,
+      "needs_dasha":true,
+      "needs_transit":false,
+      "followup_reference":"none",
+      "safety_level":"financial",
+      "confidence":0.91
+    }
+    ```'''
+    question = "Should I take a job abroad first or build a business later, and how will it affect my savings?"
+
+    plan = astro_chat._validated_llm_intent_plan(raw, question)
+    merged = astro_chat._merge_llm_intent_plan(
+        {
+            "primary_domain": "foreign",
+            "supporting_domains": ["career"],
+            "all_domains": ["foreign", "career"],
+            "intent": "reading",
+            "components": [],
+            "relation": None,
+            "requires_compositional_reply": False,
+        },
+        plan,
+    )
+
+    assert plan is not None
+    assert plan["domains"] == ["foreign", "career", "wealth"]
+    assert merged["primary_domain"] == "foreign"
+    assert merged["all_domains"] == ["foreign", "career", "wealth"]
+    assert merged["relation"] == "comparison"
+    assert merged["requires_compositional_reply"] is True
+
+
+def test_llm_intent_planner_fails_closed_for_invalid_schema_or_string_booleans():
+    invalid = '''{
+      "domains":["career"], "question_form":"reading", "relation":"none",
+      "timing_needed":"false", "needs_dasha":true, "needs_transit":false,
+      "followup_reference":"none", "safety_level":"normal", "confidence":0.9
+    }'''
+
+    assert astro_chat._validated_llm_intent_plan(invalid, "Will my career improve?") is None
+    fallback = astro_chat._merge_llm_intent_plan(
+        astro_chat._question_semantic_plan("Will my career improve?"),
+        None,
+    )
+    assert fallback["llm_intent_plan_used"] is False
+
+
+def test_llm_intent_planner_prompt_keeps_recent_context_but_never_requests_an_answer():
+    messages = astro_chat._intent_planner_messages(
+        "If I choose that option, how will it affect my savings?",
+        [
+            {"role": "user", "content": "Should I take a job abroad first or start a business later?"},
+            {"role": "assistant", "content": "A previous comparison."},
+        ],
+    )
+
+    assert len(messages) == 2
+    assert "Do not answer the visitor" in messages[0]["content"]
+    assert "latest_question" in messages[1]["content"]
+    assert "job abroad first" in messages[1]["content"]
+
+
+def test_llm_intent_planner_uses_low_temperature_and_safe_schema(monkeypatch):
+    async def fake_completion(messages, settings, **kwargs):
+        assert "exactly one JSON object" in messages[0]["content"]
+        assert kwargs["temperature"] == 0.0
+        assert kwargs["max_tokens"] == settings.llm_intent_planner_max_tokens
+        return '''{
+          "language":"Hinglish", "domains":["property","wealth"],
+          "question_form":"priority", "relation":"priority", "options":[],
+          "timing_needed":false, "needs_dasha":true, "needs_transit":false,
+          "followup_reference":"previous_option", "safety_level":"financial", "confidence":0.88
+        }'''
+
+    monkeypatch.setattr(astro_chat, "_complete_astro_answer", fake_completion)
+    plan = asyncio.run(astro_chat._plan_astro_question_with_llm(
+        "Kya ab car loon ya property ke liye savings rakhoon?",
+        [{"role": "user", "content": "I want to protect my down payment."}],
+        Settings(llm_intent_planner_max_tokens=240),
+    ))
+
+    assert plan is not None
+    assert plan["domains"] == ["property", "wealth"]
+    assert plan["followup_reference"] == "previous_option"

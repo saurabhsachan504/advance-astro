@@ -25,6 +25,11 @@ class Settings(BaseSettings):
     llm_timeout_seconds: float = 90
     llm_completion_retries: int = Field(default=2, ge=0, le=5)
     llm_retry_base_delay_seconds: float = Field(default=0.5, ge=0.1, le=10)
+    # A short, schema-constrained planning call runs before the answer model.
+    # It enriches unfamiliar/multi-part questions but never replaces the
+    # deterministic astrology calculation or safety routing when unavailable.
+    llm_intent_planner_enabled: bool = True
+    llm_intent_planner_max_tokens: int = Field(default=360, ge=128, le=800)
     # Keep requests below the configured local model's context window.  These
     # settings are intentionally explicit because the self-hosted model is
     # currently configured with a 10k-token maximum context.

@@ -1073,6 +1073,167 @@ def _question_semantic_plan(question: str, topics: tuple[str, ...] | None = None
     }
 
 
+_INTENT_PLANNER_FORMS = frozenset({
+    "reading", "timing", "comparison", "priority", "guidance", "explanation",
+})
+_INTENT_PLANNER_RELATIONS = frozenset({"comparison", "priority", "sequence", "combined", "none"})
+_INTENT_PLANNER_FOLLOW_UPS = frozenset({"none", "previous_answer", "previous_option", "previous_event"})
+_INTENT_PLANNER_SAFETY_LEVELS = frozenset({"normal", "medical", "legal", "financial", "sensitive"})
+
+
+def _intent_planner_messages(question: str, history: list[dict[str, str]]) -> list[dict[str, str]]:
+    """Build a short, answer-free semantic-planning request for the LLM."""
+    planner_prompt = """You are the intent planner for an Indian astrology chat application.
+Return exactly one JSON object and nothing else. Do not answer the visitor, predict an outcome,
+recommend an action, mention astrology facts, or invent dates. Use only the latest question and
+the supplied recent conversation to understand meaning.
+
+Schema:
+{
+  "language":"Hindi|Hinglish|English",
+  "domains":["career|relationships|children|wealth|education|foreign|property|family|health|legal|remedies"],
+  "question_form":"reading|timing|comparison|priority|guidance|explanation",
+  "relation":"comparison|priority|sequence|combined|none",
+  "options":["short option copied from the visitor wording"],
+  "timing_needed":true,
+  "needs_dasha":true,
+  "needs_transit":false,
+  "followup_reference":"none|previous_answer|previous_option|previous_event",
+  "safety_level":"normal|medical|legal|financial|sensitive",
+  "confidence":0.0
+}
+
+Rules: retain every genuinely asked domain, including secondary consequences such as savings,
+family duties, health, or relocation. Mark timing_needed only when the visitor asks when, dates,
+a period, current/next dasha, transit, or an auspicious time. Do not classify ordinary vehicle or
+property budgeting as Muhurta. If uncertain, return fewer domains and lower confidence."""
+    compact_history = [
+        {"role": item["role"], "content": item["content"][:700]}
+        for item in history[-6:]
+        if item.get("role") in {"user", "assistant"} and item.get("content")
+    ]
+    return [
+        {"role": "system", "content": planner_prompt},
+        {
+            "role": "user",
+            "content": json.dumps(
+                {"recent_conversation": compact_history, "latest_question": question},
+                ensure_ascii=False,
+                separators=(",", ":"),
+            ),
+        },
+    ]
+
+
+def _json_object_from_completion(raw: str) -> dict[str, Any] | None:
+    """Extract one object from a model response without accepting prose as JSON."""
+    candidate = raw.strip()
+    if candidate.startswith("```"):
+        candidate = re.sub(r"^```(?:json)?\s*|\s*```$", "", candidate, flags=re.IGNORECASE).strip()
+    try:
+        parsed = json.loads(candidate)
+    except json.JSONDecodeError:
+        start, end = candidate.find("{"), candidate.rfind("}")
+        if start < 0 or end <= start:
+            return None
+        try:
+            parsed = json.loads(candidate[start:end + 1])
+        except json.JSONDecodeError:
+            return None
+    return parsed if isinstance(parsed, dict) else None
+
+
+def _validated_llm_intent_plan(raw: str, question: str) -> dict[str, Any] | None:
+    """Fail closed on a planner response that is incomplete or out of schema."""
+    payload = _json_object_from_completion(raw)
+    if payload is None:
+        return None
+    raw_domains = payload.get("domains")
+    if not isinstance(raw_domains, list):
+        return None
+    domains = [
+        str(domain)
+        for domain in raw_domains
+        if isinstance(domain, str) and domain in _READING_DOMAINS
+    ]
+    domains = list(dict.fromkeys(domains))[:5]
+    form = str(payload.get("question_form") or "").casefold()
+    relation = str(payload.get("relation") or "none").casefold()
+    followup = str(payload.get("followup_reference") or "none").casefold()
+    safety_level = str(payload.get("safety_level") or "normal").casefold()
+    if form not in _INTENT_PLANNER_FORMS or relation not in _INTENT_PLANNER_RELATIONS:
+        return None
+    if followup not in _INTENT_PLANNER_FOLLOW_UPS or safety_level not in _INTENT_PLANNER_SAFETY_LEVELS:
+        return None
+    boolean_fields = ("timing_needed", "needs_dasha", "needs_transit")
+    if any(not isinstance(payload.get(field), bool) for field in boolean_fields):
+        return None
+    raw_options = payload.get("options", [])
+    options = [
+        re.sub(r"\s+", " ", item).strip()[:120]
+        for item in raw_options
+        if isinstance(item, str) and item.strip()
+    ][:4] if isinstance(raw_options, list) else []
+    confidence = payload.get("confidence")
+    confidence = float(confidence) if isinstance(confidence, (int, float)) else 0.0
+    if confidence != confidence or confidence in {float("inf"), float("-inf")}:
+        return None
+    confidence = max(0.0, min(1.0, confidence))
+    return {
+        "language": str(payload.get("language") or "unknown")[:24],
+        "domains": domains,
+        "question_form": form,
+        "relation": relation,
+        "options": options,
+        "timing_needed": bool(payload.get("timing_needed")),
+        "needs_dasha": bool(payload.get("needs_dasha")),
+        "needs_transit": bool(payload.get("needs_transit")),
+        "followup_reference": followup,
+        "safety_level": safety_level,
+        "confidence": confidence,
+        "question": question,
+    }
+
+
+def _merge_llm_intent_plan(
+    deterministic_plan: dict[str, Any],
+    llm_plan: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Enrich deterministic routing without giving an LLM authority over facts."""
+    merged = dict(deterministic_plan)
+    if not isinstance(llm_plan, dict):
+        merged["llm_intent_plan_used"] = False
+        return merged
+
+    confidence = float(llm_plan.get("confidence") or 0.0)
+    primary = merged.get("primary_domain")
+    planner_domains = [item for item in llm_plan.get("domains", []) if item in _READING_DOMAINS] if confidence >= 0.55 else []
+    if primary is None and planner_domains and confidence >= 0.55:
+        primary = planner_domains[0]
+        merged["primary_domain"] = primary
+
+    original_domains = merged.get("all_domains")
+    if not isinstance(original_domains, list):
+        original_domains = [primary, *(merged.get("supporting_domains") or [])]
+    all_domains = list(dict.fromkeys(
+        [item for item in [primary, *original_domains, *planner_domains] if item in _READING_DOMAINS]
+    ))
+    merged["all_domains"] = all_domains
+    merged["supporting_domains"] = [item for item in all_domains if item != primary][:4]
+
+    planner_relation = str(llm_plan.get("relation") or "none")
+    if merged.get("relation") is None and planner_relation != "none" and confidence >= 0.60:
+        merged["relation"] = planner_relation
+    planner_form = str(llm_plan.get("question_form") or "reading")
+    if merged.get("intent") == "reading" and planner_form in _INTENT_PLANNER_FORMS and confidence >= 0.60:
+        merged["intent"] = planner_form
+    if len(all_domains) > 1 and (merged.get("relation") not in {None, "none"} or confidence >= 0.70):
+        merged["requires_compositional_reply"] = True
+    merged["llm_intent_plan_used"] = True
+    merged["llm_intent_plan"] = llm_plan
+    return merged
+
+
 def _is_vehicle_property_finance_question(question: str) -> bool:
     """Recognise a purchase-budget decision, not an auspicious-date request."""
     text = question.casefold()
@@ -5170,7 +5331,11 @@ def _rank_timing_windows_with_transits(
     return ranked
 
 
-def _verified_reading_lens(question: str, chart_context: dict[str, Any]) -> dict[str, Any]:
+def _verified_reading_lens(
+    question: str,
+    chart_context: dict[str, Any],
+    semantic_plan_override: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Build an auditable chart-reading checklist for the visitor's question.
 
     This is deliberately deterministic rather than an LLM reasoning trace. It
@@ -5178,8 +5343,12 @@ def _verified_reading_lens(question: str, chart_context: dict[str, Any]) -> dict
     inventing facts or exposing private chain-of-thought.
     """
     topics = infer_topics(question)
-    domain = _reading_domain(question, topics)
-    semantic_plan = _question_semantic_plan(question, topics)
+    semantic_plan = semantic_plan_override or _question_semantic_plan(question, topics)
+    domain = semantic_plan.get("primary_domain") if isinstance(semantic_plan, dict) else _reading_domain(question, topics)
+    if domain not in _READING_DOMAINS:
+        domain = _reading_domain(question, topics)
+    if not isinstance(semantic_plan, dict):
+        semantic_plan = _question_semantic_plan(question, topics)
     intent_analysis = _question_intent_analysis(question, semantic_plan)
     rule_summary = focus_rule_summary(chart_context["rule_engine"], domain) if chart_context.get("rule_engine") else None
     if domain is None:
@@ -5651,11 +5820,15 @@ def _filter_references_for_question(question: str, references: list[dict[str, An
     return filtered[:3]
 
 
-async def _knowledge_context(question: str, settings: Settings) -> list[dict[str, Any]]:
+async def _knowledge_context(
+    question: str,
+    settings: Settings,
+    topics_override: tuple[str, ...] | None = None,
+) -> list[dict[str, Any]]:
     if not is_configured(settings):
         return []
     try:
-        topics = infer_topics(question)
+        topics = topics_override if topics_override is not None else infer_topics(question)
         original = await retrieve(question, 4, settings, topics=topics)
         expanded_query = _retrieval_query(question, topics)
         if expanded_query == question:
@@ -6314,7 +6487,11 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     if not settings.llm_base_url or not settings.llm_model:
         raise HTTPException(status_code=503, detail="Astro AI is not configured yet. Set LLM_BASE_URL and LLM_MODEL for the local vLLM server.")
 
-    question_domain = _reading_domain(request.question, infer_topics(request.question))
+    history = [{"role": item.role, "content": item.content} for item in request.history[-8:]]
+    deterministic_semantic_plan = _question_semantic_plan(request.question)
+    llm_intent_plan = await _plan_astro_question_with_llm(request.question, history, settings)
+    semantic_plan = _merge_llm_intent_plan(deterministic_semantic_plan, llm_intent_plan)
+    question_domain = semantic_plan.get("primary_domain") or _reading_domain(request.question, infer_topics(request.question))
     life_context = _profile_life_context(request)
     # A dependent family question may need to look beyond the default
     # two-year view: a marriage window near its end can legitimately place a
@@ -6323,7 +6500,12 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         question_domain == "children" and life_context["children_require_marriage_first"]
     ) else 730
     chart_context = _compact_chart_context(request, settings, timing_horizon_days=timing_horizon_days)
-    if _needs_transit(request.question):
+    planner_requests_transit = bool(
+        llm_intent_plan
+        and llm_intent_plan.get("needs_transit")
+        and float(llm_intent_plan.get("confidence") or 0.0) >= 0.75
+    )
+    if _needs_transit(request.question) or planner_requests_transit:
         transit_request = TransitRequest(
             birth_datetime=request.birth_datetime,
             timezone=request.timezone,
@@ -6375,7 +6557,10 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
             logger.warning("Rahu dasha lifetime calculation failed", exc_info=True)
 
     response_language = _response_language(request.question)
-    passages = await _knowledge_context(request.question, settings)
+    planner_topics = tuple(
+        item for item in semantic_plan.get("all_domains", []) if item in _TOPIC_TO_READING_DOMAIN.values()
+    )
+    passages = await _knowledge_context(request.question, settings, planner_topics or None)
     references = [
         {
             "source": item.get("source") or "Approved astrology knowledge",
@@ -6385,12 +6570,11 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         for item in passages
     ]
     has_external_classical_reference = any(_is_external_classical_reference(item) for item in passages)
-    history = [{"role": item.role, "content": item.content} for item in request.history[-8:]]
     contextual_followup = _contextual_followup_reply(request.question, history, response_language)
-    reading_lens = _verified_reading_lens(request.question, chart_context)
+    reading_lens = _verified_reading_lens(request.question, chart_context, semantic_plan)
     semantic_plan = reading_lens.get("semantic_plan")
     if not isinstance(semantic_plan, dict):
-        semantic_plan = _question_semantic_plan(request.question)
+        semantic_plan = deterministic_semantic_plan
     intent_analysis = reading_lens.get("intent_analysis")
     if not isinstance(intent_analysis, dict):
         intent_analysis = _question_intent_analysis(request.question, semantic_plan)
@@ -6548,10 +6732,11 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         _ledger_evidence(question_domain, life_context, reading_lens, advanced_cross_check, timing),
     )
     answer_blueprint = {
-        "intent": _question_intent(request.question),
+        "intent": semantic_plan.get("intent", _question_intent(request.question)),
         "intent_components": list(_question_intent_components(request.question)),
         "question_domain": question_domain,
         "semantic_plan": semantic_plan,
+        "llm_intent_plan": llm_intent_plan,
         "intent_analysis": intent_analysis,
         "requested_analysis_layers": list(_requested_analysis_layers(request.question)),
         "answer_shape": _answer_shape(request.question, question_domain),
@@ -6676,13 +6861,19 @@ def _log_llm_failure(error: Exception, attempt: int, attempts: int) -> None:
     logger.warning("Local LLM completion failed on attempt %s/%s: %s", attempt, attempts, type(error).__name__)
 
 
-async def _complete_astro_answer(messages: list[dict[str, str]], settings: Settings) -> str:
+async def _complete_astro_answer(
+    messages: list[dict[str, str]],
+    settings: Settings,
+    *,
+    max_tokens: int | None = None,
+    temperature: float = 0.20,
+) -> str:
     """Request a completion, retrying transient local-model failures."""
     payload = {
         "model": settings.llm_model,
         "messages": messages,
-        "temperature": 0.20,
-        "max_tokens": _completion_max_tokens(messages, settings),
+        "temperature": temperature,
+        "max_tokens": min(_completion_max_tokens(messages, settings), max_tokens) if max_tokens else _completion_max_tokens(messages, settings),
     }
     attempts = settings.llm_completion_retries + 1
     last_error: Exception | None = None
@@ -6711,6 +6902,36 @@ async def _complete_astro_answer(messages: list[dict[str, str]], settings: Setti
         break
 
     raise HTTPException(status_code=502, detail="Astro AI could not reply right now. Please try again in a moment.") from last_error
+
+
+async def _plan_astro_question_with_llm(
+    question: str,
+    history: list[dict[str, str]],
+    settings: Settings,
+) -> dict[str, Any] | None:
+    """Return a validated semantic plan, while keeping chat available on failure.
+
+    Planning is an enhancement, never a dependency for a birth-chart reading:
+    all deterministic routing, calculation, and safety boundaries remain the
+    fail-closed fallback when the model returns malformed JSON or is busy.
+    """
+    if not settings.llm_intent_planner_enabled:
+        return None
+    messages = _intent_planner_messages(question, history)
+    try:
+        raw = await _complete_astro_answer(
+            messages,
+            settings,
+            max_tokens=settings.llm_intent_planner_max_tokens,
+            temperature=0.0,
+        )
+    except HTTPException:
+        logger.info("LLM intent planner unavailable; using deterministic routing")
+        return None
+    plan = _validated_llm_intent_plan(raw, question)
+    if plan is None:
+        logger.info("LLM intent planner returned invalid schema; using deterministic routing")
+    return plan
 
 
 async def _english_only_retry(messages: list[dict[str, str]], settings: Settings) -> str:
