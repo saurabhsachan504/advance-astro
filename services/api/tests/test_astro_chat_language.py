@@ -765,6 +765,26 @@ def test_protected_priority_composer_still_answers_when_a_sparse_plan_misses_com
     assert property_reply is not None and property_reply.startswith("Building savings")
 
 
+def test_english_timing_formatter_preserves_composed_priority_answers():
+    admission_question = "When should I prioritise admission preparation, and how could it affect my future career opportunities?"
+    property_question = "After marriage, should I prioritise buying a house or building savings first, and when may the better period begin?"
+
+    admission = _format_consultation_reply(
+        "Prioritise admission preparation, applications, and required documents first. This improves readiness for future career opportunities.",
+        has_server_timing=True,
+        question=admission_question,
+    )
+    property_reply = _format_consultation_reply(
+        "Building savings and an emergency fund before buying a home looks more balanced for now.",
+        has_server_timing=True,
+        question=property_question,
+    )
+
+    assert admission.startswith("Prioritise admission preparation")
+    assert "future career opportunities" in admission
+    assert property_reply.startswith("Building savings and an emergency fund")
+
+
 def test_phase_two_foreign_work_before_business_answers_the_decision_and_savings():
     question = "Can working abroad first help my career and savings before I start a business in India later?"
     lens = {

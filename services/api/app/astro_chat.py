@@ -5706,7 +5706,21 @@ def _format_consultation_reply(
     # streamed and non-streamed renderers both pass through this function.  A
     # common English timing question must never expose an LLM chart recap or a
     # raw ISO timestamp instead of its calculated month-year window.
-    if question and _response_language(question) == "English" and _question_intent(question) == "timing":
+    # Preserve a completed multi-domain/priority answer.  The old English
+    # timing guard was designed to prevent an LLM recap, but it also replaced
+    # a correct deterministic answer such as admission-versus-career or
+    # home-versus-savings with a generic single-domain sentence.
+    preserve_composed_timing = question and (
+        _question_semantic_plan(question).get("requires_compositional_reply")
+        or _is_admission_career_timing_question(question)
+        or _is_property_savings_priority_question(question)
+    )
+    if (
+        question
+        and not preserve_composed_timing
+        and _response_language(question) == "English"
+        and _question_intent(question) == "timing"
+    ):
         direct_timing_reply = _english_direct_life_reply(
             question,
             {"focus": "current timing and the whole-chart context"},
