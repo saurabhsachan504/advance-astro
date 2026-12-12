@@ -1342,10 +1342,13 @@ def _question_intent_analysis(
         known_domains=domains,
     )
     clauses = [str(item["text"]) for item in clause_plan]
-    if comparison:
-        opening = "direct_comparison"
-    elif priority:
+    # A visitor can list alternatives while asking which one deserves
+    # priority. In that case this is a priority request, not a neutral
+    # comparison: the answer must rank the next action clearly.
+    if priority:
         opening = "clear_priority"
+    elif comparison:
+        opening = "direct_comparison"
     elif binary:
         opening = "yes_no_or_likely"
     elif timing_requested:
@@ -1354,7 +1357,7 @@ def _question_intent_analysis(
         opening = "direct_subject_answer"
     return {
         "language": _response_language(question),
-        "question_form": "comparison" if comparison else "priority" if priority else "binary" if binary else "timing" if timing_requested else "reading",
+        "question_form": "priority" if priority else "comparison" if comparison else "binary" if binary else "timing" if timing_requested else "reading",
         "primary_domain": plan.get("primary_domain"),
         "all_domains": domains,
         "relation": relation,
