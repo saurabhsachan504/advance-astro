@@ -731,6 +731,8 @@ def test_foreign_job_vs_business_comparison_beats_the_generic_study_abroad_reply
     assert answer.startswith("Taking a job abroad first")
     assert "financial base" in answer
     assert "starting a business gradually" in answer
+    assert "support savings" in answer
+    assert "relocation and living costs" in answer
 
 
 def test_compositional_hindi_reply_preserves_all_sentences_in_final_formatter():

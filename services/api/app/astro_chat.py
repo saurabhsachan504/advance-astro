@@ -1085,6 +1085,10 @@ def _compositional_life_reply(
                 prefix +
                 "पहले विदेश में नौकरी या पेशेवर अनुभव लेना अधिक संतुलित विकल्प दिखता है; इससे कौशल, नेटवर्क और आर्थिक आधार मजबूत हो सकते हैं। "
                 "भारत लौटने के बाद व्यवसाय को चरणबद्ध रूप से शुरू करना, सीधे बड़े जोखिम लेने की तुलना में अधिक व्यावहारिक रहेगा।"
+                + (
+                    " स्थिर आय शुरू होने पर बचत मजबूत हो सकती है, हालांकि शुरुआती स्थान-परिवर्तन और रहने के खर्च के लिए अलग बजट रखना जरूरी रहेगा।"
+                    if wealth else ""
+                )
             )
         if foreign and education and career and wealth:
             return (
@@ -1132,6 +1136,10 @@ def _compositional_life_reply(
         return (
             "Taking a job abroad first looks like the more balanced path, because it can build your skills, network, and financial base. "
             "After returning to India, starting a business gradually is likely to be more practical than taking on a large business risk immediately."
+            + (
+                " Once income becomes stable, it can also support savings, although the initial relocation and living costs should be budgeted carefully."
+                if wealth else ""
+            )
         )
     if foreign and education and career and wealth:
         return (
