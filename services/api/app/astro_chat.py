@@ -946,6 +946,16 @@ def _question_domain_signal_scores(question: str, topics: tuple[str, ...] | None
                 scores[domain] += 1
         scores[domain] = min(scores[domain], 6)
 
+    # Savings and financial-planning words are often a supporting clause of a
+    # larger question (for example, career *and* savings after study abroad),
+    # not the primary subject. Give that explicit clause enough weight to stay
+    # in the semantic plan instead of relying on a primary-domain recogniser.
+    if any(_question_keyword_matches(text, keyword) for keyword in (
+        "saving", "savings", "income", "financial", "finance", "finances",
+        "paisa", "aamdani", "bachat", "आय", "बचत", "वित्तीय",
+    )):
+        scores["wealth"] += 3
+
     recognisers: tuple[tuple[str, Any], ...] = (
         ("health", _is_health_question),
         ("legal", _is_legal_subject_question),
