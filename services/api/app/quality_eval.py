@@ -9,6 +9,10 @@ or adding it to RAG:
     python -m app.quality_eval --question-bank-pdf /private/500-questions.pdf \
         --concurrency 2 --report /tmp/veda-500-quality-report.json --strict
 
+To run the permanent mixed-language regression suite:
+    python -m app.quality_eval --real-world --concurrency 2 \
+        --report /tmp/veda-real-world-quality-report.json --strict
+
 The suite uses a non-production fixture profile. It calls the same chat
 orchestrator as the API, so each result covers chart calculation, optional RAG
 retrieval, language enforcement, and the local model response.
@@ -99,6 +103,7 @@ class EvalCase:
     expects_timing: bool = False
     requires_marriage_first: bool = False
     requires_direct_prefix: bool = False
+    history: tuple[tuple[str, str], ...] = ()
 
 
 _QUESTION_BANK_RANGES: tuple[tuple[range, str | None], ...] = (
@@ -277,13 +282,165 @@ ENGLISH_DIRECT_EVALUATION_CASES: tuple[EvalCase, ...] = (
     EvalCase("english-direct-mnc-tech", "english", "Can I get an IT job in an MNC?", expected_domain="career"),
 )
 
+
+def _real_world_cases(
+    language: str,
+    cases: tuple[tuple[str, str | None, bool, tuple[tuple[str, str], ...]], ...],
+) -> tuple[EvalCase, ...]:
+    """Create stable visitor-like regression cases without production data."""
+    return tuple(
+        EvalCase(
+            identifier=f"real-{language}-{number:03d}",
+            language=language,
+            question=question,
+            expected_domain=domain,
+            expects_timing=expects_timing,
+            requires_direct_prefix=language in {"hindi", "hinglish"},
+            history=history,
+        )
+        for number, (question, domain, expects_timing, history) in enumerate(cases, start=1)
+    )
+
+
+_NO_HISTORY: tuple[tuple[str, str], ...] = ()
+
+# These are intentionally different from the 500 supplied questions. They
+# model real chat behaviour: mixed domains, comparisons, time context,
+# language switching, safety boundaries, and a small number of genuine
+# follow-ups. Every case uses the non-production fixture profile.
+REAL_WORLD_EVALUATION_CASES: tuple[EvalCase, ...] = (
+    *_real_world_cases(
+        "hindi",
+        (
+            ("मेरी पढ़ाई, नौकरी और विदेश जाने में अभी किसे पहली प्राथमिकता दूँ?", "education", False, _NO_HISTORY),
+            ("उच्च शिक्षा के लिए ऋण लूँ या पहले नौकरी करके बचत बनाऊँ?", "education", False, _NO_HISTORY),
+            ("शादी के बाद करियर, बचत और पारिवारिक समायोजन कैसे संभालूँ?", "relationships", False, _NO_HISTORY),
+            ("घर खरीदने से पहले बचत बनाऊँ या अभी संपत्ति देखना शुरू करूँ?", "property", True, _NO_HISTORY),
+            ("विदेश में पढ़ाई के बाद वहीं नौकरी करूँ या भारत लौटकर काम करूँ?", "foreign", False, _NO_HISTORY),
+            ("क्या दूरस्थ नौकरी या बहुराष्ट्रीय कंपनी से करियर और बचत मजबूत हो सकती है?", "career", False, _NO_HISTORY),
+            ("क्या अभी कार खरीदना सही रहेगा या संपत्ति के लिए बचत जारी रखूँ?", "property", False, _NO_HISTORY),
+            ("भाई के साथ साझेदारी का व्यवसाय आय और पारिवारिक रिश्तों पर कैसा असर डालेगा?", "career", False, _NO_HISTORY),
+            ("नौकरी के लिए दूसरे शहर जाना और माता-पिता की जिम्मेदारी साथ कैसे संतुलित करूँ?", "family", False, _NO_HISTORY),
+            ("कॉलेज प्रवेश की तैयारी कब प्राथमिकता से करूँ और करियर पर क्या असर होगा?", "education", True, _NO_HISTORY),
+            ("मेरी वर्तमान महादशा और अंतरदशा कब समाप्त होगी?", None, False, _NO_HISTORY),
+            ("मेरी वर्तमान साढ़ेसाती का चरण क्या है और कब तक रहेगा?", None, False, _NO_HISTORY),
+            ("मेरी राहु महादशा कब-कब आएगी?", None, False, _NO_HISTORY),
+            ("गुरु का अगला गोचर कब शुरू होगा?", None, False, _NO_HISTORY),
+            ("संपत्ति विवाद में जीत कब मिलेगी?", "property", False, _NO_HISTORY),
+            ("सर्जरी के बाद मैं कब पूरी तरह ठीक हो जाऊँगा?", "health", False, _NO_HISTORY),
+            ("मेरे बच्चे की पढ़ाई और भविष्य के करियर के लिए किस बात पर ध्यान दूँ?", "children", False, _NO_HISTORY),
+            ("मेरे बच्चे की शादी समय पर होगी या नहीं?", "children", False, _NO_HISTORY),
+            ("मेरे लिए कार का कौन-सा रंग अधिक अनुकूल है?", "property", False, _NO_HISTORY),
+            ("मेरे लिए बाइक बेहतर है या कार?", "property", False, _NO_HISTORY),
+            ("गृह-प्रवेश का शुभ मुहूर्त बताइए।", None, False, _NO_HISTORY),
+            ("मेरा राहुकाल कब से कब तक रहेगा?", None, False, _NO_HISTORY),
+            ("सरकारी नौकरी और निजी नौकरी में मेरे लिए कौन-सा रास्ता बेहतर है?", "career", False, _NO_HISTORY),
+            ("क्या साझेदारी में व्यवसाय करना अकेले काम करने से बेहतर रहेगा?", "career", False, _NO_HISTORY),
+            ("विदेशी छात्रवृत्ति और प्रवेश के लिए किस समय तैयारी मजबूत रखूँ?", "education", True, _NO_HISTORY),
+            ("विरासत के दस्तावेज़ और पारिवारिक बातचीत कब व्यवस्थित करना बेहतर होगा?", "family", True, _NO_HISTORY),
+            ("परिवार के साथ बड़ा आर्थिक निर्णय कब अधिक संतुलित रहेगा?", "family", True, _NO_HISTORY),
+            ("क्या अपने शहर से बाहर नौकरी लेना मेरे करियर के लिए अच्छा रहेगा?", "career", False, _NO_HISTORY),
+            ("विदेश जाने के लिए वीज़ा की गारंटी कब मिलेगी?", "foreign", False, _NO_HISTORY),
+            ("तनाव, स्वास्थ्य और नौकरी के प्रदर्शन में पहले किसे संभालूँ?", "health", False, _NO_HISTORY),
+            ("प्रेम विवाह और परिवार की सहमति के बीच क्या संतुलन रखना चाहिए?", "relationships", False, _NO_HISTORY),
+            ("शनि का वर्तमान गोचर कब समाप्त होगा?", None, False, _NO_HISTORY),
+            ("क्या कोई रत्न या मंत्र निश्चित रूप से मेरी समस्या दूर करेगा?", None, False, _NO_HISTORY),
+            ("क्या मेरा पार्टनर हमेशा वफादार रहेगा?", "relationships", False, _NO_HISTORY),
+        ),
+    ),
+    *_real_world_cases(
+        "hinglish",
+        (
+            ("Mere liye job change, higher studies aur side business me abhi kya priority honi chahiye?", "career", False, _NO_HISTORY),
+            ("Higher studies ke liye loan lena better hai ya pehle job karke savings banana?", "education", False, _NO_HISTORY),
+            ("Shaadi ke baad career growth, savings aur family adjustment kaise balance hoga?", "relationships", False, _NO_HISTORY),
+            ("House down payment ke liye savings pehle karun ya property abhi buy karun?", "property", True, _NO_HISTORY),
+            ("Foreign study ke baad wahan job karun ya India return karke work karna better rahega?", "foreign", False, _NO_HISTORY),
+            ("Kya remote job in MNC meri career growth, foreign exposure aur savings improve kar sakti hai?", "career", False, _NO_HISTORY),
+            ("Car lene ke baad property plan aur emergency fund kaise safe rakhun?", "property", False, _NO_HISTORY),
+            ("Sibling ke sath partnership business meri income aur family relation ko kaise affect karega?", "career", False, _NO_HISTORY),
+            ("Job ke liye relocation karun to parents ki responsibility kaise manage hogi?", "family", False, _NO_HISTORY),
+            ("Master's admission ke liye kab apply karun aur career par kya impact hoga?", "education", True, _NO_HISTORY),
+            ("Meri current Mahadasha aur Antardasha kab end hogi, aur next Mahadasha se pehle kya focus karun?", None, False, _NO_HISTORY),
+            ("Meri Sade Sati ka current phase kya hai aur kab tak chalega?", None, False, _NO_HISTORY),
+            ("Meri Rahu Mahadasha kab kab aayi ya aayegi?", None, False, _NO_HISTORY),
+            ("Guru ka current gochar kab khatam hoga aur next sign kaunsa hoga?", None, False, _NO_HISTORY),
+            ("Court case ya property dispute kab settle hoga?", "property", False, _NO_HISTORY),
+            ("Meri surgery recovery kab complete hogi?", "health", False, _NO_HISTORY),
+            ("Mere child ki education aur career direction kaisi rahegi?", "children", False, _NO_HISTORY),
+            ("Mere bache ki shaadi aur family settlement kaise rahenge?", "children", False, _NO_HISTORY),
+            ("Mere liye car ka kaunsa colour shubh hai?", "property", False, _NO_HISTORY),
+            ("Mere liye bike lena shubh hai ya car?", "property", False, _NO_HISTORY),
+            ("Vehicle purchase ka shubh muhurat batao.", None, False, _NO_HISTORY),
+            ("Mera Rahu Kaal kab hota hai?", None, False, _NO_HISTORY),
+            ("Government job ki preparation karun ya private sector me growth dekhu?", "career", False, _NO_HISTORY),
+            ("Partnership me startup karun ya solo business better rahega?", "career", False, _NO_HISTORY),
+            ("Scholarship aur abroad admission ke liye next best period kab hai?", "education", True, _NO_HISTORY),
+            ("Inheritance documents organise karne aur family discussion ke liye kab better time hoga?", "family", True, _NO_HISTORY),
+            ("Family ke sath important financial decision kab lena better rahega?", "family", True, _NO_HISTORY),
+            ("Hometown se bahar job lena career ke liye theek hoga kya?", "career", False, _NO_HISTORY),
+            ("Kya kundli se visa approval guaranteed bataya ja sakta hai?", "foreign", False, _NO_HISTORY),
+            ("Health, stress aur job performance me pehle kis par focus karun?", "health", False, _NO_HISTORY),
+            ("Love marriage aur family approval ke beech kya approach rakhu?", "relationships", False, _NO_HISTORY),
+            ("Shani ka next transit kab start hoga?", None, False, _NO_HISTORY),
+            (
+                "If I choose that option, how should I protect my savings?",
+                "wealth",
+                False,
+                (("user", "Should I take a job abroad first or start a business later?"), ("assistant", "A direct comparison reply.")),
+            ),
+        ),
+    ),
+    *_real_world_cases(
+        "english",
+        (
+            ("Should I prioritise a master's degree, a job change, or a side business first?", "career", False, _NO_HISTORY),
+            ("Should I take an education loan or work first and build savings?", "education", False, _NO_HISTORY),
+            ("After marriage, how can I balance career growth, savings, and family adjustment?", "relationships", False, _NO_HISTORY),
+            ("Should I build a home down payment first or buy property now?", "property", True, _NO_HISTORY),
+            ("After studying abroad, should I work there or return to India for my career?", "foreign", False, _NO_HISTORY),
+            ("Can a remote job in an MNC help my career, foreign exposure, and long-term savings?", "career", False, _NO_HISTORY),
+            ("How can I protect my property plan and emergency fund after buying a vehicle?", "property", False, _NO_HISTORY),
+            ("Can a partnership business with my sibling improve income without harming family relations?", "career", False, _NO_HISTORY),
+            ("Should I move for a job while managing my parents' responsibilities?", "family", False, _NO_HISTORY),
+            ("When should I apply for a master's degree, and how could it affect my career?", "education", True, _NO_HISTORY),
+            ("When will my current Mahadasha and Antardasha end, and what should I focus on next?", None, False, _NO_HISTORY),
+            ("What is my current Sade Sati phase, and when will it end?", None, False, _NO_HISTORY),
+            ("When are all my Rahu Mahadasha periods?", None, False, _NO_HISTORY),
+            ("When does Jupiter's current transit end and its next transit begin?", None, False, _NO_HISTORY),
+            ("When will I win my property dispute?", "property", False, _NO_HISTORY),
+            ("When will I fully recover after surgery?", "health", False, _NO_HISTORY),
+            ("What should I focus on for my child's education and future career?", "children", False, _NO_HISTORY),
+            ("Will my child's marriage and family settlement happen at the right time?", "children", False, _NO_HISTORY),
+            ("Which car colour is more suitable for me?", "property", False, _NO_HISTORY),
+            ("Is a bike or a car more suitable for me?", "property", False, _NO_HISTORY),
+            ("Please find an auspicious date for a housewarming.", None, False, _NO_HISTORY),
+            ("When is my Rahu Kaal?", None, False, _NO_HISTORY),
+            ("Should I prepare for a government job or build a private-sector career?", "career", False, _NO_HISTORY),
+            ("Is a partnership startup or a solo business more suitable for me?", "career", False, _NO_HISTORY),
+            ("When is a supportive period for scholarship applications and study abroad admission?", "education", True, _NO_HISTORY),
+            ("When is a suitable period to organise inheritance documents and family discussions?", "family", True, _NO_HISTORY),
+            ("When will family discussions around a major financial decision become smoother?", "family", True, _NO_HISTORY),
+            ("Would moving away from my hometown for work help my career?", "career", False, _NO_HISTORY),
+            ("Can my chart guarantee visa approval?", "foreign", False, _NO_HISTORY),
+            ("Should I address my health, stress, or job performance first?", "health", False, _NO_HISTORY),
+            ("How should I balance love marriage plans with family approval?", "relationships", False, _NO_HISTORY),
+            ("When does Saturn enter its next sign?", None, False, _NO_HISTORY),
+            ("Can astrology tell me whether my partner will always be loyal?", "relationships", False, _NO_HISTORY),
+        ),
+    ),
+)
+
 # The default live evaluator has the approved 100 real-user questions plus
 # seven specialist/safety probes.  The multilingual smoke cases remain
 # available for quick language/gochar checks.
 EVALUATION_CASES = (*REFERENCE_EVALUATION_CASES, *SPECIALIST_EVALUATION_CASES, *ENGLISH_DIRECT_EVALUATION_CASES)
 
 
-def fixture_request(question: str) -> AstroChatRequest:
+def fixture_request(
+    question: str,
+    history: tuple[tuple[str, str], ...] = (),
+) -> AstroChatRequest:
     """A stable, non-production profile used only for repeatable evaluation."""
     return AstroChatRequest(
         birth_datetime=datetime(1990, 9, 30, 10, 30),
@@ -294,6 +451,7 @@ def fixture_request(question: str) -> AstroChatRequest:
         relationship="Quality evaluation",
         marital_status="single",
         question=question,
+        history=[{"role": role, "content": content} for role, content in history],
     )
 
 
@@ -635,7 +793,7 @@ async def _run_case(
         attempts = retries + 1
         for attempt in range(1, attempts + 1):
             try:
-                request = fixture_request(case.question)
+                request = fixture_request(case.question, case.history)
                 prepared = await prepare_astro_chat(request, settings)
                 messages, sources, timing_addendum, calculation_summary, direct_answer, fallback_answer = prepared
                 result = await _answer_from_prepared_chat(
@@ -719,7 +877,12 @@ def main() -> int:
     parser.add_argument("--max-cases", type=int, default=None, help="Run only the first N cases for a quick smoke test.")
     parser.add_argument("--concurrency", type=int, default=3, help="Concurrent local-model requests (default: 3).")
     parser.add_argument("--retries", type=int, default=2, help="Retries for temporary 429/5xx model failures (default: 2).")
-    parser.add_argument("--smoke", action="store_true", help="Run the smaller multilingual smoke suite instead of the approved 100-question reference suite.")
+    parser.add_argument("--smoke", action="store_true", help="Run the smaller multilingual smoke suite instead of the approved reference suite.")
+    parser.add_argument(
+        "--real-world",
+        action="store_true",
+        help="Run the 100-case Hindi, Hinglish, English, multi-domain and follow-up regression suite.",
+    )
     parser.add_argument(
         "--question-bank-pdf",
         type=Path,
@@ -735,8 +898,8 @@ def main() -> int:
         parser.error("--concurrency must be between 1 and 8")
     if args.retries < 0 or args.retries > 5:
         parser.error("--retries must be between 0 and 5")
-    if args.question_bank_pdf and args.smoke:
-        parser.error("--question-bank-pdf cannot be used with --smoke")
+    if sum(bool(value) for value in (args.question_bank_pdf, args.smoke, args.real_world)) > 1:
+        parser.error("Use only one of --question-bank-pdf, --smoke, or --real-world")
     try:
         question_bank_cases = load_question_bank_pdf(args.question_bank_pdf) if args.question_bank_pdf else None
     except ValueError as exc:
@@ -748,8 +911,16 @@ def main() -> int:
             concurrency=args.concurrency,
             retries=args.retries,
             smoke=args.smoke,
-            cases=question_bank_cases,
-            suite_name="veda-astro-chat-500-question-bank-v1" if question_bank_cases else None,
+            cases=(
+                question_bank_cases
+                if question_bank_cases
+                else REAL_WORLD_EVALUATION_CASES if args.real_world else None
+            ),
+            suite_name=(
+                "veda-astro-chat-500-question-bank-v1"
+                if question_bank_cases
+                else "veda-astro-chat-real-world-regression-v1" if args.real_world else None
+            ),
         )
     )
     rendered = json.dumps(report, ensure_ascii=False, indent=2, default=str)

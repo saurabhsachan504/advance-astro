@@ -3,6 +3,7 @@ from fastapi import HTTPException
 from app.quality_eval import (
     EVALUATION_CASES,
     ENGLISH_DIRECT_EVALUATION_CASES,
+    REAL_WORLD_EVALUATION_CASES,
     SMOKE_EVALUATION_CASES,
     SPECIALIST_EVALUATION_CASES,
     EvalCase,
@@ -22,6 +23,17 @@ def test_quality_suite_uses_every_approved_reference_question_and_keeps_smoke_co
     assert len(ENGLISH_DIRECT_EVALUATION_CASES) == 8
     assert len(SMOKE_EVALUATION_CASES) == 36
     assert {case.language for case in SMOKE_EVALUATION_CASES} == {"hindi", "hinglish", "english"}
+
+
+def test_real_world_regression_suite_has_one_hundred_multilingual_cases_and_followup_coverage():
+    assert len(REAL_WORLD_EVALUATION_CASES) == 100
+    assert {case.language for case in REAL_WORLD_EVALUATION_CASES} == {"hindi", "hinglish", "english"}
+    assert sum(case.language == "hindi" for case in REAL_WORLD_EVALUATION_CASES) == 34
+    assert sum(case.language == "hinglish" for case in REAL_WORLD_EVALUATION_CASES) == 33
+    assert sum(case.language == "english" for case in REAL_WORLD_EVALUATION_CASES) == 33
+    assert all(case.requires_direct_prefix for case in REAL_WORLD_EVALUATION_CASES if case.language != "english")
+    assert any(case.history for case in REAL_WORLD_EVALUATION_CASES)
+    assert sum(case.expects_timing for case in REAL_WORLD_EVALUATION_CASES) >= 12
 
 
 def test_500_question_bank_parser_keeps_all_numbered_questions_and_batch_domains():
