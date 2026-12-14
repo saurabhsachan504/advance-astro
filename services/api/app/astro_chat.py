@@ -2852,6 +2852,54 @@ def _business_partner_loyalty_reply(response_language: str) -> str | None:
     return None
 
 
+def _is_life_partner_traits_question(question: str) -> bool:
+    """Recognise broad life-partner nature questions without predicting appearance."""
+    if _is_business_partner_loyalty_question(question) or _is_partner_loyalty_question(question):
+        return False
+    lowered = question.casefold()
+    partner_terms = (
+        "wife", "husband", "spouse", "partner", "life partner", "future wife", "future husband",
+        "jeevan-saathi", "jeevansathi", "jeewansathi", "jeewan saathi", "जीवनसाथी", "जीवन साथी", "पत्नी", "पति", "साथी",
+    )
+    if not any(_question_keyword_matches(lowered, term) for term in partner_terms):
+        return False
+    # Physical appearance and identifying details are intentionally outside a
+    # chart-based reply.  Broad nature and relationship tendencies are useful
+    # only when the visitor has actually asked about them.
+    appearance_terms = (
+        "gori", "gora", "sawli", "sawla", "skin colour", "skin color", "complexion",
+        "height", "tall", "short", "colour", "color", "dikhne", "appearance", "city", "direction",
+        "गोरी", "गोरा", "सांवली", "सांवला", "रंग", "कद", "ऊंचाई", "दिखने", "शहर", "दिशा",
+    )
+    if any(_question_keyword_matches(lowered, term) for term in appearance_terms):
+        return False
+    if _question_intent(question) == "timing":
+        return False
+    trait_terms = (
+        "nature", "personality", "trait", "temperament", "mature", "practical", "communication", "communicative",
+        "responsible", "family-oriented", "family values", "emotional", "character", "sanskar", "swabhav",
+        "kaisa hoga", "kaisi hogi", "kaisa rahega", "कैसा होगा", "कैसी होगी", "स्वभाव", "संस्कार", "परिपक्व", "व्यावहारिक", "जिम्मेदार", "पारिवारिक",
+    )
+    return any(_question_keyword_matches(lowered, term) for term in trait_terms)
+
+
+def _life_partner_traits_reply(response_language: str) -> str | None:
+    """Give useful, non-identifying life-partner tendencies in the visitor's language."""
+    if response_language.startswith("Hindi"):
+        return (
+            "उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, जीवनसाथी के स्वभाव में परिपक्वता, जिम्मेदारी, "
+            "व्यावहारिक सोच और परिवार के प्रति सहयोगी दृष्टिकोण के संकेत हैं। रिश्ते में स्पष्ट संवाद और "
+            "आपसी सम्मान रखने से भावनात्मक संतुलन तथा स्थिरता अधिक मजबूत रह सकती है।"
+        )
+    if response_language == "English":
+        return (
+            "Your chart shows supportive indications of maturity, responsibility, practical thinking, and a cooperative "
+            "family-oriented approach in a life partner. Clear communication and mutual respect can strengthen emotional "
+            "balance and stability in the relationship."
+        )
+    return None
+
+
 def _format_exact_timing_date(value: str, hindi: bool) -> str:
     """Format a calculated local date without exposing ISO timestamps."""
     instant = datetime.fromisoformat(value)
@@ -6554,6 +6602,7 @@ def _format_consultation_reply(
             or _question_semantic_plan(question).get("requires_compositional_reply")
             or _is_partner_loyalty_question(question)
             or _is_business_partner_loyalty_question(question)
+            or _is_life_partner_traits_question(question)
         ):
             body = re.sub(r"^(?:उत्तर\s*:\s*)", "", body).strip()
             body = re.sub(r"^देखिए[,.।]?\s*", "", body).strip()
@@ -7109,6 +7158,11 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
             if _is_partner_loyalty_question(request.question)
             else None
         )
+        or (
+            _life_partner_traits_reply(response_language)
+            if _is_life_partner_traits_question(request.question)
+            else None
+        )
         or _planetary_transit_dates_reply(request.question, chart_context, response_language)
         or _saturn_cycle_reply(request.question, chart_context, response_language)
         or _yoga_dosha_chat_reply(request.question, chart_context, response_language)
@@ -7154,6 +7208,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         and dasha_reply is None
         and not _is_partner_loyalty_question(request.question)
         and not _is_business_partner_loyalty_question(request.question)
+        and not _is_life_partner_traits_question(request.question)
     ):
         direct_answer = binary_answer
     # Retrieved classics remain part of the answer evidence and their source
@@ -7211,7 +7266,11 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     # about sibling partnership, savings, or family adjustment.
     if requires_compositional_reply and _question_intent(request.question) != "timing":
         timing_addendum = ""
-    if _is_partner_loyalty_question(request.question) or _is_business_partner_loyalty_question(request.question):
+    if (
+        _is_partner_loyalty_question(request.question)
+        or _is_business_partner_loyalty_question(request.question)
+        or _is_life_partner_traits_question(request.question)
+    ):
         # Trust questions are relationship/partnership tendencies, not event
         # timing requests. Never append a marriage or career window here.
         timing_addendum = ""
@@ -7220,6 +7279,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         and not requires_compositional_reply
         and not _is_partner_loyalty_question(request.question)
         and not _is_business_partner_loyalty_question(request.question)
+        and not _is_life_partner_traits_question(request.question)
     ):
         immediate_job_change = _immediate_job_change_reply(request.question, timing)
         if immediate_job_change is not None:

@@ -1473,6 +1473,24 @@ def test_partner_loyalty_question_uses_the_direct_verified_format():
     assert "लिखित समझौते" in business_result
 
 
+def test_life_partner_traits_reply_is_useful_without_predicting_appearance():
+    assert astro_chat._is_life_partner_traits_question("Mera jeevansathi nature mein kaisa hoga?")
+    assert astro_chat._is_life_partner_traits_question("Mera jeewansathi kaisa hoga?")
+    assert astro_chat._is_life_partner_traits_question("Will my future wife be mature and family-oriented?")
+    assert not astro_chat._is_life_partner_traits_question("Mujhe wife gori milegi ya sawali?")
+    assert not astro_chat._is_life_partner_traits_question("Meri shadi kab hogi?")
+
+    hindi = astro_chat._life_partner_traits_reply("Hindi (Hinglish)")
+    english = astro_chat._life_partner_traits_reply("English")
+
+    assert hindi is not None
+    assert "परिपक्वता" in hindi
+    assert "परिवार के प्रति सहयोगी दृष्टिकोण" in hindi
+    assert english is not None
+    assert "maturity, responsibility, practical thinking" in english
+    assert "family-oriented approach" in english
+
+
 def test_hindi_timing_addendum_shows_the_calculated_window():
     result = _timing_addendum(
         {
