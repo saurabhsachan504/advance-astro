@@ -459,7 +459,7 @@ _QUESTION_NORMALISATION_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\b(?:chnge|chage)\b", re.IGNORECASE), "change"),
     (re.compile(r"\b(?:mahadsa|mahadasha)\b", re.IGNORECASE), "mahadasha"),
     (re.compile(r"\b(?:antardasa|antardasha)\b", re.IGNORECASE), "antardasha"),
-    (re.compile(r"\b(?:saade\s*saati|sadhe\s*saati|sadde\s*sati)\b", re.IGNORECASE), "sade sati"),
+    (re.compile(r"\b(?:sade\s*saati|saade\s*saati|sadhe\s*saati|sadde\s*sati)\b", re.IGNORECASE), "sade sati"),
     (re.compile(r"\brahu\s+kal\b", re.IGNORECASE), "rahu kaal"),
     (re.compile(r"\bkha\s+mil(?:ega|ga|sakta(?:\s+hai)?)\b", re.IGNORECASE), "kahan milega"),
     (re.compile(r"\bmil(?:ega|ga)\b", re.IGNORECASE), "milega"),
@@ -884,7 +884,7 @@ def _question_intent_components(question: str) -> tuple[str, ...]:
     job must not be reduced to travel alone; similarly, a job-versus-business
     question is a comparison rather than a generic yes/no business question.
     """
-    text = question.casefold()
+    text = _normalise_question_for_understanding(question).casefold()
     components: list[str] = []
 
     if _is_job_vs_business_question(question):
@@ -900,7 +900,8 @@ def _question_intent_components(question: str) -> tuple[str, ...]:
     has_study_to_work_sequence = any(term in text for term in (
         "study ke baad", "padhai ke baad", "education ke baad", "after study", "after education",
         "after studying", "after completing my studies", "after completing studies", "after graduation",
-        "post-study", "post study", "padhai puri", "study complete",
+        "after foreign study", "after foreign studies", "after my foreign study", "after studying abroad",
+        "foreign study ke baad", "videsh me padhai ke baad", "post-study", "post study", "padhai puri", "study complete",
     ))
     if has_foreign and has_study and has_job and has_study_to_work_sequence:
         components.append("foreign_study_to_job")
@@ -1341,6 +1342,31 @@ def _is_foreign_study_work_location_choice(question: str) -> bool:
     return has_study and has_foreign and has_work and has_return
 
 
+def _is_foreign_study_to_job_sequence(question: str) -> bool:
+    """Recognise a career decision that explicitly follows foreign study.
+
+    This differs from a comparison between overseas work and returning to
+    India. A visitor may simply ask whether changing jobs is the right next
+    step after study abroad; that sequence should not collapse into generic
+    foreign, education, and career clauses.
+    """
+    text = _normalise_question_for_understanding(question).casefold()
+    has_study = any(_question_keyword_matches(text, term) for term in (
+        "study", "studies", "studying", "education", "padhai",
+    ))
+    has_foreign = any(_question_keyword_matches(text, term) for term in (
+        "foreign", "abroad", "overseas", "videsh",
+    ))
+    has_work = any(_question_keyword_matches(text, term) for term in (
+        "job", "work", "career", "employment", "change", "naukri",
+    ))
+    sequence_markers = (
+        "after foreign study", "after foreign studies", "after my foreign study", "after studying abroad",
+        "foreign study ke baad", "videsh me padhai ke baad",
+    )
+    return has_study and has_foreign and has_work and any(marker in text for marker in sequence_markers)
+
+
 def _is_parents_relocation_question(question: str) -> bool:
     """Recognise career relocation questions that also name parental duties."""
     text = question.casefold()
@@ -1378,6 +1404,7 @@ def _compositional_life_reply(
         or _is_vehicle_property_finance_question(question)
         or _is_job_study_business_choice(question)
         or _is_foreign_study_work_location_choice(question)
+        or _is_foreign_study_to_job_sequence(question)
         or _is_parents_relocation_question(question)
         or _is_education_loan_vs_work_question(question)
         or _is_child_academic_question(question)
@@ -1400,6 +1427,8 @@ def _compositional_life_reply(
     if _is_job_study_business_choice(question):
         domains.update({"career", "education"})
     if _is_foreign_study_work_location_choice(question):
+        domains.update({"foreign", "education", "career"})
+    if _is_foreign_study_to_job_sequence(question):
         domains.update({"foreign", "education", "career"})
     if _is_parents_relocation_question(question):
         domains.update({"career", "family", "foreign"})
@@ -1445,6 +1474,7 @@ def _compositional_life_reply(
     binary_question = _is_binary_life_question(question)
     job_study_business_choice = _is_job_study_business_choice(question)
     foreign_study_work_location_choice = _is_foreign_study_work_location_choice(question)
+    foreign_study_to_job_sequence = _is_foreign_study_to_job_sequence(question)
     parents_relocation = _is_parents_relocation_question(question)
     education_loan_vs_work = _is_education_loan_vs_work_question(question)
     child_academic = _is_child_academic_question(question)
@@ -1488,6 +1518,12 @@ def _compositional_life_reply(
                 prefix
                 + "विदेश में पढ़ाई पूरी करने के बाद वहीं नौकरी का अनुभव लेना पहले अधिक उपयोगी दिखता है, क्योंकि उससे कौशल, नेटवर्क और आर्थिक आधार बन सकता है। "
                 "भारत लौटकर काम करना तब अधिक संतुलित रहेगा जब परिवार, दीर्घकालिक करियर-भूमिका और बचत-लक्ष्य उस निर्णय के पक्ष में हों; शुरुआत में रहने और स्थान-परिवर्तन के खर्च का अलग बजट रखें।"
+            )
+        if foreign_study_to_job_sequence:
+            return (
+                prefix
+                + "विदेश में पढ़ाई और आवश्यक कौशल पूरे करने को पहले रखें। उसके बाद नौकरी बदलना तभी अधिक संतुलित रहेगा "
+                "जब नया पद आपके दीर्घकालिक करियर और आय की स्थिरता को स्पष्ट रूप से बेहतर बनाए; केवल तात्कालिक लाभ के लिए जल्दबाज़ी न करें।"
             )
         if parents_relocation:
             return (
@@ -1613,6 +1649,11 @@ def _compositional_life_reply(
         return (
             "After studying abroad, gaining work experience there first looks more useful because it can strengthen your skills, network, career base, job prospects, and finances. "
             "Returning to India is likely to be the more balanced choice when family priorities, the long-term career role you want, and savings goals support it; budget separately for initial living and relocation costs."
+        )
+    if foreign_study_to_job_sequence:
+        return (
+            "Complete the foreign-study phase and build the relevant skills first. "
+            "A job change is more balanced when the new role clearly strengthens your long-term career path and stable income; do not rush the move for a short-term gain alone."
         )
     if parents_relocation:
         return (
@@ -2753,6 +2794,8 @@ def _is_pet_companion_question(question: str) -> bool:
 
 def _is_relationship_subject_question(question: str) -> bool:
     text = question.casefold()
+    if any(_question_keyword_matches(text, term) for term in ("jeevansathi", "jeewansathi", "jeewan saathi")):
+        return True
     relationship_terms = (
         "marriage", "marry", "married", "getting married", "wedding", "shaadi", "shadi", "vivah", "relationship", "partner", "spouse", "dating", "in-law", "sasural",
         "life partner", "jeevan-saathi", "rishta", "love", "pyaar", "vivah bhav", "7th house", "विवाह", "शादी", "रिश्ता", "जीवनसाथी", "ससुराल", "प्यार", "विवाह भाव",

@@ -43,7 +43,27 @@ def test_question_normaliser_preserves_raw_text_but_repairs_safe_hinglish_typos_
     assert astro_chat._question_keyword_matches(raw_question, "marriage")
     assert astro_chat._relationship_question_kind(normalised) == "marriage_type"
     assert astro_chat._question_semantic_plan(normalised)["primary_domain"] == "relationships"
+    meeting_question = astro_chat._normalise_question_for_understanding("mera jeewansathi kha milga")
+    assert meeting_question == "mera jeevansathi kahan milega"
+    assert astro_chat._is_relationship_subject_question(meeting_question)
+    assert astro_chat._relationship_question_kind(meeting_question) == "meeting_context"
+    saturn_question = astro_chat._normalise_question_for_understanding("meri sade saati kab khatm hogi")
+    assert saturn_question == "meri sade sati kab khatm hogi"
+    assert astro_chat._asks_saturn_cycle(saturn_question)
+    assert astro_chat._needs_transit(saturn_question)
     assert astro_chat._normalise_question_for_understanding("Kanpur, 16-12-2026") == "Kanpur, 16-12-2026"
+
+
+def test_typo_normaliser_preserves_foreign_study_to_job_sequence_for_direct_reply():
+    raw_question = "Should I chnge my job after foriegn study?"
+    question = astro_chat._normalise_question_for_understanding(raw_question)
+    plan = astro_chat._question_semantic_plan(question)
+    answer = astro_chat._compositional_life_reply(question, {"semantic_plan": plan}, "English")
+
+    assert question == "Should I change my job after foreign study?"
+    assert "foreign_study_to_job" in plan["components"]
+    assert astro_chat._is_foreign_study_to_job_sequence(question)
+    assert answer is not None and answer.startswith("Complete the foreign-study phase")
 
 
 def test_muhurat_question_requests_location_and_date_range_in_both_languages():
