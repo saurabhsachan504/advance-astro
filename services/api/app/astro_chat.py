@@ -3041,7 +3041,7 @@ def _relationship_question_kind(question: str) -> str | None:
         "milenge", "mil sak", "kahan mil", "kaise mil", "mulaqat", "पहली मुलाकात", "पहचान", "अजनबी", "कहाँ मिल", "कैसे मिल",
     )):
         return "meeting_context"
-    if any(_question_keyword_matches(text, term) for term in ("sasural", "in-law", "in laws", "mayke", "ससुराल", "मायके")):
+    if any(_question_keyword_matches(text, term) for term in ("sasural", "in-law", "in-laws", "in laws", "mayke", "ससुराल", "मायके")):
         return "inlaws"
     if any(_question_keyword_matches(text, term) for term in (
         "conflict", "fight", "argument", "ego", "bonding", "compatibility", "married life", "jhagda", "मनमुटाव", "झगड़ा", "अहं",
