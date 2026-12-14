@@ -2975,6 +2975,167 @@ def _future_partner_relationship_guidance_reply(response_language: str) -> str |
     return None
 
 
+def _relationship_question_kind(question: str) -> str | None:
+    """Classify common marriage questions that need more than a generic relationship reply."""
+    text = question.casefold()
+    if any(_question_keyword_matches(text, term) for term in (
+        "business partner", "startup", "partnership", "sajhedar", "sajhedari", "साझेदार", "साझेदारी",
+    )):
+        return None
+    relationship_specific_terms = (
+        "guna", "gunas", "manglik", "nadi", "bhakoot", "ex", "reconcile", "reconciliation",
+        "second marriage", "remarriage", "divorce", "separation", "तलाक", "पुनर्विवाह",
+    )
+    if not _is_relationship_subject_question(question) and not any(
+        _question_keyword_matches(text, term) for term in relationship_specific_terms
+    ):
+        return None
+    if any(_question_keyword_matches(text, term) for term in (
+        "direction", "city", "shehar", "kahan se", "which city", "where will", "किस दिशा", "किस शहर", "कहाँ से",
+    )):
+        return "partner_location"
+    if any(_question_keyword_matches(text, term) for term in (
+        "guna milan", "gun milan", "kundli matching", "compatibility score", "nadi dosh", "bhakoot", "manglik",
+        "गुण मिलान", "कुंडली मिलान", "नाड़ी दोष", "भकूट", "मांगलिक",
+    )):
+        return "compatibility_matching"
+    if any(_question_keyword_matches(text, term) for term in (
+        "divorce", "separation", "legal separation", "mutual settlement", "talaq", "तलाक", "अलगाव",
+    )):
+        return "separation"
+    if any(_question_keyword_matches(text, term) for term in (
+        "ex", "reconcile", "reconciliation", "come back", "wapas", "वापस", "सुलह",
+    )):
+        return "reconciliation"
+    if any(_question_keyword_matches(text, term) for term in (
+        "second marriage", "remarriage", "do shaadi", "dusri shadi", "दूसरी शादी", "पुनर्विवाह",
+    )):
+        return "second_marriage"
+    if any(_question_keyword_matches(text, term) for term in (
+        "family agree", "family approval", "parents agree", "maan jayegi", "maan jayenge", "consent", "सहमति", "मान जाएगी", "मान जाएंगे",
+    )):
+        return "family_consent"
+    if _is_intercaste_question(question):
+        return "intercaste"
+    if any(_question_keyword_matches(text, term) for term in (
+        "love marriage", "love marrige", "arranged marriage", "arranged marrige", "arranged", "love-cum-arranged", "love or arranged", "prem vivah", "लव मैरिज", "अरेंज मैरिज", "प्रेम विवाह",
+    )):
+        return "marriage_type"
+    if any(_question_keyword_matches(text, term) for term in (
+        "delay", "late marriage", "deri", "rishta toot", "proposal break", "देर", "देरी", "रिश्ता टूट",
+    )):
+        return "marriage_delay"
+    partner_terms = ("spouse", "partner", "wife", "husband", "life partner", "jeevansathi", "जीवनसाथी", "पत्नी", "पति")
+    if any(_question_keyword_matches(text, term) for term in partner_terms):
+        if any(_question_keyword_matches(text, term) for term in (
+            "job", "career", "profession", "business", "government job", "काम", "नौकरी", "करियर", "व्यवसाय",
+        )):
+            return "partner_career"
+        if any(_question_keyword_matches(text, term) for term in (
+            "finance", "financial", "income", "salary", "savings", "well-settled", "paisa", "आय", "कमाई", "बचत", "आर्थिक",
+        )):
+            return "partner_finance"
+    if any(_question_keyword_matches(text, term) for term in (
+        "where meet", "how meet", "first meet", "known person", "stranger", "milenge", "mulaqat", "पहली मुलाकात", "पहचान", "अजनबी",
+    )):
+        return "meeting_context"
+    if any(_question_keyword_matches(text, term) for term in ("sasural", "in-law", "in laws", "mayke", "ससुराल", "मायके")):
+        return "inlaws"
+    if any(_question_keyword_matches(text, term) for term in (
+        "conflict", "fight", "argument", "ego", "bonding", "compatibility", "married life", "jhagda", "मनमुटाव", "झगड़ा", "अहं",
+    )):
+        return "married_life"
+    return None
+
+
+def _relationship_category_reply(question: str, response_language: str) -> str | None:
+    """Render direct, cautious replies for broad marriage and life-partner intents."""
+    if _question_intent(question) == "timing":
+        return None
+    kind = _relationship_question_kind(question)
+    if kind is None:
+        return None
+    if response_language.startswith("Hindi"):
+        replies = {
+            "marriage_type": (
+                "उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, प्रेम और परिवार की भागीदारी—दोनों के संकेतों को साथ लेकर चलने वाला "
+                "love-cum-arranged मार्ग अधिक संतुलित दिखता है। रिश्ते को आगे बढ़ाने में आपसी समझ, परिवार से स्पष्ट बातचीत और सही समय पर निर्णय महत्वपूर्ण रहेंगे।"
+            ),
+            "intercaste": (
+                "उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, अलग सामाजिक या सांस्कृतिक पृष्ठभूमि वाले रिश्ते की संभावना को पूरी तरह नकारा नहीं जा सकता। "
+                "लेकिन परिवार की सहमति, आपसी सम्मान और व्यावहारिक तैयारी रिश्ते की स्थिरता के लिए सबसे महत्वपूर्ण रहेंगे।"
+            ),
+            "family_consent": (
+                "उत्तर: परिवार की सहमति को केवल कुंडली से निश्चित नहीं कहा जा सकता। अपनी पसंद, भविष्य की योजना और जिम्मेदारियों पर शांत व स्पष्ट बातचीत करने से "
+                "समझ बनाने की संभावना बेहतर रहती है; जल्दबाजी या दबाव से बचना अधिक संतुलित रहेगा।"
+            ),
+            "marriage_delay": (
+                "उत्तर: विवाह में देरी को किसी एक दोष या कारण का निश्चित परिणाम नहीं मानना चाहिए। रिश्ते चुनने में स्पष्ट अपेक्षाएँ, सही मिलान, परिवार से संवाद और "
+                "व्यावहारिक तैयारी पर ध्यान रखने से आगे की प्रक्रिया अधिक संतुलित रह सकती है।"
+            ),
+            "partner_career": (
+                "उत्तर: कुंडली से जीवनसाथी की नौकरी, व्यवसाय या पद का निश्चित निष्कर्ष जिम्मेदारी से नहीं दिया जा सकता। "
+                "हाँ, जिम्मेदार, काम के प्रति गंभीर और सहयोगी जीवनसाथी के संकेतों को रिश्ते में व्यावहारिक बातचीत तथा वास्तविक करियर-स्थिति के साथ देखना बेहतर रहेगा।"
+            ),
+            "partner_finance": (
+                "उत्तर: जीवनसाथी की आय या संपत्ति की निश्चित गारंटी कुंडली से नहीं दी जा सकती। रिश्ते के लिए आर्थिक जिम्मेदारी, खर्च-बचत पर खुली बातचीत और "
+                "वास्तविक वित्तीय स्थिति की स्वतंत्र समझ अधिक महत्वपूर्ण रहेगी।"
+            ),
+            "meeting_context": (
+                "उत्तर: जीवनसाथी से परिचय मित्रों, परिवार, पढ़ाई, काम या सामाजिक संपर्क जैसे माध्यमों से बनने की संभावना देखी जा सकती है, "
+                "लेकिन किसी एक व्यक्ति, स्थान या पहली मुलाकात की निश्चित भविष्यवाणी नहीं की जा सकती। परिचय के बाद संवाद और मूल्यों की वास्तविक संगति को प्राथमिकता दें।"
+            ),
+            "partner_location": (
+                "उत्तर: कुंडली से जीवनसाथी का सटीक शहर, दिशा या पता विश्वसनीय रूप से नहीं बताया जा सकता। "
+                "परिचय के माध्यम, आपसी अनुकूलता और रिश्ते की स्थिरता जैसे व्यापक पहलुओं पर ही उपयोगी मार्गदर्शन दिया जा सकता है।"
+            ),
+            "compatibility_matching": (
+                "उत्तर: गुण मिलान, नाड़ी/भकूट या मांगलिक स्थिति का सही आकलन दोनों लोगों की जन्म-तिथि, समय और स्थान से ही किया जा सकता है। "
+                "इसे अंतिम निर्णय नहीं, बल्कि संवाद, मूल्य, सहमति और व्यावहारिक अनुकूलता के साथ देखने वाला एक सहायक संकेत मानें।"
+            ),
+            "inlaws": (
+                "उत्तर: ससुराल और मायके के साथ संतुलन के लिए सीमाएँ, अपेक्षाएँ और जिम्मेदारियाँ शुरुआत से स्पष्ट रखना अधिक सहायक रहेगा। "
+                "धैर्यपूर्ण संवाद और जीवनसाथी के साथ एक साझा दृष्टिकोण रिश्तों में सम्मान व स्थिरता बढ़ा सकता है।"
+            ),
+            "married_life": (
+                "उत्तर: वैवाहिक जीवन में सहयोग और स्थिरता के संकेत संवाद, आपसी सम्मान और अपेक्षाओं के संतुलन से मजबूत होते हैं। "
+                "मतभेद आने पर आरोप के बजाय शांत बातचीत, सीमाओं का सम्मान और जिम्मेदारियों का निष्पक्ष बँटवारा अधिक सहायक रहेगा।"
+            ),
+            "separation": (
+                "उत्तर: अलगाव, तलाक या कानूनी परिणाम को कुंडली से निश्चित नहीं कहा जा सकता। यदि रिश्ते में गंभीर तनाव है, तो सुरक्षित संवाद, "
+                "विश्वसनीय काउंसलिंग और कानूनी मामले में योग्य वकील की सलाह को प्राथमिकता दें।"
+            ),
+            "reconciliation": (
+                "उत्तर: किसी पूर्व साथी के वापस आने या सुलह की गारंटी कुंडली से नहीं दी जा सकती। यदि संवाद सुरक्षित और दोनों की सहमति से हो, "
+                "तो पुराने मुद्दों, सीमाओं और अपेक्षाओं पर ईमानदार बातचीत करके ही आगे का निर्णय लेना अधिक सही रहेगा।"
+            ),
+            "second_marriage": (
+                "उत्तर: दूसरी शादी को कुंडली से निश्चित घटना के रूप में नहीं कहा जा सकता। भविष्य के रिश्ते के बारे में निर्णय लेते समय भावनात्मक तैयारी, "
+                "सहमति, कानूनी स्थिति और दीर्घकालिक अनुकूलता को प्राथमिकता देना अधिक जिम्मेदार तरीका रहेगा।"
+            ),
+        }
+        return replies.get(kind)
+    if response_language == "English":
+        replies = {
+            "marriage_type": "A love-cum-arranged path looks more balanced: allow the relationship and family involvement to develop together. Clear communication, family conversations, and a well-considered commitment will matter most.",
+            "intercaste": "A relationship across different social or cultural backgrounds cannot be ruled out, but family consent, mutual respect, and practical readiness will matter far more for long-term stability.",
+            "family_consent": "A chart cannot guarantee family approval. Calm, clear conversations about your choice, future plans, and responsibilities are more likely to build understanding than pressure or haste.",
+            "marriage_delay": "Marriage delay should not be treated as the fixed result of one defect or factor. Clear expectations, thoughtful matching, family communication, and practical readiness can make the process more balanced.",
+            "partner_career": "A chart cannot responsibly guarantee a future partner's exact job, business, or professional position. Look for responsibility and a cooperative attitude, then verify career circumstances through practical conversations.",
+            "partner_finance": "A chart cannot guarantee a future partner's income or assets. Open conversations about financial responsibility, spending, savings, and the real financial situation are more important for a stable relationship.",
+            "meeting_context": "A partner may be introduced through friends, family, study, work, or social circles, but a chart cannot reliably identify one exact person, place, or first meeting. Prioritise communication and real compatibility after you meet.",
+            "partner_location": "A chart cannot reliably specify a life partner's exact city, direction, or address. It can offer only broader guidance about meeting contexts, compatibility, and relationship stability.",
+            "compatibility_matching": "Accurate Guna Milan, Nadi/Bhakoot, or Manglik matching needs both people's birth date, time, and place. Treat it as one supporting input alongside communication, values, consent, and practical compatibility—not as a final verdict.",
+            "inlaws": "For balanced relations with in-laws and your own family, set expectations, boundaries, and responsibilities clearly from the start. Patience, respectful communication, and a shared approach with your spouse can strengthen stability.",
+            "married_life": "Married-life stability grows through clear communication, mutual respect, and balanced expectations. When conflicts arise, calm discussion, respect for boundaries, and fair sharing of responsibilities are more helpful than blame.",
+            "separation": "A chart cannot responsibly guarantee separation, divorce, or a legal outcome. If the relationship is under serious strain, prioritise safe communication, qualified counselling, and legal advice for any legal matter.",
+            "reconciliation": "A chart cannot guarantee that an ex-partner will return or that reconciliation will happen. If contact is safe and mutual, discuss past issues, boundaries, and expectations honestly before deciding whether to reconnect.",
+            "second_marriage": "A chart cannot responsibly treat a second marriage as a fixed event. Any future relationship decision should prioritise emotional readiness, consent, legal clarity, and long-term compatibility.",
+        }
+        return replies.get(kind)
+    return None
+
+
 def _format_exact_timing_date(value: str, hindi: bool) -> str:
     """Format a calculated local date without exposing ISO timestamps."""
     instant = datetime.fromisoformat(value)
@@ -6688,6 +6849,7 @@ def _format_consultation_reply(
             or _is_life_partner_traits_question(question)
             or _is_life_partner_appearance_question(question)
             or _is_future_partner_relationship_guidance_question(question)
+            or _relationship_question_kind(question) is not None
         ):
             body = re.sub(r"^(?:उत्तर\s*:\s*)", "", body).strip()
             body = re.sub(r"^देखिए[,.।]?\s*", "", body).strip()
@@ -7261,6 +7423,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         or _planetary_transit_dates_reply(request.question, chart_context, response_language)
         or _saturn_cycle_reply(request.question, chart_context, response_language)
         or _yoga_dosha_chat_reply(request.question, chart_context, response_language)
+        or _relationship_category_reply(request.question, response_language)
         # Keep the visitor's exact education objective ahead of broad topic
         # prose. Scholarship/admission questions otherwise often fell through
         # to a generic "study and examinations" answer even though the timing
@@ -7306,6 +7469,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         and not _is_life_partner_traits_question(request.question)
         and not _is_life_partner_appearance_question(request.question)
         and not _is_future_partner_relationship_guidance_question(request.question)
+        and _relationship_question_kind(request.question) is None
     ):
         direct_answer = binary_answer
     # Retrieved classics remain part of the answer evidence and their source
@@ -7369,6 +7533,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         or _is_life_partner_traits_question(request.question)
         or _is_life_partner_appearance_question(request.question)
         or _is_future_partner_relationship_guidance_question(request.question)
+        or _relationship_question_kind(request.question) is not None
     ):
         # Trust questions are relationship/partnership tendencies, not event
         # timing requests. Never append a marriage or career window here.
@@ -7381,6 +7546,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         and not _is_life_partner_traits_question(request.question)
         and not _is_life_partner_appearance_question(request.question)
         and not _is_future_partner_relationship_guidance_question(request.question)
+        and _relationship_question_kind(request.question) is None
     ):
         immediate_job_change = _immediate_job_change_reply(request.question, timing)
         if immediate_job_change is not None:

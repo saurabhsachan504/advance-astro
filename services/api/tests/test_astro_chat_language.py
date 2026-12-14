@@ -1520,6 +1520,37 @@ def test_life_partner_appearance_boundary_and_relationship_guidance_stay_specifi
     assert "divide responsibilities fairly" in english_guidance
 
 
+def test_relationship_category_router_covers_marriage_questions_without_generic_fallbacks():
+    cases = {
+        "meri shadi love marrige ya arranged marrige hogi": "marriage_type",
+        "Kya meri kundali mein inter-caste marriage ke yog hain?": "intercaste",
+        "Meri shaadi mein itni deri kyun ho rahi hai?": "marriage_delay",
+        "Will my family agree to my relationship?": "family_consent",
+        "Will my spouse have a job or business?": "partner_career",
+        "Will my future partner be financially well-settled?": "partner_finance",
+        "Where or how will I meet my life partner?": "meeting_context",
+        "Which city will my spouse come from?": "partner_location",
+        "How many Gunas match between us?": "compatibility_matching",
+        "How will my relationship with in-laws be?": "inlaws",
+        "Will ego and conflicts affect my married life?": "married_life",
+        "Will my marriage end in divorce or separation?": "separation",
+        "Will my ex come back for reconciliation?": "reconciliation",
+        "Do I have a second marriage indication?": "second_marriage",
+    }
+    for question, kind in cases.items():
+        assert astro_chat._relationship_question_kind(question) == kind
+        answer = astro_chat._relationship_category_reply(question, "English")
+        assert answer is not None and len(answer) > 90
+
+    assert astro_chat._relationship_question_kind("Will my business partner make a fair deal?") is None
+    love_answer = astro_chat._relationship_category_reply(
+        "meri shadi love marrige ya arranged marrige hogi", "Hindi (Hinglish)",
+    )
+    boundary = astro_chat._relationship_category_reply("Which city will my spouse come from?", "English")
+    assert love_answer is not None and "love-cum-arranged" in love_answer
+    assert boundary is not None and "cannot reliably specify" in boundary
+
+
 def test_hindi_timing_addendum_shows_the_calculated_window():
     result = _timing_addendum(
         {
