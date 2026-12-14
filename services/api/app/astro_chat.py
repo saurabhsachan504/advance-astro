@@ -1324,6 +1324,7 @@ def _compositional_life_reply(
         or _is_foreign_study_work_location_choice(question)
         or _is_parents_relocation_question(question)
         or _is_education_loan_vs_work_question(question)
+        or _is_child_academic_question(question)
         or "partnership_vs_solo_business" in _question_intent_components(question)
     )
     if not plan.get("requires_compositional_reply") and not protected_priority:
@@ -1347,6 +1348,8 @@ def _compositional_life_reply(
         domains.update({"career", "family", "foreign"})
     if _is_education_loan_vs_work_question(question):
         domains.update({"education", "career", "wealth"})
+    if _is_child_academic_question(question):
+        domains.update({"children", "education", "career"})
     text = question.casefold()
     foreign = "foreign" in domains
     education = "education" in domains
@@ -1385,10 +1388,17 @@ def _compositional_life_reply(
     foreign_study_work_location_choice = _is_foreign_study_work_location_choice(question)
     parents_relocation = _is_parents_relocation_question(question)
     education_loan_vs_work = _is_education_loan_vs_work_question(question)
+    child_academic = _is_child_academic_question(question)
     partnership_vs_solo_business = "partnership_vs_solo_business" in _question_intent_components(question)
 
     if response_language.startswith("Hindi"):
         prefix = "उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, "
+        if child_academic:
+            return (
+                prefix
+                + "बच्चे की पढ़ाई और भविष्य के करियर के लिए नियमित पढ़ाई, उसकी वास्तविक रुचि, कौशल-विकास और सहायक मार्गदर्शन पर ध्यान देना अधिक उपयोगी रहेगा। "
+                "विषय या करियर चुनते समय उसकी क्षमता और रुचि को प्राथमिकता दें, ताकि अनावश्यक दबाव के बजाय स्थिर प्रगति बन सके।"
+            )
         if partnership_vs_solo_business:
             return (
                 prefix
@@ -1507,6 +1517,12 @@ def _compositional_life_reply(
         result = [clauses[item] for item in ("foreign", "education", "career", "wealth", "relationships", "family", "property") if item in domains]
         return prefix + "; ".join(result) + "।" if result else None
 
+    if child_academic:
+        return (
+            "For your child's education and future career, focus on consistent study habits, genuine interests, "
+            "skill development, and supportive guidance. Choose subjects or a career direction around their strengths "
+            "rather than creating unnecessary pressure."
+        )
     if partnership_vs_solo_business:
         return (
             "Starting independently looks more balanced at first because decisions and responsibilities remain under your control. "
@@ -6380,6 +6396,16 @@ def _timing_result_sentence(question: str) -> str:
 def _with_timing_addendum(answer: str, timing_addendum: str, question: str = "") -> str:
     """Append only the verified timing result to a compact visitor answer."""
     if not timing_addendum:
+        return answer
+    # Sade Sati, Dhaiya, Rahu Kaal, and Vimshottari questions already render
+    # their own exact calculated dates. Appending an unrelated event-window
+    # here can turn a Saturn-cycle answer into a misleading career reply.
+    if question and (
+        _asks_saturn_cycle(question)
+        or _asks_daily_rahu_kaal(question)
+        or _asks_rahu_dasha_timeline(question)
+        or _is_exact_dasha_dates_question(question)
+    ):
         return answer
     # Comparisons are decisions, not date requests. Preserve the complete
     # answer instead of adding a generic calculated window that could crowd

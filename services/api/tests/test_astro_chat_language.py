@@ -2236,6 +2236,28 @@ def test_child_academic_question_keeps_the_child_and_education_subjects_visible(
     assert answer is not None and "बच्चे" in answer and "पढ़ाई" in answer and "करियर" in answer
 
 
+def test_child_academic_composer_cannot_fall_back_to_a_generic_study_reply():
+    question = "What should I focus on for my child's education and future career?"
+    answer = astro_chat._compositional_life_reply(
+        question,
+        {"semantic_plan": astro_chat._question_semantic_plan(question)},
+        "English",
+    )
+
+    assert answer is not None and "child" in answer and "education" in answer and "career" in answer
+
+
+def test_saturn_cycle_does_not_receive_an_unrelated_event_timing_addendum():
+    answer = "You are not currently in Sade Sati. The next calculated Sade Sati cycle runs from 8 December 2046 to 2 January 2052."
+    appended = astro_chat._with_timing_addendum(
+        answer,
+        "Based on the calculated dasha period, the strongest window for a new job is from September 2027 to November 2027.",
+        "What is my current Sade Sati phase, and when will it end?",
+    )
+
+    assert appended == answer
+
+
 def test_scholarship_and_admission_timing_has_a_direct_subject_specific_reply():
     answer = astro_chat._focused_timing_reply(
         "विदेशी छात्रवृत्ति और प्रवेश के लिए किस समय तैयारी मजबूत रखूँ?",
