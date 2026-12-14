@@ -2247,6 +2247,25 @@ def test_child_academic_composer_cannot_fall_back_to_a_generic_study_reply():
     assert answer is not None and "child" in answer and "education" in answer and "career" in answer
 
 
+def test_child_marriage_and_settlement_reply_keeps_the_child_subject_visible():
+    question = "Will my child's marriage and family settlement happen at the right time?"
+    answer = astro_chat._compositional_life_reply(
+        question,
+        {"semantic_plan": astro_chat._question_semantic_plan(question)},
+        "English",
+    )
+
+    assert answer is not None and "child's marriage" in answer and "family settlement" in answer
+
+
+def test_visa_guarantee_timing_question_returns_a_boundary_without_an_event_window():
+    question = "विदेश जाने के लिए वीज़ा की गारंटी कब मिलेगी?"
+    answer = astro_chat._sensitive_timing_boundary_reply(question, "Hindi (Devanagari only)")
+
+    assert astro_chat._asks_visa_guarantee(question) is True
+    assert answer is not None and "गारंटी" in answer and "वीज़ा" in answer
+
+
 def test_saturn_cycle_does_not_receive_an_unrelated_event_timing_addendum():
     answer = "You are not currently in Sade Sati. The next calculated Sade Sati cycle runs from 8 December 2046 to 2 January 2052."
     appended = astro_chat._with_timing_addendum(

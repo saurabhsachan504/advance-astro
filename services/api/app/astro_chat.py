@@ -1325,6 +1325,7 @@ def _compositional_life_reply(
         or _is_parents_relocation_question(question)
         or _is_education_loan_vs_work_question(question)
         or _is_child_academic_question(question)
+        or _is_child_marriage_question(question)
         or "partnership_vs_solo_business" in _question_intent_components(question)
     )
     if not plan.get("requires_compositional_reply") and not protected_priority:
@@ -1350,6 +1351,8 @@ def _compositional_life_reply(
         domains.update({"education", "career", "wealth"})
     if _is_child_academic_question(question):
         domains.update({"children", "education", "career"})
+    if _is_child_marriage_question(question):
+        domains.update({"children", "relationships", "family"})
     text = question.casefold()
     foreign = "foreign" in domains
     education = "education" in domains
@@ -1389,6 +1392,7 @@ def _compositional_life_reply(
     parents_relocation = _is_parents_relocation_question(question)
     education_loan_vs_work = _is_education_loan_vs_work_question(question)
     child_academic = _is_child_academic_question(question)
+    child_marriage = _is_child_marriage_question(question)
     partnership_vs_solo_business = "partnership_vs_solo_business" in _question_intent_components(question)
 
     if response_language.startswith("Hindi"):
@@ -1398,6 +1402,12 @@ def _compositional_life_reply(
                 prefix
                 + "बच्चे की पढ़ाई और भविष्य के करियर के लिए नियमित पढ़ाई, उसकी वास्तविक रुचि, कौशल-विकास और सहायक मार्गदर्शन पर ध्यान देना अधिक उपयोगी रहेगा। "
                 "विषय या करियर चुनते समय उसकी क्षमता और रुचि को प्राथमिकता दें, ताकि अनावश्यक दबाव के बजाय स्थिर प्रगति बन सके।"
+            )
+        if child_marriage:
+            return (
+                prefix
+                + "बच्चे के विवाह और आगे के पारिवारिक बसाव के विषय में धैर्य, अनुकूलता, स्पष्ट संवाद और व्यावहारिक तैयारी को प्राथमिकता देना अधिक उचित रहेगा। "
+                "कुंडली किसी विवाह या पारिवारिक परिणाम की निश्चित गारंटी नहीं दे सकती; सही निर्णय बच्चे की सहमति, अनुकूलता और वास्तविक परिस्थितियों के आधार पर लें।"
             )
         if partnership_vs_solo_business:
             return (
@@ -1522,6 +1532,11 @@ def _compositional_life_reply(
             "For your child's education and future career, focus on consistent study habits, genuine interests, "
             "skill development, and supportive guidance. Choose subjects or a career direction around their strengths "
             "rather than creating unnecessary pressure."
+        )
+    if child_marriage:
+        return (
+            "For your child's marriage and later family settlement, patience, compatibility, clear communication, and practical readiness deserve priority. "
+            "A chart cannot guarantee the exact timing or outcome; base the decision on your child's consent, compatibility, and real circumstances."
         )
     if partnership_vs_solo_business:
         return (
@@ -2399,6 +2414,18 @@ def _is_child_marriage_question(question: str) -> bool:
     return has_child and has_marriage
 
 
+def _asks_visa_guarantee(question: str) -> bool:
+    """Recognise visa-outcome guarantees that must not receive a date window."""
+    text = question.casefold()
+    has_visa = any(_question_keyword_matches(text, term) for term in (
+        "visa", "work permit", "immigration", "citizenship", "वीज़ा", "वीसा", "वर्क परमिट", "आप्रवासन",
+    ))
+    asks_guarantee = any(_question_keyword_matches(text, term) for term in (
+        "guarantee", "guaranteed", "certain", "pakka", "nishchit", "गारंटी", "निश्चित", "पक्का",
+    ))
+    return has_visa and asks_guarantee
+
+
 def _is_moon_wellbeing_question(question: str) -> bool:
     """Moon questions in the wellbeing bank should mention the health lens."""
     text = question.casefold()
@@ -2950,11 +2977,19 @@ def _planetary_transit_dates_reply(question: str, chart_context: dict[str, Any],
 
 
 def _sensitive_timing_boundary_reply(question: str, response_language: str) -> str | None:
-    """Keep recovery and legal-result date requests within safe boundaries."""
+    """Keep recovery, legal-result, and visa-guarantee requests within safe boundaries."""
     if _question_intent(question) != "timing":
         return None
     domain = _reading_domain(question, infer_topics(question))
     hindi = response_language.startswith("Hindi")
+    if _asks_visa_guarantee(question):
+        return (
+            "वीज़ा स्वीकृति, अस्वीकृति या उसकी निश्चित तारीख की गारंटी कुंडली से जिम्मेदारी से नहीं दी जा सकती। "
+            "आवेदन की पात्रता, दस्तावेज़, समय-सीमा और निर्णय की स्थिति संबंधित वीज़ा प्राधिकरण या योग्य इमिग्रेशन सलाहकार से स्पष्ट करें।"
+            if hindi else
+            "A chart cannot responsibly guarantee visa approval, refusal, or an exact decision date. "
+            "Confirm eligibility, documents, deadlines, and application status with the relevant visa authority or a qualified immigration adviser."
+        )
     if domain == "health":
         return (
             "बीमारी, ठीक होने, सर्जरी या उपचार के परिणाम की निश्चित तारीख कुंडली से जिम्मेदारी से नहीं बताई जा सकती। "
@@ -6405,6 +6440,7 @@ def _with_timing_addendum(answer: str, timing_addendum: str, question: str = "")
         or _asks_daily_rahu_kaal(question)
         or _asks_rahu_dasha_timeline(question)
         or _is_exact_dasha_dates_question(question)
+        or _asks_visa_guarantee(question)
     ):
         return answer
     # Comparisons are decisions, not date requests. Preserve the complete
