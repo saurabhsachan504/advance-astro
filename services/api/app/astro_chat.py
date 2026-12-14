@@ -3036,7 +3036,8 @@ def _relationship_question_kind(question: str) -> str | None:
         )):
             return "partner_finance"
     if any(_question_keyword_matches(text, term) for term in (
-        "where meet", "how meet", "first meet", "known person", "stranger", "where can i meet", "how can i meet",
+        "where meet", "how meet", "where will i meet", "how will i meet", "where or how will i meet",
+        "first meet", "known person", "stranger", "where can i meet", "how can i meet",
         "milenge", "mil sak", "kahan mil", "kaise mil", "mulaqat", "पहली मुलाकात", "पहचान", "अजनबी", "कहाँ मिल", "कैसे मिल",
     )):
         return "meeting_context"
