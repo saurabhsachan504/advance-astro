@@ -2217,6 +2217,34 @@ def test_medical_timing_boundary_survives_answer_formatting():
     assert "clinician" in answer
 
 
+def test_saturn_cycle_reply_is_not_replaced_by_generic_english_timing():
+    answer = astro_chat._format_consultation_reply(
+        "You are not currently in Sade Sati. The next calculated Sade Sati cycle runs from 31 May 2032 to 22 October 2038.",
+        has_server_timing=True,
+        question="What is my current Sade Sati phase, and when will it end?",
+    )
+
+    assert answer.startswith("You are not currently in Sade Sati")
+    assert "2032" in answer and "2038" in answer
+
+
+def test_child_academic_question_keeps_the_child_and_education_subjects_visible():
+    question = "मेरे बच्चे की पढ़ाई और भविष्य के करियर के लिए किस बात पर ध्यान दूँ?"
+    answer = astro_chat._natural_topic_reply(question, {"focus": "education and examinations"}, "Hindi (Devanagari only)")
+
+    assert astro_chat._is_child_academic_question(question) is True
+    assert answer is not None and "बच्चे" in answer and "पढ़ाई" in answer and "करियर" in answer
+
+
+def test_scholarship_and_admission_timing_has_a_direct_subject_specific_reply():
+    answer = astro_chat._focused_timing_reply(
+        "विदेशी छात्रवृत्ति और प्रवेश के लिए किस समय तैयारी मजबूत रखूँ?",
+        "Hindi (Devanagari only)",
+    )
+
+    assert answer is not None and "छात्रवृत्ति" in answer and "प्रवेश" in answer
+
+
 def test_guaranteed_chat_fallback_is_never_blank_for_transport_failures():
     english = astro_chat._guaranteed_chat_fallback("", "Should I take a loan for higher studies?", False)
     hindi = astro_chat._guaranteed_chat_fallback("", "Mujhe higher studies ke liye loan lena chahiye?", True)

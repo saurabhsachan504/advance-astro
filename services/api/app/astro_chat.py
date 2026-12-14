@@ -1524,8 +1524,8 @@ def _compositional_life_reply(
         )
     if foreign_study_work_location_choice:
         return (
-            "After studying abroad, gaining work experience there first looks more useful because it can strengthen your skills, network, and financial base. "
-            "Returning to India is likely to be the more balanced choice when family priorities, the long-term role you want, and savings goals support it; budget separately for initial living and relocation costs."
+            "After studying abroad, gaining job experience there first looks more useful because it can strengthen your skills, network, career base, and finances. "
+            "Returning to India is likely to be the more balanced choice when family priorities, the long-term career role you want, and savings goals support it; budget separately for initial living and relocation costs."
         )
     if parents_relocation:
         return (
@@ -2494,10 +2494,11 @@ def _is_child_primary_question(question: str) -> bool:
 def _is_child_academic_question(question: str) -> bool:
     text = question.casefold()
     has_child = any(_question_keyword_matches(text, term) for term in (
-        "child", "children", "bachcha", "bachche", "bacha", "bache",
+        "child", "children", "bachcha", "bachche", "bacha", "bache", "संतान", "बच्च",
     ))
     return has_child and any(_question_keyword_matches(text, term) for term in (
-        "engineering", "medical field", "degree", "study", "padhai", "exam", "education",
+        "engineering", "medical field", "degree", "study", "padhai", "exam", "education", "career",
+        "पढ़ाई", "शिक्षा", "परीक्षा", "करियर",
     ))
 
 
@@ -2969,6 +2970,12 @@ def _focused_timing_reply(question: str, response_language: str) -> str | None:
             "पढ़ाई और प्रवेश-तैयारी के लिए अनुकूल समय के संकेत बन रहे हैं; आवेदन, पात्रता और दस्तावेज़ समय पर पूरे रखना महत्वपूर्ण रहेगा।"
             if hindi else
             "Study and admission preparation show supportive signs; completing applications, eligibility requirements, and documents on time will remain important."
+        )
+    if focus == "scholarship":
+        return (
+            "विदेशी छात्रवृत्ति और प्रवेश के लिए तैयारी मजबूत रखने के संकेत बन रहे हैं; आवेदन, पात्रता, भाषा-परीक्षा और दस्तावेज़ समय पर पूरे रखना महत्वपूर्ण रहेगा।"
+            if hindi else
+            "Scholarship and study-abroad admission preparation show supportive signs; completing applications, eligibility requirements, language tests, and documents on time will remain important."
         )
     if focus == "family":
         return (
@@ -4154,6 +4161,11 @@ def _english_direct_life_reply(question: str, reading_lens: dict[str, Any], resp
             "Admission preparation looks supportive; completing applications, "
             "eligibility requirements, and documents on time will remain important."
         )
+    if timing_focus == "scholarship":
+        return (
+            "Scholarship and study-abroad admission preparation look supportive; "
+            "complete applications, eligibility requirements, language tests, and documents on time."
+        )
     if timing_focus == "family":
         return (
             "Family discussions and shared decisions look supportive; patience "
@@ -4190,6 +4202,11 @@ def _english_direct_life_reply(question: str, reading_lens: dict[str, Any], resp
         return (
             "Engineering or a core-sector career looks supportive for practical, technical, and responsibility-led work. "
             "Building skills and project experience consistently can strengthen progress in this direction."
+        )
+    if _is_child_academic_question(question):
+        return (
+            "For your child's education and future career, focus on consistent study habits, genuine interests, "
+            "skill development, and supportive guidance rather than undue pressure."
         )
 
     if domain == "relationships" or focus == "relationships and marriage":
@@ -4264,6 +4281,12 @@ def _natural_topic_reply(question: str, reading_lens: dict[str, Any], response_l
     vehicle_preference = _vehicle_preference_reply(question, reading_lens, response_language)
     if vehicle_preference is not None:
         return vehicle_preference
+
+    if _is_child_academic_question(question):
+        return (
+            "आपकी कुंडली और ग्रह-दशा के अनुसार, बच्चे की पढ़ाई और भविष्य के करियर के लिए नियमित पढ़ाई, "
+            "उसकी रुचि, कौशल-विकास और सहायक मार्गदर्शन पर ध्यान देना अधिक उपयोगी रहेगा; अनावश्यक दबाव से बचें।"
+        )
 
     if domain == "relationships and marriage":
         if any(term in text for term in ("divorce", "separation", "mutual settlement")):
@@ -5176,13 +5199,16 @@ def _timing_question_focus(question: str, domain: str) -> str:
     lowered = question.casefold()
     if any(term in lowered for term in ("inheritance", "virasat", "uttaradhikar", "पैतृक", "विरासत", "उत्तराधिकार")):
         return "inheritance"
+    # Scholarship is an education objective even when the question also says
+    # "abroad".  Letting the foreign keyword win here produced an unrelated
+    # relocation window instead of admission-preparation guidance.
+    if any(term in lowered for term in ("scholarship", "स्कॉलरशिप", "छात्रवृत्ति")):
+        return "scholarship"
     if domain == "education":
         if any(term in lowered for term in ("master", "masters", "higher studies", "postgraduate", "phd", "mtech", "mba", "higher education", "\u0909\u091a\u094d\u091a \u0936\u093f\u0915\u094d\u0937\u093e")):
             return "higher_education"
         if any(term in lowered for term in ("admission", "admit", "college seat", "प्रवेश", "दाखिला", "एडमिशन")):
             return "admission"
-        if any(term in lowered for term in ("scholarship", "स्कॉलरशिप", "छात्रवृत्ति")):
-            return "scholarship"
         if any(term in lowered for term in ("exam", "neet", "jee", "upsc", "gate", "परिक्षा", "परीक्षा")):
             return "exam"
     if domain == "family":
@@ -6150,6 +6176,7 @@ def _format_consultation_reply(
         _asks_lifetime_saturn_timeline(question)
         or _asks_rahu_dasha_timeline(question)
         or _asks_daily_rahu_kaal(question)
+        or _asks_saturn_cycle(question)
     ):
         if _contains_devanagari(body):
             return f"उत्तर: {body}".strip()
@@ -6318,6 +6345,12 @@ def _format_consultation_reply(
         opening = "उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार,"
         direct_sentence = re.sub(r"^आपकी कुंडली और ग्रह-दशा के अनुसार,?\s*", "", direct_sentence)
         body = f"{opening} {direct_sentence}".strip()
+    if not body:
+        return _guaranteed_chat_fallback(
+            "",
+            question,
+            bool(question and should_reply_in_hindi(question)),
+        )
     return f"{calculation_summary}\n\n{body}".strip() if calculation_summary else body
 
 
