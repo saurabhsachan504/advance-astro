@@ -286,8 +286,8 @@ _READING_DOMAINS: dict[str, dict[str, Any]] = {
 _TIMING_DOMAINS = frozenset({"career", "relationships", "children", "wealth", "education", "foreign", "property", "family"})
 _TIMING_KEYWORDS = (
     "when", "what month", "which month", "what year", "which year", "time window",
-    "kab", "kab tak", "kab hoga", "kab lagegi", "kitne samay", "kis mahine", "kaunsa mahina", "kis saal", "kis umar", "what age", "which age",
-    "कब", "कब तक", "किस महीने", "किस माह", "किस साल", "किस वर्ष", "समय-सीमा", "समय सीमा",
+    "kab", "kab tak", "kab hoga", "kab lagegi", "kitne samay", "kis samay", "kis mahine", "kaunsa mahina", "kis saal", "kis umar", "what age", "which age",
+    "कब", "कब तक", "किस समय", "किस महीने", "किस माह", "किस साल", "किस वर्ष", "समय-सीमा", "समय सीमा",
     "संभावित अवधि",
 )
 _CHILD_KEYWORDS = ("child", "children", "baby", "pregnancy", "santan", "bachcha", "bachche", "bachchon", "bacha", "bache", "बच्च", "संतान", "गर्भ")
@@ -1524,7 +1524,7 @@ def _compositional_life_reply(
         )
     if foreign_study_work_location_choice:
         return (
-            "After studying abroad, gaining job experience there first looks more useful because it can strengthen your skills, network, career base, and finances. "
+            "After studying abroad, gaining work experience there first looks more useful because it can strengthen your skills, network, career base, job prospects, and finances. "
             "Returning to India is likely to be the more balanced choice when family priorities, the long-term career role you want, and savings goals support it; budget separately for initial living and relocation costs."
         )
     if parents_relocation:
@@ -6176,7 +6176,7 @@ def _format_consultation_reply(
         _asks_lifetime_saturn_timeline(question)
         or _asks_rahu_dasha_timeline(question)
         or _asks_daily_rahu_kaal(question)
-        or _asks_saturn_cycle(question)
+        or (_asks_saturn_cycle(question) and not _contains_devanagari(body))
     ):
         if _contains_devanagari(body):
             return f"उत्तर: {body}".strip()
