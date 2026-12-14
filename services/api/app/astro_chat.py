@@ -2875,8 +2875,8 @@ def _is_life_partner_traits_question(question: str) -> bool:
     # only when the visitor has actually asked about them.
     appearance_terms = (
         "gori", "gora", "sawli", "sawali", "sawla", "sanwali", "fair", "dark", "skin colour", "skin color", "complexion",
-        "height", "tall", "short", "colour", "color", "dikhne", "appearance", "city", "direction",
-        "गोरी", "गोरा", "सांवली", "सांवला", "रंग", "कद", "ऊंचाई", "दिखने", "शहर", "दिशा",
+        "height", "tall", "short", "colour", "color", "dikhne", "appearance",
+        "गोरी", "गोरा", "सांवली", "सांवला", "रंग", "कद", "ऊंचाई", "दिखने",
     )
     if any(_question_keyword_matches(lowered, term) for term in appearance_terms):
         return False
@@ -2919,8 +2919,8 @@ def _is_life_partner_appearance_question(question: str) -> bool:
     )
     appearance_terms = (
         "gori", "gora", "sawli", "sawali", "sawla", "sanwali", "fair", "dark", "skin colour", "skin color", "complexion",
-        "height", "tall", "short", "colour", "color", "dikhne", "appearance", "city", "direction",
-        "गोरी", "गोरा", "सांवली", "सांवला", "रंग", "कद", "ऊंचाई", "दिखने", "शहर", "दिशा",
+        "height", "tall", "short", "colour", "color", "dikhne", "appearance",
+        "गोरी", "गोरा", "सांवली", "सांवला", "रंग", "कद", "ऊंचाई", "दिखने",
     )
     return any(_question_keyword_matches(lowered, term) for term in partner_terms) and any(
         _question_keyword_matches(lowered, term) for term in appearance_terms
@@ -3028,7 +3028,7 @@ def _relationship_question_kind(question: str) -> str | None:
     partner_terms = ("spouse", "partner", "wife", "husband", "life partner", "jeevansathi", "जीवनसाथी", "पत्नी", "पति")
     if any(_question_keyword_matches(text, term) for term in partner_terms):
         if any(_question_keyword_matches(text, term) for term in (
-            "job", "career", "profession", "business", "government job", "काम", "नौकरी", "करियर", "व्यवसाय",
+            "job", "career", "profession", "business", "government job", "field", "work", "kaam kar", "काम", "नौकरी", "करियर", "व्यवसाय",
         )):
             return "partner_career"
         if any(_question_keyword_matches(text, term) for term in (
@@ -3036,7 +3036,8 @@ def _relationship_question_kind(question: str) -> str | None:
         )):
             return "partner_finance"
     if any(_question_keyword_matches(text, term) for term in (
-        "where meet", "how meet", "first meet", "known person", "stranger", "milenge", "mulaqat", "पहली मुलाकात", "पहचान", "अजनबी",
+        "where meet", "how meet", "first meet", "known person", "stranger", "where can i meet", "how can i meet",
+        "milenge", "mil sak", "kahan mil", "kaise mil", "mulaqat", "पहली मुलाकात", "पहचान", "अजनबी", "कहाँ मिल", "कैसे मिल",
     )):
         return "meeting_context"
     if any(_question_keyword_matches(text, term) for term in ("sasural", "in-law", "in laws", "mayke", "ससुराल", "मायके")):
@@ -7392,6 +7393,9 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         or muhurat_followup
         or muhurat_guidance
         or rahu_kaal_reply
+        # Keep exact-city/direction questions in relationship-category routing;
+        # they are not physical-appearance questions.
+        or _relationship_category_reply(request.question, response_language)
         or (
             _life_partner_appearance_boundary_reply(response_language)
             if _is_life_partner_appearance_question(request.question)
@@ -7423,7 +7427,6 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         or _planetary_transit_dates_reply(request.question, chart_context, response_language)
         or _saturn_cycle_reply(request.question, chart_context, response_language)
         or _yoga_dosha_chat_reply(request.question, chart_context, response_language)
-        or _relationship_category_reply(request.question, response_language)
         # Keep the visitor's exact education objective ahead of broad topic
         # prose. Scholarship/admission questions otherwise often fell through
         # to a generic "study and examinations" answer even though the timing

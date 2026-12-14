@@ -1527,8 +1527,10 @@ def test_relationship_category_router_covers_marriage_questions_without_generic_
         "Meri shaadi mein itni deri kyun ho rahi hai?": "marriage_delay",
         "Will my family agree to my relationship?": "family_consent",
         "Will my spouse have a job or business?": "partner_career",
+        "Mera future life partner kis field mein kaam kar sakta hai?": "partner_career",
         "Will my future partner be financially well-settled?": "partner_finance",
         "Where or how will I meet my life partner?": "meeting_context",
+        "Mera life partner mujhe kahan ya kaise mil sakta hai?": "meeting_context",
         "Which city will my spouse come from?": "partner_location",
         "How many Gunas match between us?": "compatibility_matching",
         "How will my relationship with in-laws be?": "inlaws",
@@ -1549,6 +1551,7 @@ def test_relationship_category_router_covers_marriage_questions_without_generic_
     boundary = astro_chat._relationship_category_reply("Which city will my spouse come from?", "English")
     assert love_answer is not None and "love-cum-arranged" in love_answer
     assert boundary is not None and "cannot reliably specify" in boundary
+    assert not astro_chat._is_life_partner_appearance_question("Which city will my spouse come from?")
 
 
 def test_hindi_timing_addendum_shows_the_calculated_window():
