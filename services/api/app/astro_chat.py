@@ -1357,14 +1357,14 @@ def _is_foreign_study_to_job_sequence(question: str) -> bool:
     has_foreign = any(_question_keyword_matches(text, term) for term in (
         "foreign", "abroad", "overseas", "videsh",
     ))
-    has_work = any(_question_keyword_matches(text, term) for term in (
-        "job", "work", "career", "employment", "change", "naukri",
+    has_job_change = any(_question_keyword_matches(text, term) for term in (
+        "job change", "change job", "change my job", "switch job", "new job", "naukri badal",
     ))
     sequence_markers = (
         "after foreign study", "after foreign studies", "after my foreign study", "after studying abroad",
         "foreign study ke baad", "videsh me padhai ke baad",
     )
-    return has_study and has_foreign and has_work and any(marker in text for marker in sequence_markers)
+    return has_study and has_foreign and has_job_change and any(marker in text for marker in sequence_markers)
 
 
 def _is_parents_relocation_question(question: str) -> bool:
@@ -3129,7 +3129,7 @@ def _relationship_question_kind(question: str) -> str | None:
     if any(_question_keyword_matches(text, term) for term in (
         "where meet", "how meet", "where will i meet", "how will i meet", "where or how will i meet",
         "first meet", "known person", "stranger", "where can i meet", "how can i meet",
-        "milenge", "mil sak", "kahan mil", "kaise mil", "mulaqat", "पहली मुलाकात", "पहचान", "अजनबी", "कहाँ मिल", "कैसे मिल",
+        "milenge", "milega", "mil sak", "kahan mil", "kaise mil", "mulaqat", "पहली मुलाकात", "पहचान", "अजनबी", "कहाँ मिल", "कैसे मिल",
     )):
         return "meeting_context"
     if any(_question_keyword_matches(text, term) for term in ("sasural", "in-law", "in-laws", "in laws", "mayke", "ससुराल", "मायके")):
