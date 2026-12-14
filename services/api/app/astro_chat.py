@@ -6012,36 +6012,143 @@ def _filter_references_for_question(question: str, references: list[dict[str, An
     return filtered[:3]
 
 
+def _grounded_context_domains(semantic_plan: dict[str, Any] | None) -> list[str]:
+    """Return the ordered life domains allowed into an answer context.
+
+    The question planner may detect broad method layers as well as life
+    domains.  Only recognised reading domains are allowed to shape chart
+    evidence or force a RAG passage into the answer prompt.
+    """
+    plan = semantic_plan if isinstance(semantic_plan, dict) else {}
+    candidates = [plan.get("primary_domain"), *(plan.get("all_domains") or []), *(plan.get("supporting_domains") or [])]
+    return list(dict.fromkeys(
+        str(domain) for domain in candidates if isinstance(domain, str) and domain in _READING_DOMAINS
+    ))[:5]
+
+
+def _passage_identity(record: dict[str, Any]) -> tuple[str, str, str]:
+    return (
+        str(record.get("source") or ""),
+        str(record.get("section") or ""),
+        str(record.get("text") or ""),
+    )
+
+
+def _select_grounded_passages(
+    passages: list[dict[str, Any]],
+    domains: list[str],
+    *,
+    maximum: int = 5,
+) -> list[dict[str, Any]]:
+    """Keep a compact, domain-covered subset of approved retrieved passages.
+
+    A combined question can mention, for example, foreign study, career, and
+    savings.  Vector similarity alone may return three passages for the first
+    noun it sees.  This deterministic final gate ensures the answer model sees
+    at most one strong passage for each requested domain before optional
+    supporting evidence is added.  Missing evidence stays missing rather than
+    being replaced by an unrelated passage.
+    """
+    allowed = set(domains)
+    if not passages or not allowed or maximum <= 0:
+        return []
+
+    selected: list[dict[str, Any]] = []
+    seen: set[tuple[str, str, str]] = set()
+
+    def add(record: dict[str, Any]) -> bool:
+        identity = _passage_identity(record)
+        if identity in seen or len(selected) >= maximum:
+            return False
+        seen.add(identity)
+        selected.append(record)
+        return True
+
+    # First preserve one directly categorised passage per requested domain in
+    # the answer order.  Approved classics without modern category metadata
+    # remain eligible in the second pass because Qdrant's strict semantic gate
+    # already accepted them.
+    for domain in domains:
+        for record in passages:
+            if _reference_category(record) == domain:
+                add(record)
+                break
+
+    for record in passages:
+        category = _reference_category(record)
+        if category in allowed or _is_external_classical_reference(record):
+            add(record)
+        if len(selected) >= maximum:
+            break
+    return selected
+
+
 async def _knowledge_context(
     question: str,
     settings: Settings,
     topics_override: tuple[str, ...] | None = None,
+    *,
+    required_domains: tuple[str, ...] | None = None,
 ) -> list[dict[str, Any]]:
     if not is_configured(settings):
         return []
     try:
         topics = topics_override if topics_override is not None else infer_topics(question)
+        domains = [domain for domain in (required_domains or ()) if domain in _READING_DOMAINS]
         original = await retrieve(question, 4, settings, topics=topics)
         expanded_query = _retrieval_query(question, topics)
         if expanded_query == question:
-            return _filter_references_for_question(question, original)
+            shown = _filter_references_for_question(question, original)
+            if len(domains) <= 1:
+                return shown
+        else:
+            # Retain the visitor's exact phrasing, then supplement it with a
+            # canonical multilingual query. This is especially important for
+            # Roman Hinglish terms such as "kundli" and "gochar".
+            # The expansion is generated only from known Roman Hinglish topic
+            # terms. Its lower score threshold is safe because topic-aware
+            # reranking and the visible-source category filter run immediately
+            # afterwards. It prevents a short query such as "spouse nature" from
+            # losing its approved relationship pack before those checks can run.
+            expanded = await retrieve(expanded_query, 4, settings, minimum_score=0.20, topics=topics)
+            merged: dict[tuple[str, str], dict[str, Any]] = {}
+            for item in [*original, *expanded]:
+                key = (str(item.get("source") or ""), str(item.get("section") or ""))
+                if key not in merged or float(item.get("score") or 0) > float(merged[key].get("score") or 0):
+                    merged[key] = item
+            ranked = sorted(merged.values(), key=lambda item: float(item.get("score") or 0), reverse=True)
+            shown = _filter_references_for_question(question, ranked)
 
-        # Retain the visitor's exact phrasing, then supplement it with a
-        # canonical multilingual query. This is especially important for
-        # Roman Hinglish terms such as "kundli" and "gochar".
-        # The expansion is generated only from known Roman Hinglish topic
-        # terms. Its lower score threshold is safe because topic-aware
-        # reranking and the visible-source category filter run immediately
-        # afterwards.  It prevents a short query such as "spouse nature" from
-        # losing its approved relationship pack before those checks can run.
-        expanded = await retrieve(expanded_query, 4, settings, minimum_score=0.20, topics=topics)
-        merged: dict[tuple[str, str], dict[str, Any]] = {}
-        for item in [*original, *expanded]:
-            key = (str(item.get("source") or ""), str(item.get("section") or ""))
-            if key not in merged or float(item.get("score") or 0) > float(merged[key].get("score") or 0):
-                merged[key] = item
-        ranked = sorted(merged.values(), key=lambda item: float(item.get("score") or 0), reverse=True)
-        shown = _filter_references_for_question(question, ranked)
+        if shown and len(domains) <= 1:
+            return shown
+
+        # For a genuinely combined question, retrieve a small, focused pool
+        # for every supporting domain.  A passage is included only if its
+        # editorial category matches that domain (or it is an already-approved
+        # classical semantic match).  This gives the answer model evidence for
+        # each part of the visitor's request without widening RAG to unrelated
+        # material.
+        if len(domains) > 1:
+            covered: list[dict[str, Any]] = list(shown)
+            for domain in domains:
+                if any(_reference_category(item) == domain for item in covered):
+                    continue
+                focused_query = _retrieval_query(question, (domain,))
+                focused = await retrieve(
+                    focused_query,
+                    2,
+                    settings,
+                    minimum_score=0.20,
+                    topics=(domain,),
+                )
+                covered.extend(
+                    item for item in focused
+                    if _reference_category(item) == domain or _is_external_classical_reference(item)
+                )
+            selected = _select_grounded_passages(covered, domains)
+            if selected:
+                return selected
+
         if shown:
             return shown
 
@@ -6582,6 +6689,71 @@ def _model_chart_facts(
     return facts
 
 
+def _build_grounded_answer_context(
+    question: str,
+    chart_context: dict[str, Any],
+    reading_lens: dict[str, Any],
+    rule_to_answer_evidence: dict[str, Any],
+    passages: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Assemble the small, question-scoped evidence package for the answer LLM.
+
+    Calculation services intentionally produce a complete chart.  This builder
+    is the final boundary before generation: it gives every detected life
+    domain its own houses and significators, limits RAG to the same domains,
+    and omits transit detail unless the visitor actually requested transit
+    analysis.  The model therefore receives evidence for *all* parts of a
+    combined question without being invited to improvise from unrelated facts.
+    """
+    semantic_plan = reading_lens.get("semantic_plan")
+    if not isinstance(semantic_plan, dict):
+        semantic_plan = _question_semantic_plan(question)
+    domains = _grounded_context_domains(semantic_plan)
+
+    domain_evidence: list[dict[str, Any]] = []
+    for domain in domains:
+        scoped_plan = {
+            **semantic_plan,
+            "primary_domain": domain,
+            "supporting_domains": [],
+            "all_domains": [domain],
+            "requires_compositional_reply": False,
+        }
+        scoped_lens = _verified_reading_lens(question, chart_context, scoped_plan)
+        domain_evidence.append(
+            {
+                "domain": domain,
+                "focus": scoped_lens.get("focus"),
+                "relevant_houses_and_lords": scoped_lens.get("relevant_houses_and_lords", []),
+                "natural_significators": scoped_lens.get("natural_significators", []),
+            }
+        )
+
+    facts = _model_chart_facts(chart_context, reading_lens, rule_to_answer_evidence)
+    # The flat lists combine multiple subjects and made it too easy for a
+    # model to apply a supporting-domain placement to the primary question.
+    # Keep the grouped form only; the semantic plan tells the model the order.
+    facts.pop("relevant_houses_and_lords", None)
+    facts.pop("natural_significators", None)
+    facts["question_scoped_domain_evidence"] = domain_evidence
+
+    requested_layers = _requested_analysis_layers(question)
+    if "Gochar" not in requested_layers and not _needs_transit(question):
+        facts.pop("current_gochar", None)
+
+    selected_passages = _select_grounded_passages(passages, domains)
+    return {
+        "context_version": "intent-grounded-context-v1",
+        "question_domains": domains,
+        "calculated_chart_facts": facts,
+        "approved_reference_passages": selected_passages,
+        "selection_contract": (
+            "Use only these question-scoped calculated facts and approved reference passages. "
+            "Address domains in question_domains order; do not infer a claim, timing, or planet fact outside them."
+        ),
+    }
+
+
 def _estimate_prompt_tokens(messages: list[dict[str, str]]) -> int:
     """Conservatively estimate multilingual prompt size without a model tokenizer.
 
@@ -6779,16 +6951,12 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     planner_topics = tuple(
         item for item in semantic_plan.get("all_domains", []) if item in _TOPIC_TO_READING_DOMAIN.values()
     )
-    passages = await _knowledge_context(request.question, settings, planner_topics or None)
-    references = [
-        {
-            "source": item.get("source") or "Approved astrology knowledge",
-            "section": _reference_section_label(item),
-            "text": item.get("text") or "",
-        }
-        for item in passages
-    ]
-    has_external_classical_reference = any(_is_external_classical_reference(item) for item in passages)
+    passages = await _knowledge_context(
+        request.question,
+        settings,
+        planner_topics or None,
+        required_domains=tuple(_grounded_context_domains(semantic_plan)),
+    )
     contextual_followup = _contextual_followup_reply(request.question, history, response_language)
     reading_lens = _verified_reading_lens(request.question, chart_context, semantic_plan)
     semantic_plan = reading_lens.get("semantic_plan")
@@ -6813,6 +6981,23 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
             review_order.insert(2, "relevant divisional chart and KP cusp facts")
     rule_to_answer_evidence = _rule_to_answer_evidence(request.question, reading_lens, advanced_cross_check)
     reading_lens["rule_to_answer_evidence"] = rule_to_answer_evidence
+    grounded_context = _build_grounded_answer_context(
+        request.question,
+        chart_context,
+        reading_lens,
+        rule_to_answer_evidence,
+        passages,
+    )
+    passages = list(grounded_context["approved_reference_passages"])
+    references = [
+        {
+            "source": item.get("source") or "Approved astrology knowledge",
+            "section": _reference_section_label(item),
+            "text": item.get("text") or "",
+        }
+        for item in passages
+    ]
+    has_external_classical_reference = any(_is_external_classical_reference(item) for item in passages)
     first_paragraph_facts = _first_paragraph_verified_facts(reading_lens, chart_context, response_language)
     functional_planet_reply = (
         _functional_planet_reply(chart_context, response_language)
@@ -7029,9 +7214,8 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         },
         "question": request.question,
         "response_language": response_language,
-        "calculated_chart_facts": _model_chart_facts(
-            chart_context, reading_lens, rule_to_answer_evidence,
-        ),
+        "grounded_context": grounded_context,
+        "calculated_chart_facts": grounded_context["calculated_chart_facts"],
         "profile_life_context": life_context,
         "answer_blueprint": answer_blueprint,
     }

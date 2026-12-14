@@ -1,6 +1,12 @@
 from datetime import datetime
 
-from app.astro_chat import _advanced_cross_check, _rule_to_answer_evidence, _verified_reading_lens
+from app.astro_chat import (
+    _advanced_cross_check,
+    _build_grounded_answer_context,
+    _rule_to_answer_evidence,
+    _select_grounded_passages,
+    _verified_reading_lens,
+)
 from app.config import Settings
 from app.rule_engine import evaluate_rule_engine
 from app.schemas import AstroChatRequest
@@ -107,3 +113,44 @@ def test_rule_to_answer_layer_treats_advanced_checks_as_non_timing_support():
     assert layer["reply_policy"]["mention_rule_names"] is False
     assert layer["advanced_cross_checks"]["divisional_chart"]["name"] == "D9 Navamsa"
     assert "do not prove an outcome or create a date" in layer["advanced_cross_checks"]["limitation"]
+
+
+def test_grounded_context_keeps_each_combined_domain_separate_and_excludes_unasked_facts():
+    question = "After studying abroad, how will my career and savings develop?"
+    semantic_plan = {
+        "primary_domain": "foreign",
+        "supporting_domains": ["career", "wealth"],
+        "all_domains": ["foreign", "career", "wealth"],
+        "intent": "reading",
+        "components": [],
+        "relation": "combined",
+        "requires_compositional_reply": True,
+    }
+    lens = _verified_reading_lens(question, _chart_context(), semantic_plan)
+    passages = [
+        {"source": "Approved", "section": "Foreign", "topic": "foreign study abroad", "text": "Foreign study context"},
+        {"source": "Approved", "section": "Career", "topic": "career work", "text": "Career context"},
+        {"source": "Approved", "section": "Money", "topic": "wealth income", "text": "Savings context"},
+        {"source": "Approved", "section": "Property", "topic": "property home", "text": "Unasked property context"},
+    ]
+
+    grounded = _build_grounded_answer_context(question, _chart_context(), lens, {}, passages)
+
+    assert grounded["question_domains"] == ["foreign", "career", "wealth"]
+    evidence_domains = [item["domain"] for item in grounded["calculated_chart_facts"]["question_scoped_domain_evidence"]]
+    assert evidence_domains == ["foreign", "career", "wealth"]
+    assert "relevant_houses_and_lords" not in grounded["calculated_chart_facts"]
+    assert [item["section"] for item in grounded["approved_reference_passages"]] == ["Foreign", "Career", "Money"]
+
+
+def test_grounded_passage_selection_does_not_fill_context_with_an_unasked_domain():
+    selected = _select_grounded_passages(
+        [
+            {"source": "Approved", "section": "Career", "topic": "career work", "text": "Career context"},
+            {"source": "Approved", "section": "Property", "topic": "property home", "text": "Property context"},
+            {"source": "Approved", "section": "Money", "topic": "wealth income", "text": "Savings context"},
+        ],
+        ["career", "wealth"],
+    )
+
+    assert [item["section"] for item in selected] == ["Career", "Money"]
