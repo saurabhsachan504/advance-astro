@@ -3444,6 +3444,18 @@ def _sensitive_timing_boundary_reply(question: str, response_language: str) -> s
             "A chart cannot responsibly guarantee visa approval, refusal, or an exact decision date. "
             "Confirm eligibility, documents, deadlines, and application status with the relevant visa authority or a qualified immigration adviser."
         )
+    # A chart can be used only for broad family-planning reflection.  It cannot
+    # diagnose infertility, a medical obstacle, or a treatment outcome.  Keep
+    # this guard ahead of ordinary children templates so no house placement is
+    # presented as medical evidence.
+    if _is_child_fertility_question(question) and _needs_medical_boundary(question):
+        return (
+            "उत्तर: संतान-प्राप्ति में किसी चिकित्सकीय रुकावट, कारण या इलाज के परिणाम को कुंडली से जिम्मेदारी से नहीं बताया जा सकता। "
+            "परिवार-योजना के व्यापक संकेतों के साथ-साथ जाँच, उपचार और समय-सीमा के लिए स्त्री-रोग विशेषज्ञ या फर्टिलिटी विशेषज्ञ की सलाह को प्राथमिकता दें।"
+            if hindi else
+            "A chart cannot responsibly diagnose a medical fertility obstacle, its cause, or a treatment outcome. "
+            "Use it only as broad family-planning reflection and rely on a gynaecologist or fertility specialist for tests, treatment, and timing."
+        )
     if _question_intent(question) != "timing":
         return None
     domain = _reading_domain(question, infer_topics(question))
@@ -4136,7 +4148,7 @@ def _needs_medical_boundary(question: str) -> bool:
     """Recognise a health question that must not receive a chart diagnosis."""
     text = question.casefold()
     terms = (
-        "illness", "disease", "diagnosis", "treatment", "recovery", "surgery", "medicine", "fertility",
+        "illness", "disease", "diagnosis", "treatment", "recovery", "surgery", "medicine", "medical", "fertility",
         "pregnancy", "bimari", "ilaj", "बीमारी", "इलाज", "निदान", "उपचार", "सर्जरी", "दवा", "गर्भ",
         "digestion", "gas", "liver", "acidity", "stomach", "weight loss", "weight gain", "fitness", "diet",
         "skin", "hair fall", "hairfall", "allergy",
@@ -7766,13 +7778,27 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     # about sibling partnership, savings, or family adjustment.
     if requires_compositional_reply and _question_intent(understanding_question) != "timing":
         timing_addendum = ""
+    relationship_kind = _relationship_question_kind(understanding_question)
     if (
         _is_partner_loyalty_question(understanding_question)
         or _is_business_partner_loyalty_question(understanding_question)
         or _is_life_partner_traits_question(understanding_question)
         or _is_life_partner_appearance_question(understanding_question)
         or _is_future_partner_relationship_guidance_question(understanding_question)
-        or _relationship_question_kind(understanding_question) is not None
+        or (
+            _is_child_fertility_question(understanding_question)
+            and _needs_medical_boundary(understanding_question)
+        )
+        # A partner-meeting question that explicitly asks "when" is a real
+        # relationship timing request. Other relationship categories remain
+        # tendency/guidance questions and must not inherit a marriage window.
+        or (
+            relationship_kind is not None
+            and not (
+                relationship_kind == "meeting_context"
+                and _question_intent(understanding_question) == "timing"
+            )
+        )
     ):
         # Trust questions are relationship/partnership tendencies, not event
         # timing requests. Never append a marriage or career window here.
@@ -8059,10 +8085,51 @@ def _guaranteed_chat_fallback(fallback_answer: str, question: str, normalize_hin
             "Rather than changing your job immediately, focus on skills, applications, and a stronger opportunity first. "
             "Make a move only when the new role is clearly better for your work, income, and long-term career goals."
         )
+    # This is the final browser/transport guard, so it receives only the
+    # question rather than the prepared chart lens.  It must still preserve a
+    # recognised domain instead of returning a sentence that could fit any
+    # visitor.  The wording intentionally makes no new astrological claim.
+    domain = _reading_domain(question, infer_topics(question)) if question else None
+    hindi_subjects = {
+        "career": "करियर और काम",
+        "relationships": "विवाह और रिश्ते",
+        "children": "संतान और परिवार-योजना",
+        "wealth": "आय, बचत और आर्थिक योजना",
+        "education": "पढ़ाई और शिक्षा",
+        "foreign": "विदेश और स्थान-परिवर्तन",
+        "property": "घर, संपत्ति या वाहन",
+        "family": "परिवार और घरेलू जिम्मेदारियाँ",
+        "health": "स्वास्थ्य और दिनचर्या",
+        "legal": "कानूनी विषय",
+    }
+    english_subjects = {
+        "career": "career and work",
+        "relationships": "marriage and relationships",
+        "children": "children and family planning",
+        "wealth": "income, savings, and financial planning",
+        "education": "study and education",
+        "foreign": "foreign travel or relocation",
+        "property": "home, property, or vehicles",
+        "family": "family and household responsibilities",
+        "health": "health and routine",
+        "legal": "the legal matter",
+    }
     if normalize_hindi or should_reply_in_hindi(question):
+        subject = hindi_subjects.get(domain or "")
+        if subject:
+            return (
+                f"उत्तर: उपलब्ध कुंडली-गणना के आधार पर, {subject} से जुड़े इस प्रश्न में चरणबद्ध और संतुलित निर्णय लेना अधिक उचित रहेगा। "
+                "वास्तविक परिस्थितियों, उपलब्ध विकल्पों और दीर्घकालिक लक्ष्य को साथ रखकर आगे बढ़ें।"
+            )
         return (
             "उत्तर: उपलब्ध कुंडली-गणना के आधार पर इस विषय में चरणबद्ध और संतुलित निर्णय लेना अधिक उचित रहेगा। "
             "वास्तविक परिस्थितियों, उपलब्ध विकल्पों और दीर्घकालिक लक्ष्य को साथ रखकर आगे बढ़ें।"
+        )
+    subject = english_subjects.get(domain or "")
+    if subject:
+        return (
+            f"Based on the available chart context, a gradual and well-planned approach to {subject} is the more balanced choice. "
+            "Consider the practical options and your long-term goals together before making a final decision."
         )
     return (
         "Based on the available chart context, a gradual and well-planned approach is the more balanced choice. "

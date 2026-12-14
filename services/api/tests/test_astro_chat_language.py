@@ -2592,6 +2592,37 @@ def test_partner_meeting_timing_keeps_its_subject_without_placement_recap():
     assert "भाव के स्वामी" not in answer
 
 
+def test_partner_meeting_timing_keeps_the_server_window_instead_of_suppressing_it():
+    answer = astro_chat._with_timing_addendum(
+        "उत्तर: जीवनसाथी से परिचय के लिए अनुकूल अवसर बन सकते हैं।",
+        "दशा के हिसाब से, अप्रैल 2027 से जून 2027 के बीच रिश्ते के लिए अनुकूल संभावना बनती है।",
+        "Mera partner mujhse kab milega?",
+    )
+
+    assert "अप्रैल 2027 से जून 2027" in answer
+
+
+def test_child_medical_fertility_question_uses_a_safe_boundary_without_placement_claims():
+    answer = astro_chat._sensitive_timing_boundary_reply(
+        "Kya mujhe santan prapti mein koi medical ya astrological rukawat hai?",
+        "Hindi (Devanagari only)",
+    )
+
+    assert answer is not None
+    assert "चिकित्सकीय रुकावट" in answer
+    assert "पंचम भाव" not in answer
+
+
+def test_transport_fallback_keeps_the_detected_domain_visible():
+    answer = astro_chat._guaranteed_chat_fallback(
+        "",
+        "Mere liye teaching ya education line kaisi rahegi?",
+        True,
+    )
+
+    assert "करियर और काम" in answer
+
+
 def test_remote_mnc_question_gets_its_own_career_exposure_and_savings_reply():
     answer = astro_chat._compositional_life_reply(
         "Can a remote job in an MNC help my career, foreign exposure, and long-term savings?",
