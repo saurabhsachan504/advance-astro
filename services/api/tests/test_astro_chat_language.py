@@ -2293,6 +2293,14 @@ def test_family_financial_decisions_keep_the_family_lens_over_wealth_keywords():
         assert astro_chat._is_family_financial_decision_question(question) is True
         assert astro_chat._reading_domain(question, ()) == "family"
 
+    inheritance_reply = astro_chat._focused_timing_reply(questions[1], "Hindi (Devanagari only)")
+    family_reply = astro_chat._focused_timing_reply(
+        "परिवार के साथ बड़ा आर्थिक निर्णय कब अधिक संतुलित रहेगा?",
+        "Hindi (Devanagari only)",
+    )
+    assert inheritance_reply is not None and "परिवार" in inheritance_reply
+    assert family_reply is not None and "परिवार" in family_reply
+
 
 def test_property_dispute_safety_reply_names_the_property_subject():
     english = astro_chat._sensitive_timing_boundary_reply(

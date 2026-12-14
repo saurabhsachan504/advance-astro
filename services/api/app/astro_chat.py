@@ -1521,7 +1521,7 @@ def _compositional_life_reply(
             "career": "करियर में क्रमबद्ध अनुभव और निरंतर प्रयास से आगे बढ़ने की संभावना है",
             "wealth": "आय और बचत स्पष्ट बजट तथा स्थिर आय के साथ अधिक मजबूत हो सकती है",
             "relationships": "रिश्तों में स्पष्ट संवाद और अपेक्षाओं का संतुलन महत्वपूर्ण रहेगा",
-            "family": "पारिवारिक निर्णयों में भूमिकाएँ और जिम्मेदारियाँ पहले से स्पष्ट रखना सहायक होगा",
+            "family": "परिवार के निर्णयों में भूमिकाएँ और जिम्मेदारियाँ पहले से स्पष्ट रखना सहायक होगा",
             "property": "वाहन या संपत्ति का निर्णय बजट और दीर्घकालिक योजना के साथ लेना बेहतर रहेगा",
         }
         result = [clauses[item] for item in ("foreign", "education", "career", "wealth", "relationships", "family", "property") if item in domains]
@@ -3059,13 +3059,13 @@ def _focused_timing_reply(question: str, response_language: str) -> str | None:
         )
     if focus == "family":
         return (
-            "पारिवारिक बातचीत और संयुक्त निर्णयों को संभालने के लिए अनुकूल समय के संकेत बन रहे हैं; धैर्य और स्पष्ट संवाद अधिक सहायक रहेगा।"
+            "परिवार के साथ बातचीत और संयुक्त निर्णयों को संभालने के लिए अनुकूल समय के संकेत बन रहे हैं; धैर्य और स्पष्ट संवाद अधिक सहायक रहेगा।"
             if hindi else
             "Family discussions and shared decisions show supportive signs; patience and clear communication will be especially helpful."
         )
     if focus == "inheritance":
         return (
-            "पैतृक संपत्ति या उत्तराधिकार से जुड़े विषय में दस्तावेज़, पारिवारिक संवाद और कानूनी प्रक्रिया को व्यवस्थित रखना सबसे महत्वपूर्ण रहेगा; किसी दावे या परिणाम की गारंटी कुंडली से नहीं दी जा सकती।"
+            "पैतृक संपत्ति या उत्तराधिकार से जुड़े विषय में दस्तावेज़, परिवार के साथ संवाद और कानूनी प्रक्रिया को व्यवस्थित रखना सबसे महत्वपूर्ण रहेगा; किसी दावे या परिणाम की गारंटी कुंडली से नहीं दी जा सकती।"
             if hindi else
             "For inheritance or ancestral-property matters, organised documents, family communication, and the legal process remain most important; a chart cannot guarantee a claim or outcome."
         )
@@ -6164,9 +6164,9 @@ def _timing_addendum(
         if question_focus == "admission":
             return f"दशा के हिसाब से, {window} प्रवेश-तैयारी, आवेदन और आवश्यक दस्तावेज़ पूरे करने के लिए अनुकूल समय बन रहा है।"
         if question_focus == "inheritance":
-            return f"दशा के हिसाब से, {window} पैतृक संपत्ति या उत्तराधिकार से जुड़े दस्तावेज़, पारिवारिक बातचीत और पेशेवर कानूनी तैयारी को व्यवस्थित करने के लिए अनुकूल समय बन रहा है।"
+            return f"दशा के हिसाब से, {window} पैतृक संपत्ति या उत्तराधिकार से जुड़े दस्तावेज़, परिवार के साथ बातचीत और पेशेवर कानूनी तैयारी को व्यवस्थित करने के लिए अनुकूल समय बन रहा है।"
         if domain == "family and home relationships":
-            return f"दशा के हिसाब से, {window} पारिवारिक बातचीत और संयुक्त निर्णयों में स्पष्टता व संतुलन बनाने के लिए अनुकूल समय बन रहा है।"
+            return f"दशा के हिसाब से, {window} परिवार के साथ बातचीत और संयुक्त निर्णयों में स्पष्टता व संतुलन बनाने के लिए अनुकूल समय बन रहा है।"
         if domain == "children and family growth":
             after_marriage = "विवाह के बाद, " if timing.get("requires_marriage_first") else ""
             return f"दशा के हिसाब से, {after_marriage}{window} संतान प्राप्ति या परिवार में इस खुशखबरी के आने के सबसे प्रबल योग बन रहे हैं।"
