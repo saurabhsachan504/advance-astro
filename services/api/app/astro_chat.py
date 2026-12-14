@@ -2995,7 +2995,7 @@ def _relationship_question_kind(question: str) -> str | None:
     )):
         return "partner_location"
     if any(_question_keyword_matches(text, term) for term in (
-        "guna milan", "gun milan", "kundli matching", "compatibility score", "nadi dosh", "bhakoot", "manglik",
+        "guna", "gunas", "guna milan", "gun milan", "kundli matching", "compatibility score", "nadi dosh", "bhakoot", "manglik",
         "गुण मिलान", "कुंडली मिलान", "नाड़ी दोष", "भकूट", "मांगलिक",
     )):
         return "compatibility_matching"
