@@ -3159,7 +3159,7 @@ def _relationship_category_reply(question: str, response_language: str) -> str |
                 "लेकिन परिवार की सहमति, आपसी सम्मान और व्यावहारिक तैयारी रिश्ते की स्थिरता के लिए सबसे महत्वपूर्ण रहेंगे।"
             ),
             "family_consent": (
-                "उत्तर: परिवार की सहमति को केवल कुंडली से निश्चित नहीं कहा जा सकता। अपनी पसंद, भविष्य की योजना और जिम्मेदारियों पर शांत व स्पष्ट बातचीत करने से "
+                "उत्तर: प्रेम-विवाह के रिश्ते में परिवार की सहमति को केवल कुंडली से निश्चित नहीं कहा जा सकता। अपनी पसंद, भविष्य की योजना और जिम्मेदारियों पर शांत व स्पष्ट बातचीत करने से "
                 "समझ बनाने की संभावना बेहतर रहती है; जल्दबाजी या दबाव से बचना अधिक संतुलित रहेगा।"
             ),
             "marriage_delay": (
@@ -3212,7 +3212,7 @@ def _relationship_category_reply(question: str, response_language: str) -> str |
         replies = {
             "marriage_type": "A love-cum-arranged path looks more balanced: allow the relationship and family involvement to develop together. Clear communication, family conversations, and a well-considered commitment will matter most.",
             "intercaste": "A relationship across different social or cultural backgrounds cannot be ruled out, but family consent, mutual respect, and practical readiness will matter far more for long-term stability.",
-            "family_consent": "A chart cannot guarantee family approval. Calm, clear conversations about your choice, future plans, and responsibilities are more likely to build understanding than pressure or haste.",
+            "family_consent": "To balance a love-marriage relationship with family approval, remember that a chart cannot guarantee consent. Calm, clear conversations about your choice, future plans, and responsibilities are more likely to build understanding than pressure or haste.",
             "marriage_delay": "Marriage delay should not be treated as the fixed result of one defect or factor. Clear expectations, thoughtful matching, family communication, and practical readiness can make the process more balanced.",
             "partner_career": "A chart cannot responsibly guarantee a future partner's exact job, business, or professional position. Look for responsibility and a cooperative attitude, then verify career circumstances through practical conversations.",
             "partner_finance": "A chart cannot guarantee a future partner's income or assets. Open conversations about financial responsibility, spending, savings, and the real financial situation are more important for a stable relationship.",

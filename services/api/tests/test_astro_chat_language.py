@@ -1587,6 +1587,18 @@ def test_relationship_category_router_covers_marriage_questions_without_generic_
     assert not astro_chat._is_life_partner_appearance_question("Which city will my spouse come from?")
 
 
+def test_family_consent_replies_keep_the_relationship_subject_visible():
+    english = astro_chat._relationship_category_reply(
+        "How should I balance love marriage plans with family approval?", "English",
+    )
+    hindi = astro_chat._relationship_category_reply(
+        "Will my family agree to my relationship?", "Hindi (Devanagari only)",
+    )
+
+    assert english is not None and "relationship" in english.casefold()
+    assert hindi is not None and "रिश्ते" in hindi
+
+
 def test_hindi_timing_addendum_shows_the_calculated_window():
     result = _timing_addendum(
         {
