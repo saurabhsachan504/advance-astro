@@ -2534,6 +2534,64 @@ def test_guaranteed_chat_fallback_is_never_blank_for_transport_failures():
     assert "कुंडली-गणना" in hindi
 
 
+def test_contract_safe_life_reply_preserves_known_components_without_position_claims():
+    cases = [
+        (
+            "Mere liye job better hai ya business?",
+            "Hindi (Devanagari only)",
+            "नौकरी",
+            "व्यवसाय",
+        ),
+        (
+            "Kya mujhe apni job chhod kar full-time business mein aana chahiye?",
+            "Hindi (Devanagari only)",
+            "नौकरी",
+            "व्यवसाय",
+        ),
+        (
+            "Mere liye engineering ya core sector kaisa rahega?",
+            "Hindi (Devanagari only)",
+            "इंजीनियरिंग या कोर क्षेत्र",
+            "करियर",
+        ),
+        (
+            "Abroad mein padhai ke baad mujhe wahan job mil jayegi kya?",
+            "Hindi (Devanagari only)",
+            "विदेश में पढ़ाई",
+            "नौकरी",
+        ),
+        (
+            "Kya mujhe shaadi ke baad financial growth milegi?",
+            "Hindi (Devanagari only)",
+            "विवाह के बाद",
+            "बचत",
+        ),
+    ]
+
+    for question, language, first_signal, second_signal in cases:
+        answer = astro_chat._contract_safe_life_reply(
+            question,
+            {"semantic_plan": astro_chat._question_semantic_plan(question)},
+            language,
+        )
+
+        assert answer is not None
+        assert first_signal in answer and second_signal in answer
+        assert "भाव के स्वामी" not in answer
+
+
+def test_partner_meeting_timing_keeps_its_subject_without_placement_recap():
+    answer = astro_chat._relationship_category_reply(
+        "Mera partner mujhse kab milega?",
+        "Hindi (Devanagari only)",
+    )
+
+    assert answer is not None
+    assert "जीवनसाथी से परिचय" in answer
+    assert "समय-खंड" in answer
+    assert "भाव के स्वामी" not in answer
+
+
 def test_remote_mnc_question_gets_its_own_career_exposure_and_savings_reply():
     answer = astro_chat._compositional_life_reply(
         "Can a remote job in an MNC help my career, foreign exposure, and long-term savings?",

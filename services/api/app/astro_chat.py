@@ -3143,11 +3143,26 @@ def _relationship_question_kind(question: str) -> str | None:
 
 def _relationship_category_reply(question: str, response_language: str) -> str | None:
     """Render direct, cautious replies for broad marriage and life-partner intents."""
-    if _question_intent(question) == "timing":
-        return None
     kind = _relationship_question_kind(question)
     if kind is None:
         return None
+    # Most relationship timing questions are handled by the calculated timing
+    # pipeline below.  A question about *when/how a partner will be met* still
+    # needs a subject-specific first sentence, otherwise it falls through to a
+    # generic marriage template that can invent a house placement.
+    if _question_intent(question) == "timing":
+        if kind != "meeting_context":
+            return None
+        if response_language.startswith("Hindi"):
+            return (
+                "उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, जीवनसाथी से परिचय और "
+                "रिश्ते के आगे बढ़ने के लिए अनुकूल अवसर बन सकते हैं। उपलब्ध "
+                "गणना-आधारित समय-खंड नीचे दिया गया है।"
+            )
+        return (
+            "Opportunities to meet a life partner and develop a relationship look "
+            "supportive; the clearest calculated period is given below."
+        )
     if response_language.startswith("Hindi"):
         replies = {
             "marriage_type": (
@@ -4169,11 +4184,21 @@ def _career_question_variant(question: str) -> str | None:
 
 
 def _is_job_vs_business_question(question: str) -> bool:
-    """Recognise an explicit employment-versus-business comparison."""
+    """Recognise employment-versus-business decisions, including a job exit.
+
+    Visitors do not always write an explicit ``job or business`` comparison.
+    ``Should I leave my job for full-time business?`` has the same decision
+    contract and must not be flattened to generic career advice.
+    """
     text = question.casefold()
     has_job = any(term in text for term in ("job", "naukri", "नौकरी"))
     has_business = any(term in text for term in ("business", "vyapar", "व्यापार", "बिजनेस", "startup"))
-    return has_job and has_business and any(term in text for term in ("better", "ya", "or", "vs", "या", "बनाम"))
+    comparison = any(term in text for term in ("better", "ya", "or", "vs", "या", "बनाम"))
+    full_time_switch = any(term in text for term in (
+        "job chhod", "job छोड़", "job chhod kar", "leave my job", "quit my job",
+        "leave job", "quit job", "full-time business", "full time business", "पूर्णकालिक व्यवसाय",
+    ))
+    return has_job and has_business and (comparison or full_time_switch)
 
 
 def _muhurat_finder_guidance(question: str, response_language: str) -> str | None:
@@ -4842,14 +4867,12 @@ def _natural_topic_reply(question: str, reading_lens: dict[str, Any], response_l
         if timing:
             return (
                 "आपकी कुंडली और ग्रह-दशा के अनुसार, विवाह के लिए अनुकूल समय बन रहा है। "
-                f"विवाह के सप्तम भाव के स्वामी {_hindi_position_text(relationship)}, जो रिश्ते को गंभीरता और "
-                "जिम्मेदारी से आगे बढ़ाने का संकेत देते हैं। शुक्र की स्थिति जीवनसाथी के मामले में समझदारी और भावनात्मक जुड़ाव को महत्व देती है। "
-                f"वर्तमान में {dasha} चल रही है, इसलिए विवाह और रिश्ते से जुड़े विषय सक्रिय बने हुए हैं।"
+                "रिश्ते को गंभीरता, स्पष्ट संवाद और व्यावहारिक तैयारी के साथ आगे बढ़ाना अधिक सहायक रहेगा। "
+                "उपलब्ध गणना-आधारित समय-खंड नीचे दिया गया है।"
             )
         return (
             "आपकी कुंडली और ग्रह-दशा के अनुसार, रिश्तों में समझदारी और स्पष्ट संवाद आपके लिए सबसे महत्वपूर्ण रहेंगे। "
-            f"विवाह के सप्तम भाव के स्वामी {_hindi_position_text(relationship)}। शुक्र की स्थिति रिश्ते में "
-            "समझदारी, संवाद और एक-दूसरे को समझने की प्रवृत्ति का संकेत देती है।"
+            "आपसी सम्मान, साझा अपेक्षाएँ और जिम्मेदारियों की स्पष्टता रिश्ते की स्थिरता को मजबूत कर सकती है।"
         )
 
     if domain == "career and work":
@@ -4863,18 +4886,17 @@ def _natural_topic_reply(question: str, reading_lens: dict[str, Any], response_l
             return (
                 "आपकी कुंडली और ग्रह-दशा के अनुसार, फिलहाल नौकरी अधिक बेहतर रहेगी; "
                 "व्यवसाय को धीरे-धीरे सहायक काम के रूप में शुरू करना अधिक संतुलित रहेगा। "
-                f"कर्म भाव के स्वामी {_hindi_position_text(career)}, जिससे अनुभव और आर्थिक आधार मजबूत करके "
-                "आगे बढ़ना आपके लिए अधिक उपयोगी दिखाई देता है।"
+                "पहले अनुभव और नियमित आय का आधार मजबूत करके आगे बढ़ना अधिक उपयोगी दिखाई देता है।"
             )
         if "partnership_vs_solo_business" in intent_components:
             return (
                 "आपकी कुंडली और ग्रह-दशा के अनुसार, शुरुआत में अपने निर्णय और जिम्मेदारियाँ स्पष्ट रखते हुए स्वतंत्र रूप से काम करना अधिक संतुलित रहेगा। "
-                f"कर्म भाव के स्वामी {_hindi_position_text(career)}, इसलिए साझेदारी तभी चुनें जब भूमिका, पूंजी, लाभ-वितरण और लिखित शर्तें पूरी तरह स्पष्ट हों।"
+                "साझेदारी तभी चुनें जब भूमिका, पूंजी, लाभ-वितरण और लिखित शर्तें पूरी तरह स्पष्ट हों।"
             )
         if "engineering_core_career" in intent_components:
             return (
                 "आपकी कुंडली और ग्रह-दशा के अनुसार, इंजीनियरिंग या कोर क्षेत्र में व्यावहारिक, तकनीकी और जिम्मेदारी वाले कामों में आगे बढ़ने के संकेत हैं। "
-                f"कर्म भाव के स्वामी {_hindi_position_text(career)}, इसलिए कौशल, परियोजना-अनुभव और लगातार सीखने पर ध्यान देने से इस दिशा में प्रगति अधिक मजबूत हो सकती है।"
+                "कौशल, परियोजना-अनुभव और लगातार सीखने पर ध्यान देने से इस दिशा में प्रगति अधिक मजबूत हो सकती है।"
             )
         business = any(word in text for word in ("business", "vyapar", "व्यापार", "बिजनेस", "startup"))
         if business:
@@ -5084,6 +5106,105 @@ def _natural_topic_reply(question: str, reading_lens: dict[str, Any], response_l
     return None
 
 
+def _contract_safe_life_reply(
+    question: str,
+    reading_lens: dict[str, Any],
+    response_language: str,
+    *,
+    allow_generic_domain_fallback: bool = True,
+) -> str | None:
+    """Keep recognised life-question contracts out of the generic LLM fallback.
+
+    This is deliberately a *last deterministic answer layer*, not a second
+    intent router.  The richer specialist replies above still win.  When a
+    combined-plan route or a model retry cannot answer, this function preserves
+    the user's actual subject in their language without adding any unverified
+    planet/sign/house placement.
+    """
+    semantic_plan = reading_lens.get("semantic_plan")
+    plan = semantic_plan if isinstance(semantic_plan, dict) else _question_semantic_plan(question)
+    components = set(_question_intent_components(question))
+    raw_components = plan.get("components") if isinstance(plan.get("components"), list) else []
+    components.update(str(component) for component in raw_components)
+    primary_domain = str(plan.get("primary_domain") or "")
+    if not primary_domain:
+        focus_to_domain = {
+            "career and work": "career",
+            "education and examinations": "education",
+            "foreign travel and relocation": "foreign",
+            "income, resources, and financial decisions": "wealth",
+            "relationships and marriage": "relationships",
+        }
+        primary_domain = focus_to_domain.get(str(reading_lens.get("focus") or ""), "")
+    hindi = response_language.startswith("Hindi")
+
+    if "employment_vs_business" in components:
+        return (
+            "उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, फिलहाल नौकरी को प्राथमिकता देना अधिक संतुलित रहेगा। "
+            "व्यवसाय को नियमित आय, अनुभव और स्पष्ट योजना बनने के बाद छोटे स्तर से शुरू करना बेहतर होगा।"
+            if hindi else
+            "For now, a job looks like the more balanced priority. Build a business gradually after regular income, experience, and a clear plan are in place."
+        )
+    if "engineering_core_career" in components:
+        return (
+            "उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, इंजीनियरिंग या कोर क्षेत्र में व्यावहारिक, तकनीकी और जिम्मेदारी वाले कामों में करियर आगे बढ़ सकता है। "
+            "कौशल, परियोजना-अनुभव और लगातार सीखने पर ध्यान देना सबसे उपयोगी रहेगा।"
+            if hindi else
+            "Engineering or a core-sector career can suit practical, technical, and responsibility-focused work. Build skills, project experience, and continuous learning to strengthen career progress."
+        )
+    if "foreign_study_to_job" in components:
+        return (
+            "उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, विदेश में पढ़ाई पूरी करने के बाद वहीं नौकरी का अनुभव लेना करियर और आर्थिक आधार को मजबूत कर सकता है। "
+            "रहने तथा स्थान-परिवर्तन के शुरुआती खर्चों का अलग बजट रखें, फिर दीर्घकालिक विकल्प चुनें।"
+            if hindi else
+            "After completing study abroad, gaining work experience there can strengthen your career and financial base. Budget separately for initial living and relocation costs before choosing the longer-term path."
+        )
+    if "post_marriage_finance" in components:
+        return (
+            "उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, विवाह के बाद आय और बचत को मजबूत करने के लिए साझा बजट, स्पष्ट जिम्मेदारियाँ और नियमित बचत-योजना अधिक सहायक रहेगी। "
+            "रिश्ते में खुले संवाद से वित्तीय स्थिरता बेहतर बनी रह सकती है।"
+            if hindi else
+            "After marriage, a shared budget, clear responsibilities, and regular saving can strengthen income and financial stability. Open communication in the relationship will help keep both goals balanced."
+        )
+
+    # A multi-domain plan must never fall back to the transport-level generic
+    # sentence.  These concise contracts retain the primary subject while the
+    # normal server-timing layer appends dates only when the user asked for it.
+    if not allow_generic_domain_fallback or not bool(plan.get("requires_compositional_reply")):
+        return None
+    if primary_domain == "career":
+        return (
+            "उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, करियर की दिशा में चरणबद्ध निर्णय, सही कौशल और व्यावहारिक अनुभव पर ध्यान देना अधिक संतुलित रहेगा।"
+            if hindi else
+            "For career decisions, a gradual path built on the right skills and practical experience looks more balanced."
+        )
+    if primary_domain == "education":
+        return (
+            "उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, पढ़ाई, आवेदन और आवश्यक दस्तावेज़ों को पहले व्यवस्थित रखना आगे के करियर-विकल्पों के लिए मजबूत आधार बना सकता है।"
+            if hindi else
+            "Prioritising study, applications, and required documents can create a stronger base for later career opportunities."
+        )
+    if primary_domain == "foreign":
+        return (
+            "उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, विदेश से जुड़े अवसरों में पढ़ाई, करियर और खर्च की योजना को साथ लेकर चलना अधिक संतुलित रहेगा।"
+            if hindi else
+            "For foreign opportunities, plan study, career, and living costs together so the move supports your longer-term goals."
+        )
+    if primary_domain == "wealth":
+        return (
+            "उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, आय और बचत के निर्णय में नियमित बचत, आपात निधि और स्पष्ट बजट को प्राथमिकता देना अधिक संतुलित रहेगा।"
+            if hindi else
+            "For income and savings decisions, prioritise regular saving, an emergency fund, and a clear budget."
+        )
+    if primary_domain == "relationships":
+        return (
+            "उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, रिश्तों में स्पष्ट संवाद, आपसी सम्मान और व्यावहारिक अपेक्षाएँ संतुलन बनाए रखने में सबसे सहायक रहेंगी।"
+            if hindi else
+            "For relationship decisions, clear communication, mutual respect, and practical expectations will be the most supportive foundation."
+        )
+    return None
+
+
 def _sarvartha_wealth_reply(
     question: str,
     reading_lens: dict[str, Any],
@@ -5264,6 +5385,7 @@ def _binary_life_reply(question: str, reading_lens: dict[str, Any], response_lan
         "partnership_vs_solo_business",
         "vehicle_type_comparison",
         "vehicle_colour_preference",
+        "post_marriage_finance",
     }.intersection(_question_intent_components(question)):
         return None
     focus = str(reading_lens.get("focus") or "")
@@ -7540,6 +7662,16 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         )
     )
     if direct_answer is None:
+        # Give recognised decision contracts precedence over a broad composed
+        # reading.  Otherwise a job exit, post-marriage finance, or foreign
+        # study-to-work question can be reduced to its first domain only.
+        direct_answer = _contract_safe_life_reply(
+            understanding_question,
+            reading_lens,
+            response_language,
+            allow_generic_domain_fallback=False,
+        )
+    if direct_answer is None:
         # A protected multi-domain priority question is intentionally handled
         # here even if an older/sparse topic plan did not flag composition.
         # This prevents the generic English topic template from replacing the
@@ -7556,6 +7688,11 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         # Combined questions are answered by the deterministic domain composer
         # before a prose model can flatten them to the first keyword.
         direct_answer = _compositional_life_reply(understanding_question, reading_lens, response_language)
+    if direct_answer is None:
+        # Do not let a recognised domain/component reach the generic transport
+        # fallback merely because an upstream composed route had sparse chart
+        # context.  This preserves the subject and avoids invented placements.
+        direct_answer = _contract_safe_life_reply(understanding_question, reading_lens, response_language)
     binary_answer = _binary_life_reply(understanding_question, reading_lens, response_language)
     if (
         binary_answer is not None
