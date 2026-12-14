@@ -1457,6 +1457,7 @@ def test_partner_loyalty_question_uses_the_direct_verified_format():
     assert _is_partner_loyalty_question("Kya mera partner loyal rahega?")
     assert not _is_partner_loyalty_question("Kya mera business partner loyal rahega?")
     assert _is_business_partner_loyalty_question("Kya mera business partner loyal rahega?")
+    assert _is_business_partner_loyalty_question("Will my business partner make a fair deal with me?")
     assert not _is_partner_loyalty_question("Meri shadi kab hogi?")
     assert not _is_partner_loyalty_question("Kya meri kundali mein inter-caste marriage ke yog hain?")
     result = _relationship_loyalty_reply(lens, "Hindi")
@@ -1468,9 +1469,13 @@ def test_partner_loyalty_question_uses_the_direct_verified_format():
     assert english_result is not None
     assert "trust, commitment, and a stable relationship" in english_result
     business_result = _business_partner_loyalty_reply("Hindi")
+    english_business_result = _business_partner_loyalty_reply("English")
     assert business_result is not None
     assert "साझेदारी में भरोसे और सहयोग" in business_result
     assert "लिखित समझौते" in business_result
+    assert english_business_result is not None
+    assert "cannot guarantee another person's fairness" in english_business_result
+    assert "written agreement" in english_business_result
 
 
 def test_life_partner_traits_reply_is_useful_without_predicting_appearance():

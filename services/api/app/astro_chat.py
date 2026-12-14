@@ -2808,9 +2808,13 @@ def _is_partner_loyalty_question(question: str) -> bool:
 
 
 def _is_business_partner_loyalty_question(question: str) -> bool:
-    """Keep a business-partner trust question separate from life partnership."""
+    """Keep business-partner trust and fairness questions separate from life partnership."""
     lowered = question.casefold()
-    loyalty_terms = ("loyal", "loyalty", "wafadar", "faithful", "dhokha", "cheat", "betray", "वफादार", "वफ़ादार", "धोखा")
+    loyalty_terms = (
+        "loyal", "loyalty", "wafadar", "faithful", "dhokha", "cheat", "betray",
+        "fair", "fairness", "fair deal", "honest", "honesty", "integrity", "trust", "bharosa",
+        "वफादार", "वफ़ादार", "धोखा", "निष्पक्ष", "ईमानदार", "भरोसा",
+    )
     business_terms = (
         "business partner", "business", "startup", "partnership", "sajhedar", "sajhedari",
         "व्यवसाय", "बिजनेस", "साझेदार", "साझेदारी",
@@ -2840,13 +2844,13 @@ def _business_partner_loyalty_reply(response_language: str) -> str | None:
     """Answer business-partner trust questions without a false guarantee."""
     if response_language.startswith("Hindi"):
         return (
-            "उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, साझेदारी में भरोसे और सहयोग के अनुकूल संकेत हैं। "
+            "उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, साझेदारी में भरोसे और सहयोग के अनुकूल संकेत हैं, लेकिन किसी व्यक्ति की ईमानदारी या निष्पक्षता की गारंटी नहीं दी जा सकती। "
             "भूमिका, निवेश, लाभ-विभाजन, निर्णय-अधिकार और बाहर निकलने की शर्तों को लिखित समझौते में स्पष्ट रखना जरूरी रहेगा, "
             "ताकि व्यावसायिक संबंध अधिक संतुलित रह सके।"
         )
     if response_language == "English":
         return (
-            "Your chart shows supportive indications for trust and cooperation in a business partnership. "
+            "Your chart shows supportive indications for trust and cooperation in a business partnership, but it cannot guarantee another person's fairness or conduct. "
             "Keep roles, investment, profit-sharing, decision rights, and exit terms clear in a written agreement so the working relationship stays balanced."
         )
     return None
