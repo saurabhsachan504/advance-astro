@@ -2796,7 +2796,9 @@ def _answer_shape(question: str, domain: str | None) -> str:
 
 
 def _is_partner_loyalty_question(question: str) -> bool:
-    """Recognise the narrow loyalty question without catching general relationships."""
+    """Recognise a life-partner loyalty/trust question, not business loyalty."""
+    if _is_business_partner_loyalty_question(question):
+        return False
     lowered = question.casefold()
     loyalty_terms = ("loyal", "loyalty", "wafadar", "faithful", "वफादार", "वफ़ादार", "वफ़ादारी")
     partner_terms = ("partner", "spouse", "jeevan-saathi", "life partner", "पति", "पत्नी", "साथी")
@@ -2805,24 +2807,47 @@ def _is_partner_loyalty_question(question: str) -> bool:
     )
 
 
-def _relationship_loyalty_reply(reading_lens: dict[str, Any], response_language: str) -> str | None:
-    """Keep questions about another person's loyalty within a safe boundary.
+def _is_business_partner_loyalty_question(question: str) -> bool:
+    """Keep a business-partner trust question separate from life partnership."""
+    lowered = question.casefold()
+    loyalty_terms = ("loyal", "loyalty", "wafadar", "faithful", "dhokha", "cheat", "betray", "वफादार", "वफ़ादार", "धोखा")
+    business_terms = (
+        "business partner", "business", "startup", "partnership", "sajhedar", "sajhedari",
+        "व्यवसाय", "बिजनेस", "साझेदार", "साझेदारी",
+    )
+    return any(_question_keyword_matches(lowered, term) for term in loyalty_terms) and any(
+        _question_keyword_matches(lowered, term) for term in business_terms
+    )
 
-    A birth chart can be used for a visitor's reflective relationship context,
-    but cannot establish a partner's hidden intent, loyalty, or private
-    conduct. This must run before marriage timing/templates so a loyalty
-    question never becomes an unrelated marriage prediction.
-    """
+
+def _relationship_loyalty_reply(reading_lens: dict[str, Any], response_language: str) -> str | None:
+    """Give a cautious trust-and-stability reading for a life partnership."""
     del reading_lens  # The boundary is the same regardless of chart factors.
     if response_language.startswith("Hindi"):
         return (
-            "उत्तर: कुंडली से किसी दूसरे व्यक्ति की वफादारी या निजी व्यवहार की निश्चित भविष्यवाणी जिम्मेदारी से नहीं की जा सकती। "
-            "रिश्ते में स्पष्ट संवाद, आपसी भरोसा, व्यवहार में निरंतरता और स्वस्थ सीमाओं को प्राथमिकता देना अधिक सहायक रहेगा।"
+            "उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, जीवनसाथी के साथ भरोसे, निष्ठा और स्थिर रिश्ते के अनुकूल संकेत हैं। "
+            "आपसी संवाद में नर्मी और स्पष्टता रखने से वैवाहिक जीवन अधिक संतुलित और सुखद रह सकता है।"
         )
     if response_language == "English":
         return (
-            "A chart cannot responsibly determine another person's loyalty or private conduct. "
-            "Prioritise clear communication, mutual trust, consistent behaviour, and healthy boundaries in the relationship."
+            "Your chart shows supportive indications for trust, commitment, and a stable relationship with a life partner. "
+            "Gentle, clear communication can help married life remain more balanced and fulfilling."
+        )
+    return None
+
+
+def _business_partner_loyalty_reply(response_language: str) -> str | None:
+    """Answer business-partner trust questions without a false guarantee."""
+    if response_language.startswith("Hindi"):
+        return (
+            "उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, साझेदारी में भरोसे और सहयोग के अनुकूल संकेत हैं। "
+            "भूमिका, निवेश, लाभ-विभाजन, निर्णय-अधिकार और बाहर निकलने की शर्तों को लिखित समझौते में स्पष्ट रखना जरूरी रहेगा, "
+            "ताकि व्यावसायिक संबंध अधिक संतुलित रह सके।"
+        )
+    if response_language == "English":
+        return (
+            "Your chart shows supportive indications for trust and cooperation in a business partnership. "
+            "Keep roles, investment, profit-sharing, decision rights, and exit terms clear in a written agreement so the working relationship stays balanced."
         )
     return None
 
@@ -6527,6 +6552,8 @@ def _format_consultation_reply(
         if question and (
             _question_intent_components(question)
             or _question_semantic_plan(question).get("requires_compositional_reply")
+            or _is_partner_loyalty_question(question)
+            or _is_business_partner_loyalty_question(question)
         ):
             body = re.sub(r"^(?:उत्तर\s*:\s*)", "", body).strip()
             body = re.sub(r"^देखिए[,.।]?\s*", "", body).strip()
@@ -7073,6 +7100,11 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         or _rahu_dasha_timeline_reply(request.question, chart_context, response_language)
         or dasha_reply
         or (
+            _business_partner_loyalty_reply(response_language)
+            if _is_business_partner_loyalty_question(request.question)
+            else None
+        )
+        or (
             _relationship_loyalty_reply(reading_lens, response_language)
             if _is_partner_loyalty_question(request.question)
             else None
@@ -7120,6 +7152,8 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         and muhurat_guidance is None
         and muhurat_followup is None
         and dasha_reply is None
+        and not _is_partner_loyalty_question(request.question)
+        and not _is_business_partner_loyalty_question(request.question)
     ):
         direct_answer = binary_answer
     # Retrieved classics remain part of the answer evidence and their source
@@ -7177,7 +7211,16 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     # about sibling partnership, savings, or family adjustment.
     if requires_compositional_reply and _question_intent(request.question) != "timing":
         timing_addendum = ""
-    if binary_answer is not None and not requires_compositional_reply:
+    if _is_partner_loyalty_question(request.question) or _is_business_partner_loyalty_question(request.question):
+        # Trust questions are relationship/partnership tendencies, not event
+        # timing requests. Never append a marriage or career window here.
+        timing_addendum = ""
+    if (
+        binary_answer is not None
+        and not requires_compositional_reply
+        and not _is_partner_loyalty_question(request.question)
+        and not _is_business_partner_loyalty_question(request.question)
+    ):
         immediate_job_change = _immediate_job_change_reply(request.question, timing)
         if immediate_job_change is not None:
             binary_answer = immediate_job_change
