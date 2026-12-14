@@ -2380,6 +2380,21 @@ def test_scholarship_and_admission_timing_has_a_direct_subject_specific_reply():
     assert answer is not None and "छात्रवृत्ति" in answer and "प्रवेश" in answer
 
 
+def test_scholarship_timing_addendum_keeps_applications_and_documents_specific():
+    answer = astro_chat._timing_addendum(
+        {
+            "domain": "education and examinations",
+            "question_focus": "scholarship",
+            "candidate_windows": [{"start": "2027-02-01T00:00:00+05:30", "end": "2027-04-30T00:00:00+05:30"}],
+        },
+        "Hindi (Devanagari only)",
+    )
+
+    assert "छात्रवृत्ति" in answer
+    assert "प्रवेश-आवेदन" in answer
+    assert "भाषा-परीक्षा" in answer
+
+
 def test_guaranteed_chat_fallback_is_never_blank_for_transport_failures():
     english = astro_chat._guaranteed_chat_fallback("", "Should I take a loan for higher studies?", False)
     hindi = astro_chat._guaranteed_chat_fallback("", "Mujhe higher studies ke liye loan lena chahiye?", True)

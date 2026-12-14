@@ -6172,6 +6172,8 @@ def _timing_addendum(
             return f"दशा के हिसाब से, {window} आपके लिए {outcome} के प्रबल योग बन रहे हैं।"
         if question_focus == "admission":
             return f"दशा के हिसाब से, {window} प्रवेश-तैयारी, आवेदन और आवश्यक दस्तावेज़ पूरे करने के लिए अनुकूल समय बन रहा है।"
+        if question_focus == "scholarship":
+            return f"दशा के हिसाब से, {window} छात्रवृत्ति और प्रवेश-आवेदन, भाषा-परीक्षा तथा आवश्यक दस्तावेज़ पूरे करने के लिए अनुकूल समय बन रहा है।"
         if question_focus == "inheritance":
             return f"दशा के हिसाब से, {window} पैतृक संपत्ति या उत्तराधिकार से जुड़े दस्तावेज़, परिवार के साथ बातचीत और पेशेवर कानूनी तैयारी को व्यवस्थित करने के लिए अनुकूल समय बन रहा है।"
         if domain == "family and home relationships":
@@ -6189,6 +6191,8 @@ def _timing_addendum(
         return f"Based on the calculated dasha period, the strongest window for {outcome} is {window}."
     if question_focus == "admission":
         return f"Based on the calculated dasha period, {window} is a supportive period for admission preparation, applications, and required documents."
+    if question_focus == "scholarship":
+        return f"Based on the calculated dasha period, {window} is a supportive period for scholarship applications, study-abroad admission, language tests, and required documents."
     if question_focus == "inheritance":
         return f"Based on the calculated dasha period, {window} is a supportive period for organising inheritance or ancestral-property documents, family communication, and professional legal preparation."
     if domain == "family and home relationships":
@@ -6836,14 +6840,18 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         or _planetary_transit_dates_reply(request.question, chart_context, response_language)
         or _saturn_cycle_reply(request.question, chart_context, response_language)
         or _yoga_dosha_chat_reply(request.question, chart_context, response_language)
-        or _specialist_hindi_reply(
-            request.question, reading_lens, chart_context, advanced_cross_check, response_language,
-        )
+        # Keep the visitor's exact education objective ahead of broad topic
+        # prose. Scholarship/admission questions otherwise often fell through
+        # to a generic "study and examinations" answer even though the timing
+        # calculation had correctly identified their narrower purpose.
         or (
             _focused_timing_reply(request.question, response_language)
             if not _is_admission_career_timing_question(request.question)
             and not _is_property_savings_priority_question(request.question)
             else None
+        )
+        or _specialist_hindi_reply(
+            request.question, reading_lens, chart_context, advanced_cross_check, response_language,
         )
     )
     if direct_answer is None:
