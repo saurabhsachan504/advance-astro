@@ -2190,7 +2190,20 @@ def test_hinglish_partnership_comparison_keeps_hindi_and_both_business_options()
 
     assert astro_chat._response_language(question).startswith("Hindi")
     assert "partnership_vs_solo_business" in astro_chat._question_intent_components(question)
-    assert answer is not None and "साझेदारी" in answer and "स्वतंत्र" in answer
+    assert answer is not None and "साझेदारी" in answer and "स्वतंत्र व्यवसाय" in answer
+
+
+def test_english_partnership_comparison_names_both_business_options():
+    question = "Is a partnership startup or a solo business more suitable for me?"
+    answer = astro_chat._compositional_life_reply(
+        question,
+        {"semantic_plan": astro_chat._question_semantic_plan(question)},
+        "English",
+    )
+
+    assert answer is not None
+    assert "independent business" in answer
+    assert "partnership business" in answer
 
 
 def test_education_loan_or_work_question_keeps_study_and_affordability_visible():

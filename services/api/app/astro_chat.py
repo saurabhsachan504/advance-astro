@@ -1412,8 +1412,8 @@ def _compositional_life_reply(
         if partnership_vs_solo_business:
             return (
                 prefix
-                + "शुरुआत में स्वतंत्र रूप से काम करना अधिक संतुलित रहेगा, क्योंकि निर्णय और जिम्मेदारियाँ आपके नियंत्रण में रहेंगी। "
-                "साझेदारी तभी चुनें जब भूमिका, पूंजी, लाभ-वितरण और लिखित शर्तें पहले से पूरी तरह स्पष्ट हों।"
+                + "शुरुआत में स्वतंत्र व्यवसाय अधिक संतुलित रहेगा, क्योंकि निर्णय और जिम्मेदारियाँ आपके नियंत्रण में रहेंगी। "
+                "साझेदारी का व्यवसाय तभी चुनें जब भूमिका, पूंजी, लाभ-वितरण और लिखित शर्तें पहले से पूरी तरह स्पष्ट हों।"
             )
         if education_loan_vs_work:
             return (
@@ -1540,8 +1540,8 @@ def _compositional_life_reply(
         )
     if partnership_vs_solo_business:
         return (
-            "Starting independently looks more balanced at first because decisions and responsibilities remain under your control. "
-            "Choose a partnership only when roles, capital, profit-sharing, and written terms are fully clear in advance."
+            "Starting an independent business looks more balanced at first because decisions and responsibilities remain under your control. "
+            "Choose a partnership business only when roles, capital, profit-sharing, and written terms are fully clear in advance."
         )
     if education_loan_vs_work:
         return (
