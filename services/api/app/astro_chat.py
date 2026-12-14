@@ -1316,6 +1316,13 @@ def _compositional_life_reply(
     plan = reading_lens.get("semantic_plan")
     if not isinstance(plan, dict):
         plan = _question_semantic_plan(question)
+    # A bike-versus-car or vehicle-colour question has a specific comparison
+    # contract.  Budget wording can add a wealth signal, but it must not
+    # replace the requested vehicle choice with a generic property-budget
+    # answer.
+    vehicle_preference = _vehicle_preference_reply(question, reading_lens, response_language)
+    if vehicle_preference is not None:
+        return vehicle_preference
     protected_priority = (
         _is_admission_career_timing_question(question)
         or _is_property_savings_priority_question(question)
@@ -3007,9 +3014,6 @@ def _planetary_transit_dates_reply(question: str, chart_context: dict[str, Any],
 
 def _sensitive_timing_boundary_reply(question: str, response_language: str) -> str | None:
     """Keep recovery, legal-result, and visa-guarantee requests within safe boundaries."""
-    if _question_intent(question) != "timing":
-        return None
-    domain = _reading_domain(question, infer_topics(question))
     hindi = response_language.startswith("Hindi")
     if _asks_visa_guarantee(question):
         return (
@@ -3019,6 +3023,9 @@ def _sensitive_timing_boundary_reply(question: str, response_language: str) -> s
             "A chart cannot responsibly guarantee visa approval, refusal, or an exact decision date. "
             "Confirm eligibility, documents, deadlines, and application status with the relevant visa authority or a qualified immigration adviser."
         )
+    if _question_intent(question) != "timing":
+        return None
+    domain = _reading_domain(question, infer_topics(question))
     if domain == "health":
         return (
             "बीमारी, ठीक होने, सर्जरी या उपचार के परिणाम की निश्चित तारीख कुंडली से जिम्मेदारी से नहीं बताई जा सकती। "
@@ -3388,7 +3395,8 @@ def _vehicle_preference_reply(
         preferred = "a car" if car_is_better_fit else "a bike"
         return (
             f"Between a bike and a car, {preferred} is more suitable for you. "
-            f"The fourth house and its lord {lord} support this choice for vehicle comfort and convenience."
+            f"The fourth house and its lord {lord} support this choice for vehicle comfort and convenience. "
+            "Before deciding, compare safety, daily travel needs, and the total ownership cost against your budget."
         )
 
     if "vehicle_colour_preference" in components:
@@ -3400,7 +3408,8 @@ def _vehicle_preference_reply(
     other = "बाइक" if car_is_better_fit else "कार"
     return (
         f"आपके लिए {other} की तुलना में {preferred} अधिक अनुकूल है। "
-        f"चतुर्थ भाव और उसके स्वामी {_hindi_term(lord)} के संकेत वाहन-सुख, आराम और सुविधा के लिए इसी विकल्प का समर्थन करते हैं।"
+        f"चतुर्थ भाव और उसके स्वामी {_hindi_term(lord)} के संकेत वाहन-सुख, आराम और सुविधा के लिए इसी विकल्प का समर्थन करते हैं। "
+        "अंतिम निर्णय से पहले सुरक्षा, दैनिक यात्रा की जरूरत और कुल खर्च को अपने बजट के साथ जरूर मिलाएँ।"
     )
 
 
@@ -6832,8 +6841,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         )
         or (
             _focused_timing_reply(request.question, response_language)
-            if not requires_compositional_reply
-            and not _is_admission_career_timing_question(request.question)
+            if not _is_admission_career_timing_question(request.question)
             and not _is_property_savings_priority_question(request.question)
             else None
         )
@@ -7170,14 +7178,28 @@ def _guaranteed_chat_fallback(fallback_answer: str, question: str, normalize_hin
     candidate = _clean_chat_markdown(str(fallback_answer or "")).strip()
     if candidate:
         return candidate
+    lowered = question.casefold()
+    asks_job_change = any(term in lowered for term in (
+        "job change", "job switch", "change my job", "career change", "naukri badal", "नौकरी बदल",
+    ))
+    if asks_job_change:
+        if normalize_hindi or should_reply_in_hindi(question):
+            return (
+                "उत्तर: अभी नौकरी बदलने के बजाय अपने कौशल, आवेदन और बेहतर अवसर की तैयारी करना अधिक संतुलित रहेगा। "
+                "जल्दबाज़ी से बचें और नया प्रस्ताव वर्तमान काम, आय तथा दीर्घकालिक करियर-लक्ष्य से बेहतर हो तभी निर्णय लें।"
+            )
+        return (
+            "Rather than changing your job immediately, focus on skills, applications, and a stronger opportunity first. "
+            "Make a move only when the new role is clearly better for your work, income, and long-term career goals."
+        )
     if normalize_hindi or should_reply_in_hindi(question):
         return (
             "उत्तर: उपलब्ध कुंडली-गणना के आधार पर इस विषय में चरणबद्ध और संतुलित निर्णय लेना अधिक उचित रहेगा। "
-            "कृपया प्रश्न दोबारा भेजें ताकि विस्तृत उत्तर दिया जा सके।"
+            "वास्तविक परिस्थितियों, उपलब्ध विकल्पों और दीर्घकालिक लक्ष्य को साथ रखकर आगे बढ़ें।"
         )
     return (
         "Based on the available chart context, a gradual and well-planned approach is the more balanced choice. "
-        "Please send the question again for a detailed reading."
+        "Consider the practical options and your long-term goals together before making a final decision."
     )
 
 

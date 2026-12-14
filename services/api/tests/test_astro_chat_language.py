@@ -2329,6 +2329,37 @@ def test_visa_guarantee_timing_question_returns_a_boundary_without_an_event_wind
     assert answer is not None and "गारंटी" in answer and "वीज़ा" in answer
 
 
+def test_visa_guarantee_without_timing_still_returns_the_safety_boundary():
+    answer = astro_chat._sensitive_timing_boundary_reply(
+        "Can my chart guarantee visa approval for study abroad?", "English",
+    )
+
+    assert answer is not None and "cannot responsibly guarantee visa approval" in answer
+
+
+def test_vehicle_comparison_wins_over_a_secondary_budget_signal():
+    question = "Is a bike or a car more suitable for me considering comfort, budget, and daily travel?"
+    lens = {
+        "semantic_plan": astro_chat._question_semantic_plan(question),
+        "relevant_houses_and_lords": [
+            {"house_from_lagna": 4, "lord": "Mars", "lord_house_from_lagna": 4, "lord_sign": "Scorpio"},
+        ],
+    }
+    answer = astro_chat._compositional_life_reply(question, lens, "English")
+
+    assert answer is not None and "Between a bike and a car" in answer
+    assert "budget" in answer
+
+
+def test_job_change_emergency_fallback_never_asks_the_visitor_to_resend():
+    answer = astro_chat._guaranteed_chat_fallback(
+        "", "क्या मेरे लिए job change अभी सही रहेगा, या पहले skills और तैयारी पर ध्यान दूँ?", True,
+    )
+
+    assert "नौकरी बदलने" in answer
+    assert "दोबारा भेजें" not in answer
+
+
 def test_saturn_cycle_does_not_receive_an_unrelated_event_timing_addendum():
     answer = "You are not currently in Sade Sati. The next calculated Sade Sati cycle runs from 8 December 2046 to 2 January 2052."
     appended = astro_chat._with_timing_addendum(
