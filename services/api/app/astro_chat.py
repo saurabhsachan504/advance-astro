@@ -7460,6 +7460,129 @@ def _guaranteed_chat_fallback(fallback_answer: str, question: str, normalize_hin
     )
 
 
+def _allowed_fact_text_from_messages(messages: list[dict[str, str]]) -> str:
+    """Return only the calculated fact payload given to the reply model.
+
+    The system prompt and RAG passages are deliberately excluded: a classical
+    passage is not permission to invent a personal placement.  This compact
+    text is used only as a final output guard, never for new interpretation.
+    """
+    for message in reversed(messages):
+        if message.get("role") != "user":
+            continue
+        _, marker, encoded = message.get("content", "").partition("\n")
+        if not marker:
+            continue
+        try:
+            payload = json.loads(encoded)
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(payload, dict):
+            continue
+        facts = {
+            "grounded_context": payload.get("grounded_context", {}),
+            "calculated_chart_facts": payload.get("calculated_chart_facts", {}),
+        }
+        return json.dumps(facts, ensure_ascii=False).casefold()
+    return ""
+
+
+def _answer_validation_issues(
+    answer: str,
+    question: str,
+    response_language: str,
+    *,
+    has_server_timing: bool = False,
+    allowed_fact_text: str = "",
+) -> list[str]:
+    """Identify output failures that require one grounded retry or fallback.
+
+    This validator intentionally checks only high-confidence violations.  It
+    does not try to re-interpret an astrology answer after generation; the
+    deterministic calculation and Phase 5 evidence boundary stay authoritative.
+    """
+    body = _clean_chat_markdown(str(answer or "")).strip()
+    lowered = body.casefold()
+    question_lowered = question.casefold()
+    issues: list[str] = []
+    if len(body) < 24:
+        issues.append("empty_or_too_short")
+    if response_language.startswith("Hindi") and not _contains_devanagari(body):
+        issues.append("wrong_language_hindi")
+    if response_language == "English" and _contains_devanagari(body):
+        issues.append("wrong_language_english")
+
+    # Dates belong exclusively to the deterministic server timing addendum.
+    # Direct Dasha/Gochar/Muhurat answers pass ``has_server_timing=False``
+    # because their dates are calculated and rendered before this layer.
+    if has_server_timing and re.search(
+        r"\b(?:19|20)\d{2}\b|\b(?:january|february|march|april|may|june|july|august|september|october|november|december)\b",
+        lowered,
+    ):
+        issues.append("model_timing_leak")
+
+    if any(token in lowered for token in (
+        "guaranteed approval", "guarantee visa", "will definitely recover",
+        "will surely recover", "will win the case", "guaranteed outcome",
+    )):
+        issues.append("unsafe_guarantee")
+    if _needs_medical_boundary(question) and any(token in lowered for token in (
+        "you will recover", "recovery will happen", "surgery will be successful",
+        "diagnosis is", "treatment will cure",
+    )):
+        issues.append("unsafe_medical_outcome")
+
+    # A model may mention a personal planet fact only when that name is in the
+    # scoped calculated payload, or the visitor explicitly asked about it.
+    # This catches the most damaging kind of hallucination without blocking
+    # ordinary general-astrology questions about a named planet.
+    for planet in ("sun", "moon", "mars", "mercury", "jupiter", "venus", "saturn", "rahu", "ketu"):
+        if re.search(rf"\b{planet}\b", lowered) and planet not in question_lowered and planet not in allowed_fact_text:
+            issues.append(f"unsupported_calculated_fact:{planet}")
+
+    return list(dict.fromkeys(issues))
+
+
+async def _grounded_answer_retry(
+    messages: list[dict[str, str]],
+    settings: Settings,
+    issues: list[str],
+) -> str:
+    """Ask once for a clean replacement using the same bounded evidence."""
+    retry_messages = [
+        *messages,
+        {
+            "role": "system",
+            "content": (
+                "Regenerate the visitor answer only. The previous draft violated: "
+                f"{', '.join(issues)}. Follow grounded_answer_contract exactly. "
+                "Use only supplied calculated facts and bounded references; do not invent dates, personal planet facts, "
+                "guarantees, diagnoses, or outcomes. Return one concise paragraph in the requested language."
+            ),
+        },
+    ]
+    return await _complete_astro_answer(retry_messages, settings)
+
+
+def _prepare_generated_answer(
+    answer: str,
+    question: str,
+    response_language: str,
+    calculation_summary: str,
+    timing_addendum: str,
+) -> str:
+    """Apply the common language and display guards before output validation."""
+    cleaned = _clean_chat_markdown(answer)
+    if response_language.startswith("Hindi"):
+        cleaned = _normalise_hindi_reply(cleaned)
+    return _format_consultation_reply(
+        cleaned,
+        calculation_summary,
+        bool(timing_addendum),
+        question,
+    )
+
+
 async def answer_astro_question(request: AstroChatRequest, settings: Settings) -> dict[str, Any]:
     messages, sources, timing_addendum, calculation_summary, direct_answer, fallback_answer = await prepare_astro_chat(request, settings)
     return await _answer_from_prepared_chat(
@@ -7492,6 +7615,8 @@ async def _answer_from_prepared_chat(
     chart prompt merely to inspect its contract.
     """
     used_fallback = False
+    response_language = _response_language(request.question)
+    model_generated = not bool(direct_answer)
     if direct_answer:
         answer = direct_answer
     else:
@@ -7501,6 +7626,7 @@ async def _answer_from_prepared_chat(
             logger.warning("Using calculated fallback after local LLM completion retries were exhausted")
             answer = fallback_answer
             used_fallback = True
+            model_generated = False
     if not str(answer or "").strip():
         answer = _guaranteed_chat_fallback(
             fallback_answer,
@@ -7508,6 +7634,7 @@ async def _answer_from_prepared_chat(
             should_reply_in_hindi(request.question),
         )
         used_fallback = True
+        model_generated = False
     if should_reply_in_hindi(request.question):
         answer = _normalise_hindi_reply(answer)
     elif _contains_devanagari(answer):
@@ -7518,6 +7645,53 @@ async def _answer_from_prepared_chat(
         answer = retry if not _contains_devanagari(retry) else _english_fallback()
     answer = _clean_chat_markdown(answer)
     answer = _format_consultation_reply(answer, calculation_summary, bool(timing_addendum), request.question)
+    if model_generated:
+        issues = _answer_validation_issues(
+            answer,
+            request.question,
+            response_language,
+            has_server_timing=bool(timing_addendum),
+            allowed_fact_text=_allowed_fact_text_from_messages(messages),
+        )
+        if issues:
+            logger.warning("Regenerating answer after grounded output validation: %s", ", ".join(issues))
+            try:
+                repaired = await _grounded_answer_retry(messages, settings, issues)
+            except HTTPException:
+                repaired = ""
+            if repaired:
+                repaired = _prepare_generated_answer(
+                    repaired,
+                    request.question,
+                    response_language,
+                    calculation_summary,
+                    timing_addendum,
+                )
+            repaired_issues = _answer_validation_issues(
+                repaired,
+                request.question,
+                response_language,
+                has_server_timing=bool(timing_addendum),
+                allowed_fact_text=_allowed_fact_text_from_messages(messages),
+            )
+            if repaired and not repaired_issues:
+                answer = repaired
+            else:
+                logger.warning(
+                    "Using calculated fallback after grounded output validation failed: %s",
+                    ", ".join(repaired_issues or issues),
+                )
+                answer = _format_consultation_reply(
+                    _guaranteed_chat_fallback(
+                        fallback_answer,
+                        request.question,
+                        should_reply_in_hindi(request.question),
+                    ),
+                    calculation_summary,
+                    bool(timing_addendum),
+                    request.question,
+                )
+                used_fallback = True
     answer = _with_timing_addendum(answer, timing_addendum, request.question)
     # Formatting can intentionally remove unsafe model prose. Never let that
     # leave the visitor with an empty answer bubble: render the same safe
@@ -7634,25 +7808,75 @@ async def stream_astro_answer(
         yield _sse({"replace": _with_timing_addendum(fallback, timing_addendum, question)})
         yield _sse({"done": True, "sources": [], "rag_used": False, "fallback_used": True})
         return
-    if raw_answer and normalize_hindi:
+    response_language = (
+        "Hindi (Devanagari only)" if normalize_hindi else
+        "English" if require_english else
+        _response_language(question)
+    )
+    candidate = cleaned_answer
+    if normalize_hindi:
         # The browser receives an authoritative final replacement after streaming.
         # This keeps the first response responsive while guaranteeing that a Hindi
         # answer cannot retain a Latin-script word split across stream chunks.
-        replacement = _format_consultation_reply(_normalise_hindi_reply(cleaned_answer), calculation_summary, bool(timing_addendum), question)
-        yield _sse({"replace": _with_timing_addendum(replacement, timing_addendum, question)})
-    elif raw_answer and require_english and _contains_devanagari(raw_answer):
+        candidate = _normalise_hindi_reply(candidate)
+    elif require_english and _contains_devanagari(raw_answer):
         try:
             retry = await _english_only_retry(messages, settings)
         except HTTPException:
             retry = ""
         # Preserve streaming responsiveness, then replace only a wrong-language
         # answer before completion so an English visitor never keeps Hindi text.
-        replacement = retry if retry and not _contains_devanagari(retry) else _english_fallback()
-        replacement = _format_consultation_reply(_clean_chat_markdown(replacement), calculation_summary, bool(timing_addendum), question)
-        yield _sse({"replace": _with_timing_addendum(replacement, timing_addendum, question)})
-    elif raw_answer:
-        # Keep normal token streaming responsive, then replace formatting leaked
-        # by the model before the browser marks the reply as complete.
-        replacement = _format_consultation_reply(cleaned_answer, calculation_summary, bool(timing_addendum), question)
-        yield _sse({"replace": _with_timing_addendum(replacement, timing_addendum, question)})
-    yield _sse({"done": True, "sources": sources, "rag_used": bool(sources)})
+        candidate = retry if retry and not _contains_devanagari(retry) else _english_fallback()
+
+    replacement = _format_consultation_reply(
+        candidate,
+        calculation_summary,
+        bool(timing_addendum),
+        question,
+    )
+    issues = _answer_validation_issues(
+        replacement,
+        question,
+        response_language,
+        has_server_timing=bool(timing_addendum),
+        allowed_fact_text=_allowed_fact_text_from_messages(messages),
+    )
+    used_fallback = False
+    if issues:
+        logger.warning("Regenerating streamed answer after grounded output validation: %s", ", ".join(issues))
+        try:
+            repaired = await _grounded_answer_retry(messages, settings, issues)
+        except HTTPException:
+            repaired = ""
+        if repaired:
+            replacement = _prepare_generated_answer(
+                repaired,
+                question,
+                response_language,
+                calculation_summary,
+                timing_addendum,
+            )
+        repaired_issues = _answer_validation_issues(
+            replacement if repaired else "",
+            question,
+            response_language,
+            has_server_timing=bool(timing_addendum),
+            allowed_fact_text=_allowed_fact_text_from_messages(messages),
+        )
+        if repaired_issues:
+            used_fallback = True
+            replacement = _format_consultation_reply(
+                fallback_answer,
+                calculation_summary,
+                bool(timing_addendum),
+                question,
+            )
+    # Keep normal token streaming responsive, then replace formatting or a
+    # failed validation before the browser marks the reply as complete.
+    yield _sse({"replace": _with_timing_addendum(replacement, timing_addendum, question)})
+    yield _sse({
+        "done": True,
+        "sources": [] if used_fallback else sources,
+        "rag_used": bool(sources) and not used_fallback,
+        "fallback_used": used_fallback,
+    })

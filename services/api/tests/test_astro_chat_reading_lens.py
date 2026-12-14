@@ -2,6 +2,7 @@ from datetime import datetime
 
 from app.astro_chat import (
     _advanced_cross_check,
+    _answer_validation_issues,
     _grounded_answer_contract,
     _build_grounded_answer_context,
     _rule_to_answer_evidence,
@@ -183,3 +184,29 @@ def test_grounded_answer_contract_requires_all_domains_and_server_owned_timing()
     assert contract["must_resolve_intent_components"] == ["foreign_study_to_job"]
     assert contract["answer_each_clause_in_order"] is True
     assert "server alone" in contract["timing_policy"]
+
+
+def test_output_validator_rejects_timing_leaks_unsafe_outcomes_and_unscoped_planets():
+    timing_issues = _answer_validation_issues(
+        "Career prospects improve in April 2027.",
+        "When can my career improve?",
+        "English",
+        has_server_timing=True,
+        allowed_fact_text="mercury",
+    )
+    medical_issues = _answer_validation_issues(
+        "You will recover completely after surgery.",
+        "When will I recover after surgery?",
+        "English",
+        allowed_fact_text="mercury",
+    )
+    planet_issues = _answer_validation_issues(
+        "Saturn in your chart makes this outcome certain.",
+        "Will my career improve?",
+        "English",
+        allowed_fact_text="mercury",
+    )
+
+    assert "model_timing_leak" in timing_issues
+    assert "unsafe_medical_outcome" in medical_issues
+    assert "unsupported_calculated_fact:saturn" in planet_issues
