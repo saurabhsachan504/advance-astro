@@ -33,6 +33,19 @@ def test_english_retrieval_query_is_not_rewritten():
     assert _retrieval_query(question) == question
 
 
+def test_question_normaliser_preserves_raw_text_but_repairs_safe_hinglish_typos_for_routing():
+    raw_question = "Meri marrige love ya arranged hogi aur jeewansathi kha milga?"
+    normalised = astro_chat._normalise_question_for_understanding(raw_question)
+
+    assert raw_question == "Meri marrige love ya arranged hogi aur jeewansathi kha milga?"
+    assert normalised == "Meri marriage love ya arranged hogi aur jeevansathi kahan milega?"
+    assert astro_chat._response_language(raw_question).startswith("Hindi")
+    assert astro_chat._question_keyword_matches(raw_question, "marriage")
+    assert astro_chat._relationship_question_kind(normalised) == "marriage_type"
+    assert astro_chat._question_semantic_plan(normalised)["primary_domain"] == "relationships"
+    assert astro_chat._normalise_question_for_understanding("Kanpur, 16-12-2026") == "Kanpur, 16-12-2026"
+
+
 def test_muhurat_question_requests_location_and_date_range_in_both_languages():
     hindi = _muhurat_finder_guidance("Griha pravesh ka shubh muhurat bataye", "Hindi (Hinglish)")
     english = _muhurat_finder_guidance("Please find an auspicious date for a vehicle purchase", "English")
