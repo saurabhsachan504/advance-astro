@@ -2,6 +2,7 @@ from datetime import datetime
 
 from app.astro_chat import (
     _advanced_cross_check,
+    _grounded_answer_contract,
     _build_grounded_answer_context,
     _rule_to_answer_evidence,
     _select_grounded_passages,
@@ -154,3 +155,31 @@ def test_grounded_passage_selection_does_not_fill_context_with_an_unasked_domain
     )
 
     assert [item["section"] for item in selected] == ["Career", "Money"]
+
+
+def test_grounded_answer_contract_requires_all_domains_and_server_owned_timing():
+    question = "After studying abroad, when can my career and savings improve?"
+    semantic_plan = {
+        "primary_domain": "foreign",
+        "supporting_domains": ["career", "wealth"],
+        "all_domains": ["foreign", "career", "wealth"],
+        "intent": "timing",
+        "components": ["foreign_study_to_job"],
+        "relation": "sequence",
+        "requires_compositional_reply": True,
+    }
+    intent_analysis = {
+        "question_form": "timing",
+        "relation": "sequence",
+        "answer_requirements": {
+            "opening": "timing_result",
+            "answer_each_clause_in_order": True,
+        },
+    }
+
+    contract = _grounded_answer_contract(question, "English", semantic_plan, intent_analysis)
+
+    assert contract["must_address_domains_in_order"] == ["foreign", "career", "wealth"]
+    assert contract["must_resolve_intent_components"] == ["foreign_study_to_job"]
+    assert contract["answer_each_clause_in_order"] is True
+    assert "server alone" in contract["timing_policy"]
