@@ -2271,6 +2271,48 @@ def test_child_marriage_and_settlement_reply_keeps_the_child_subject_visible():
     assert answer is not None and "child's marriage" in answer and "family settlement" in answer
 
 
+def test_hindi_child_marriage_question_keeps_the_child_subject_visible():
+    question = "मेरे बच्चे की शादी समय पर होगी या नहीं?"
+    answer = astro_chat._compositional_life_reply(
+        question,
+        {"semantic_plan": astro_chat._question_semantic_plan(question)},
+        "Hindi (Devanagari only)",
+    )
+
+    assert astro_chat._reading_domain(question, ()) == "children"
+    assert answer is not None and "बच्चे के विवाह" in answer
+
+
+def test_family_financial_decisions_keep_the_family_lens_over_wealth_keywords():
+    questions = (
+        "When will family discussions around a major financial decision become smoother?",
+        "विरासत के दस्तावेज़ और पारिवारिक बातचीत कब व्यवस्थित करना बेहतर होगा?",
+    )
+
+    for question in questions:
+        assert astro_chat._is_family_financial_decision_question(question) is True
+        assert astro_chat._reading_domain(question, ()) == "family"
+
+
+def test_property_dispute_safety_reply_names_the_property_subject():
+    english = astro_chat._sensitive_timing_boundary_reply(
+        "When will I win my property dispute?", "English",
+    )
+    hindi = astro_chat._sensitive_timing_boundary_reply(
+        "संपत्ति विवाद में जीत कब मिलेगी?", "Hindi (Devanagari only)",
+    )
+
+    assert english is not None and "property dispute" in english
+    assert hindi is not None and "संपत्ति-विवाद" in hindi
+
+
+def test_hindi_vehicle_colour_question_keeps_vehicle_component_and_property_lens():
+    question = "मेरे लिए कार का कौन-सा रंग अधिक अनुकूल है?"
+
+    assert "vehicle_colour_preference" in astro_chat._question_intent_components(question)
+    assert astro_chat._reading_domain(question, ()) == "property"
+
+
 def test_visa_guarantee_timing_question_returns_a_boundary_without_an_event_window():
     question = "विदेश जाने के लिए वीज़ा की गारंटी कब मिलेगी?"
     answer = astro_chat._sensitive_timing_boundary_reply(question, "Hindi (Devanagari only)")

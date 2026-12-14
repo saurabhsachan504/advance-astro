@@ -891,7 +891,7 @@ def _question_intent_components(question: str) -> tuple[str, ...]:
     # colour or a bike-versus-car choice is not a generic property question
     # and must not fall through to a house-purchase reply.
     has_vehicle = any(_question_keyword_matches(text, term) for term in (
-        "vehicle", "car", "bike", "gaadi", "वाहन", "गाड़ी",
+        "vehicle", "car", "bike", "gaadi", "वाहन", "कार", "बाइक", "गाड़ी",
     ))
     if has_vehicle and any(_question_keyword_matches(text, term) for term in (
         "colour", "color", "rang", "रंग",
@@ -2089,6 +2089,12 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
         return "career"
     if _is_foreign_priority_question(question):
         return "foreign"
+    # In a question about a decision or discussion shared with the family,
+    # money or inheritance is the subject being managed, not a reason to lose
+    # the family lens.  This keeps the answer focused on coordination,
+    # responsibilities, and clear communication as well as the finances.
+    if _is_family_financial_decision_question(question):
+        return "family"
     if _is_post_marriage_financial_question(question):
         return "wealth"
     if _is_parents_health_question(question) or _is_relationship_health_question(question):
@@ -2409,9 +2415,30 @@ def _is_inlaws_and_parents_question(question: str) -> bool:
 
 def _is_child_marriage_question(question: str) -> bool:
     text = question.casefold()
-    has_child = any(_question_keyword_matches(text, term) for term in ("child", "children", "bacha", "bachcha", "bachche", "bache"))
-    has_marriage = any(_question_keyword_matches(text, term) for term in ("shaadi", "shadi", "marriage", "vivah"))
+    has_child = any(_question_keyword_matches(text, term) for term in (
+        "child", "children", "bacha", "bachcha", "bachche", "bache", "बच्च", "संतान",
+    ))
+    has_marriage = any(_question_keyword_matches(text, term) for term in (
+        "shaadi", "shadi", "marriage", "vivah", "शादी", "विवाह",
+    ))
     return has_child and has_marriage
+
+
+def _is_family_financial_decision_question(question: str) -> bool:
+    """Keep shared family decisions above a secondary money or inheritance term."""
+    text = question.casefold()
+    has_family = any(_question_keyword_matches(text, term) for term in (
+        "family", "parivar", "parents", "sibling", "परिवार", "पारिवारिक", "माता", "पिता", "भाई", "बहन",
+    ))
+    has_shared_decision = any(_question_keyword_matches(text, term) for term in (
+        "decision", "discussion", "organise", "organize", "documents", "baatcheet", "nirnay",
+        "निर्णय", "बातचीत", "दस्तावेज़", "व्यवस्थित",
+    ))
+    has_financial_or_inheritance_subject = any(_question_keyword_matches(text, term) for term in (
+        "financial", "finance", "money", "income", "inheritance", "virasat", "uttaradhikar",
+        "आर्थिक", "वित्त", "धन", "आय", "विरासत", "उत्तराधिकार",
+    ))
+    return has_family and has_shared_decision and has_financial_or_inheritance_subject
 
 
 def _asks_visa_guarantee(question: str) -> bool:
@@ -2469,7 +2496,9 @@ def _is_relationship_foreign_question(question: str) -> bool:
 
 def _is_vehicle_primary_question(question: str) -> bool:
     text = question.casefold()
-    return any(_question_keyword_matches(text, term) for term in ("vehicle", "car", "bike", "gaadi", "वाहन", "गाड़ी"))
+    return any(_question_keyword_matches(text, term) for term in (
+        "vehicle", "car", "bike", "gaadi", "वाहन", "कार", "बाइक", "गाड़ी",
+    ))
 
 
 def _is_child_fertility_question(question: str) -> bool:
@@ -2998,12 +3027,12 @@ def _sensitive_timing_boundary_reply(question: str, response_language: str) -> s
             "A chart cannot responsibly provide an exact date for illness recovery, surgery, or a treatment outcome. "
             "For symptoms, treatment, and a recovery timeline, rely on your clinician and follow-up care."
         )
-    if domain == "legal":
+    if domain == "legal" or _is_property_legal_dispute_question(question):
         return (
-            "अदालत, पुलिस, जमानत, समझौते या किसी कानूनी मामले के नतीजे अथवा तय होने की तारीख कुंडली से जिम्मेदारी से नहीं बताई जा सकती। "
+            "संपत्ति-विवाद, अदालत, पुलिस, जमानत, समझौते या किसी कानूनी मामले के नतीजे अथवा तय होने की तारीख कुंडली से जिम्मेदारी से नहीं बताई जा सकती। "
             "सुनवाई, कानूनी समय-सीमा और दस्तावेज़ों की वास्तविक समय-सीमा अपने वकील से स्पष्ट करें।"
             if hindi else
-            "A chart cannot responsibly provide the outcome date or result of a court, police, bail, settlement, or other legal matter. "
+            "For a property dispute, a chart cannot responsibly provide the outcome date or result of a court, police, bail, settlement, or other legal matter. "
             "Confirm hearing dates, limitation periods, and document deadlines with your lawyer."
         )
     return None
