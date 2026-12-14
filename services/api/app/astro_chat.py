@@ -2857,6 +2857,9 @@ def _is_life_partner_traits_question(question: str) -> bool:
     if _is_business_partner_loyalty_question(question) or _is_partner_loyalty_question(question):
         return False
     lowered = question.casefold()
+    business_terms = ("business partner", "business", "startup", "partnership", "vyapar", "व्यवसाय", "बिजनेस", "साझेदारी")
+    if any(_question_keyword_matches(lowered, term) for term in business_terms):
+        return False
     partner_terms = (
         "wife", "husband", "spouse", "partner", "life partner", "future wife", "future husband",
         "jeevan-saathi", "jeevansathi", "jeewansathi", "jeewan saathi", "जीवनसाथी", "जीवन साथी", "पत्नी", "पति", "साथी",
@@ -2867,7 +2870,7 @@ def _is_life_partner_traits_question(question: str) -> bool:
     # chart-based reply.  Broad nature and relationship tendencies are useful
     # only when the visitor has actually asked about them.
     appearance_terms = (
-        "gori", "gora", "sawli", "sawla", "skin colour", "skin color", "complexion",
+        "gori", "gora", "sawli", "sawali", "sawla", "sanwali", "fair", "dark", "skin colour", "skin color", "complexion",
         "height", "tall", "short", "colour", "color", "dikhne", "appearance", "city", "direction",
         "गोरी", "गोरा", "सांवली", "सांवला", "रंग", "कद", "ऊंचाई", "दिखने", "शहर", "दिशा",
     )
@@ -2896,6 +2899,74 @@ def _life_partner_traits_reply(response_language: str) -> str | None:
             "Your chart shows supportive indications of maturity, responsibility, practical thinking, and a cooperative "
             "family-oriented approach in a life partner. Clear communication and mutual respect can strengthen emotional "
             "balance and stability in the relationship."
+        )
+    return None
+
+
+def _is_life_partner_appearance_question(question: str) -> bool:
+    """Recognise requests for physical appearance, which a chart should not specify."""
+    lowered = question.casefold()
+    business_terms = ("business partner", "business", "startup", "partnership", "vyapar", "व्यवसाय", "बिजनेस", "साझेदारी")
+    if any(_question_keyword_matches(lowered, term) for term in business_terms):
+        return False
+    partner_terms = (
+        "wife", "husband", "spouse", "partner", "life partner", "future wife", "future husband",
+        "jeevan-saathi", "jeevansathi", "jeewansathi", "jeewan saathi", "जीवनसाथी", "जीवन साथी", "पत्नी", "पति", "साथी",
+    )
+    appearance_terms = (
+        "gori", "gora", "sawli", "sawali", "sawla", "sanwali", "fair", "dark", "skin colour", "skin color", "complexion",
+        "height", "tall", "short", "colour", "color", "dikhne", "appearance", "city", "direction",
+        "गोरी", "गोरा", "सांवली", "सांवला", "रंग", "कद", "ऊंचाई", "दिखने", "शहर", "दिशा",
+    )
+    return any(_question_keyword_matches(lowered, term) for term in partner_terms) and any(
+        _question_keyword_matches(lowered, term) for term in appearance_terms
+    )
+
+
+def _life_partner_appearance_boundary_reply(response_language: str) -> str | None:
+    """Set a clear, respectful boundary for exact partner-appearance predictions."""
+    if response_language.startswith("Hindi"):
+        return (
+            "उत्तर: कुंडली से जीवनसाथी की त्वचा का रंग, कद या अन्य सटीक शारीरिक रूप की विश्वसनीय भविष्यवाणी नहीं की जा सकती। "
+            "जीवनसाथी के स्वभाव, संवाद और रिश्ते की स्थिरता जैसे व्यापक पहलुओं पर ही उपयोगी मार्गदर्शन दिया जा सकता है।"
+        )
+    if response_language == "English":
+        return (
+            "A chart cannot reliably predict a life partner's skin tone, height, or other exact physical appearance. "
+            "It can offer only broader guidance about relationship patterns, communication, and stability."
+        )
+    return None
+
+
+def _is_future_partner_relationship_guidance_question(question: str) -> bool:
+    """Recognise practical questions about building a future life-partner relationship."""
+    lowered = question.casefold()
+    partner_terms = (
+        "future partner", "future spouse", "life partner", "jeevan-saathi", "jeevansathi", "jeewansathi",
+        "भविष्य के जीवनसाथी", "जीवनसाथी", "जीवन साथी",
+    )
+    guidance_terms = (
+        "how can i build", "how do i build", "stable relationship", "respectful relationship", "healthy relationship",
+        "relationship strong", "relationship stable", "कैसे बनाऊँ", "कैसे बनाएं", "सम्मानजनक रिश्ता", "स्थिर रिश्ता", "मजबूत रिश्ता",
+    )
+    return any(_question_keyword_matches(lowered, term) for term in partner_terms) and any(
+        _question_keyword_matches(lowered, term) for term in guidance_terms
+    )
+
+
+def _future_partner_relationship_guidance_reply(response_language: str) -> str | None:
+    """Give specific practical guidance instead of a generic relationship recap."""
+    if response_language.startswith("Hindi"):
+        return (
+            "उत्तर: भविष्य के जीवनसाथी के साथ स्थिर और सम्मानजनक रिश्ता बनाने के लिए शुरुआत से स्पष्ट संवाद, "
+            "सीमाओं का सम्मान, साझा अपेक्षाओं पर बातचीत और जिम्मेदारियों की निष्पक्ष साझेदारी रखें। "
+            "मतभेदों को धैर्य और भरोसे से सुलझाने पर भावनात्मक संतुलन तथा रिश्ते की स्थिरता मजबूत रह सकती है।"
+        )
+    if response_language == "English":
+        return (
+            "To build a stable and respectful relationship with a future partner, establish clear communication, respect "
+            "boundaries, discuss shared expectations, and divide responsibilities fairly from the start. Handling disagreements "
+            "with patience and trust can strengthen emotional balance and long-term stability."
         )
     return None
 
@@ -6468,6 +6539,14 @@ def _format_consultation_reply(
             return f"उत्तर: {body}".strip()
         return body
 
+    # Exact physical traits are not reliable chart predictions. Preserve this
+    # boundary verbatim instead of wrapping it in a chart-reading preface,
+    # which could make the limit sound contradictory or less clear.
+    if question and _is_life_partner_appearance_question(question):
+        if _contains_devanagari(body):
+            return f"उत्तर: {body}".strip()
+        return body
+
     # The main preparation path normally supplies this compact answer before
     # any model call.  Keep a final server-side guard here as well because the
     # streamed and non-streamed renderers both pass through this function.  A
@@ -6603,6 +6682,8 @@ def _format_consultation_reply(
             or _is_partner_loyalty_question(question)
             or _is_business_partner_loyalty_question(question)
             or _is_life_partner_traits_question(question)
+            or _is_life_partner_appearance_question(question)
+            or _is_future_partner_relationship_guidance_question(question)
         ):
             body = re.sub(r"^(?:उत्तर\s*:\s*)", "", body).strip()
             body = re.sub(r"^देखिए[,.।]?\s*", "", body).strip()
@@ -7145,6 +7226,16 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         or muhurat_followup
         or muhurat_guidance
         or rahu_kaal_reply
+        or (
+            _life_partner_appearance_boundary_reply(response_language)
+            if _is_life_partner_appearance_question(request.question)
+            else None
+        )
+        or (
+            _future_partner_relationship_guidance_reply(response_language)
+            if _is_future_partner_relationship_guidance_question(request.question)
+            else None
+        )
         or _sensitive_timing_boundary_reply(request.question, response_language)
         or _rahu_dasha_timeline_reply(request.question, chart_context, response_language)
         or dasha_reply
@@ -7209,6 +7300,8 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         and not _is_partner_loyalty_question(request.question)
         and not _is_business_partner_loyalty_question(request.question)
         and not _is_life_partner_traits_question(request.question)
+        and not _is_life_partner_appearance_question(request.question)
+        and not _is_future_partner_relationship_guidance_question(request.question)
     ):
         direct_answer = binary_answer
     # Retrieved classics remain part of the answer evidence and their source
@@ -7270,6 +7363,8 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         _is_partner_loyalty_question(request.question)
         or _is_business_partner_loyalty_question(request.question)
         or _is_life_partner_traits_question(request.question)
+        or _is_life_partner_appearance_question(request.question)
+        or _is_future_partner_relationship_guidance_question(request.question)
     ):
         # Trust questions are relationship/partnership tendencies, not event
         # timing requests. Never append a marriage or career window here.
@@ -7280,6 +7375,8 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         and not _is_partner_loyalty_question(request.question)
         and not _is_business_partner_loyalty_question(request.question)
         and not _is_life_partner_traits_question(request.question)
+        and not _is_life_partner_appearance_question(request.question)
+        and not _is_future_partner_relationship_guidance_question(request.question)
     ):
         immediate_job_change = _immediate_job_change_reply(request.question, timing)
         if immediate_job_change is not None:

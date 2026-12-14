@@ -1491,6 +1491,30 @@ def test_life_partner_traits_reply_is_useful_without_predicting_appearance():
     assert "family-oriented approach" in english
 
 
+def test_life_partner_appearance_boundary_and_relationship_guidance_stay_specific():
+    assert astro_chat._is_life_partner_appearance_question("Mujhe wife gori milegi ya sawali?")
+    assert astro_chat._is_life_partner_appearance_question("Will my future spouse be fair or dark?")
+    assert not astro_chat._is_life_partner_appearance_question("Will my business partner make a fair deal?")
+    assert astro_chat._is_future_partner_relationship_guidance_question(
+        "How can I build a stable and respectful relationship with my future partner?"
+    )
+
+    hindi_boundary = astro_chat._life_partner_appearance_boundary_reply("Hindi (Hinglish)")
+    english_boundary = astro_chat._life_partner_appearance_boundary_reply("English")
+    english_guidance = astro_chat._future_partner_relationship_guidance_reply("English")
+
+    assert hindi_boundary is not None and "त्वचा का रंग" in hindi_boundary
+    assert "विश्वसनीय भविष्यवाणी नहीं की जा सकती" in hindi_boundary
+    assert _format_consultation_reply(
+        hindi_boundary,
+        question="Mujhe wife gori milegi ya sawali?",
+    ).startswith("उत्तर: कुंडली से जीवनसाथी की त्वचा का रंग")
+    assert english_boundary is not None and "cannot reliably predict" in english_boundary
+    assert english_guidance is not None
+    assert "respect boundaries" in english_guidance
+    assert "divide responsibilities fairly" in english_guidance
+
+
 def test_hindi_timing_addendum_shows_the_calculated_window():
     result = _timing_addendum(
         {
