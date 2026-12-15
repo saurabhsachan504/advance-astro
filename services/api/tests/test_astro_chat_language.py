@@ -2683,6 +2683,9 @@ def test_dasha_and_named_dosha_keep_their_special_domains():
     assert astro_chat._reading_domain(
         "Kya meri kundali mein Pitra Dosh ya Grahan Dosh hai?", (),
     ) == "yoga"
+    assert astro_chat._reading_domain(
+        "Meri Shani ki Sade Sati ya Dhaiya kab shuru aur kab khatam hogi?", (),
+    ) == "saturn_cycle"
 
 
 def test_business_partner_trust_reply_keeps_business_or_career_visible():

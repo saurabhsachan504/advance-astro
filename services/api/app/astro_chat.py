@@ -2199,6 +2199,10 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
         "बुधादित्य", "गुरु चांडाल", "श्रापित",
     )):
         return "yoga"
+    # Sade Sati and Dhaiya are calculated Saturn-cycle questions, not general
+    # health readings.  The dedicated cycle renderer supplies their dates.
+    if _asks_saturn_cycle(question):
+        return "saturn_cycle"
     if _is_property_savings_priority_question(question):
         return "property"
     if _is_state_pcs_career_question(question) or _is_career_healthcare_question(question) or _is_engineering_career_question(question) or _is_career_context_question(question) or _is_teaching_or_interview_career_question(question):
@@ -7825,6 +7829,11 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
             else None
         )
         or _sensitive_timing_boundary_reply(understanding_question, response_language)
+        # These health and parent-child subjects have safety-aware direct
+        # replies.  Keep them ahead of generic contract/compositional paths,
+        # whose secondary family/property words can otherwise flatten them.
+        or _health_or_child_safety_reply(understanding_question, response_language)
+        or _parent_child_bonding_reply(understanding_question, response_language)
         or _rahu_dasha_timeline_reply(understanding_question, chart_context, response_language)
         or dasha_reply
         or (
