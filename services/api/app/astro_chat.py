@@ -2185,21 +2185,20 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
     # paths.  Do this before broad health/family keyword scoring: otherwise
     # ``Antardasha`` can inherit a health lens and ``Pitra Dosh`` a family
     # lens, even though neither is asking for a health or family prediction.
-    # ``None`` deliberately selects the whole-chart lens; ``dasha`` and
-    # ``yoga`` are not reading-domain keys and therefore must not be passed to
-    # the house-lens builder.
+    # These values are handled as special subjects by the verified-lens
+    # builder, rather than as house-lens keys.
     if any(_question_keyword_matches(lowered, term) for term in (
         "dasha", "mahadasha", "antardasha", "vimshottari",
         "दशा", "महादशा", "अंतरदशा", "विंशोत्तरी",
     )):
-        return None
+        return "dasha"
     if any(_question_keyword_matches(lowered, term) for term in (
         "pitra dosh", "grahan dosh", "kaal sarp", "kaal-sarp", "kemadruma",
         "gajakesari", "budhaditya", "guru chandal", "guru-chandal", "shrapit",
         "पितृ दोष", "ग्रहण दोष", "काल सर्प", "कालसर्प", "केमद्रुम", "गजकेसरी",
         "बुधादित्य", "गुरु चांडाल", "श्रापित",
     )):
-        return None
+        return "yoga"
     if _is_property_savings_priority_question(question):
         return "property"
     if _is_state_pcs_career_question(question) or _is_career_healthcare_question(question) or _is_engineering_career_question(question) or _is_career_context_question(question) or _is_teaching_or_interview_career_question(question):
@@ -2346,7 +2345,7 @@ def _is_health_question(question: str) -> bool:
         "skin", "hair fall", "hairfall", "allergy", "yoga", "meditation", "pranayama",
         "health issue", "medical", "bimari", "dawai", "ilaj", "बीमारी", "स्वास्थ्य", "सेहत", "इलाज", "सर्जरी", "उपचार", "ठीक होने",
         "accident", "injury", "longevity", "long life", "bimar", "6th house", "8th house",
-        "पाचन", "गैस", "लीवर", "वजन", "फिटनेस", "नींद", "थकान", "तनाव", "रोग", "चोट", "दुर्घटना", "आयु", "योग", "ध्यान", "प्राणायाम", "rog bhav", "रोग भाव",
+        "पाचन", "गैस", "लीवर", "वजन", "फिटनेस", "नींद", "थकान", "तनाव", "रोग", "चोट", "दुर्घटना", "आयु", "योगासन", "योगाभ्यास", "मेडिटेशन", "प्राणायाम", "rog bhav", "रोग भाव",
     )
     return any(_question_keyword_matches(text, term) for term in health_terms)
 
@@ -2652,7 +2651,7 @@ def _is_house_health_reflection_question(question: str) -> bool:
 def _is_wellbeing_practice_question(question: str) -> bool:
     text = question.casefold()
     return any(_question_keyword_matches(text, term) for term in (
-        "yoga", "meditation", "pranayama", "योग", "ध्यान", "प्राणायाम",
+        "yoga", "meditation", "pranayama", "योगासन", "योगाभ्यास", "मेडिटेशन", "प्राणायाम",
     ))
 
 
@@ -2667,7 +2666,7 @@ def _is_household_illness_question(question: str) -> bool:
 def _is_future_child_health_question(question: str) -> bool:
     text = question.casefold()
     has_child = any(_question_keyword_matches(text, term) for term in (
-        "child", "children", "baby", "bacha", "bachcha", "bachche", "santan", "बच्च", "संतान",
+        "child", "children", "baby", "bacha", "bachcha", "bachche", "bache", "santan", "बच्च", "संतान",
     ))
     has_health_claim = any(_question_keyword_matches(text, term) for term in (
         "healthy", "health", "safe", "complication", "स्वस्थ", "सेहत", "स्वास्थ्य", "सुरक्षित", "जटिलता",
@@ -2678,7 +2677,7 @@ def _is_future_child_health_question(question: str) -> bool:
 def _is_parent_child_bonding_question(question: str) -> bool:
     text = question.casefold()
     has_child = any(_question_keyword_matches(text, term) for term in (
-        "child", "children", "baby", "bacha", "bachcha", "bachche", "santan", "बच्च", "संतान",
+        "child", "children", "baby", "bacha", "bachcha", "bachche", "bache", "santan", "बच्च", "संतान",
     ))
     return has_child and any(_question_keyword_matches(text, term) for term in (
         "bond", "bonding", "relationship", "rishta", "रिश्ता", "लगाव", "बंधन",
@@ -6262,7 +6261,10 @@ def _verified_reading_lens(
     semantic_plan = semantic_plan_override or _question_semantic_plan(question, topics)
     domain = semantic_plan.get("primary_domain") if isinstance(semantic_plan, dict) else _reading_domain(question, topics)
     if domain not in _READING_DOMAINS:
-        domain = _reading_domain(question, topics)
+        # Dasha and yoga/dosha requests have their own verified renderers.
+        # They intentionally use the whole-chart lens rather than trying to
+        # index the ordinary house-domain configuration with a special key.
+        domain = None
     if not isinstance(semantic_plan, dict):
         semantic_plan = _question_semantic_plan(question, topics)
     intent_analysis = _question_intent_analysis(question, semantic_plan)

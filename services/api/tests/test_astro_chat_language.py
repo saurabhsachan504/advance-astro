@@ -2679,10 +2679,10 @@ def test_parent_child_bonding_and_child_foreign_questions_keep_family_subjects()
 def test_dasha_and_named_dosha_keep_their_special_domains():
     assert astro_chat._reading_domain(
         "Meri current Mahadasha aur Antardasha kaisi chal rahi hai?", (),
-    ) is None
+    ) == "dasha"
     assert astro_chat._reading_domain(
         "Kya meri kundali mein Pitra Dosh ya Grahan Dosh hai?", (),
-    ) is None
+    ) == "yoga"
 
 
 def test_business_partner_trust_reply_keeps_business_or_career_visible():
