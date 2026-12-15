@@ -2258,6 +2258,11 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
     # operational words such as ``shop`` or ``office``.
     if _is_commercial_property_acquisition_question(question):
         return "property"
+    # ``Real estate mein paisa lagane se bada profit`` asks about the asset
+    # itself, not an operating business. Keep it in the property lens while
+    # a general real-estate investment decision remains a wealth question.
+    if _is_real_estate_profit_property_question(question):
+        return "property"
     if _is_state_pcs_career_question(question) or _is_career_healthcare_question(question) or _is_engineering_career_question(question) or _is_career_context_question(question) or _is_teaching_or_interview_career_question(question):
         return "career"
     if _is_foreign_priority_question(question):
@@ -2687,6 +2692,16 @@ def _is_commercial_property_acquisition_question(question: str) -> bool:
         "लेना", "खरीद", "किराये", "किराया",
     )
     return any(term in text for term in commercial_premises) and any(term in text for term in acquisition)
+
+
+def _is_real_estate_profit_property_question(question: str) -> bool:
+    """Separate property-return questions from generic business-profit wording."""
+    text = _normalise_question_for_understanding(question).casefold()
+    return (
+        "real estate" in text
+        and any(term in text for term in ("profit", "bada profit", "paisa lagane", "labh"))
+        and not any(term in text for term in ("invest", "investment", "निवेश"))
+    )
 
 
 def _is_entrepreneurial_yoga_question(question: str) -> bool:
