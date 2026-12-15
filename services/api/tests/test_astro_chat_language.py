@@ -2973,3 +2973,40 @@ def test_mixed_marriage_question_keeps_relationship_context_in_a_generic_fallbac
 
     assert answer is not None
     assert answer.startswith("For your marriage and relationship context,")
+
+
+def test_business_specialist_routes_preserve_d10_gochar_and_safe_remedy_subjects():
+    d10_question = "Does my Dashamsa (D10) chart favor independent business or working under a boss?"
+    gochar_question = "Should I launch my business in the next 3 months or wait until the next transit?"
+    remedy_question = "Is someone's evil eye (nazar) or just my planetary alignment causing business obstacles?"
+    transition_question = "Between my current Mahadasha and upcoming Antardasha, when is it safest to transition from job to business?"
+
+    d10_reply = astro_chat._business_technical_layer_reply(d10_question, "English")
+    gochar_reply = astro_chat._business_technical_layer_reply(gochar_question, "English")
+    remedy_reply = astro_chat._business_remedy_boundary_reply(remedy_question, "English")
+    yoga_reply = astro_chat._business_yoga_reply("Do I have strong entrepreneurial yoga in my birth chart?", "English")
+
+    assert astro_chat._reading_domain("Do I have strong entrepreneurial yoga in my birth chart?", ()) == "career"
+    assert astro_chat._is_job_vs_business_question(d10_question)
+    assert astro_chat._is_business_transition_timing_question(transition_question)
+    assert d10_reply is not None and "D10 Dashamsa" in d10_reply and "employment" in d10_reply
+    assert gochar_reply is not None and "Gochar/transit" in gochar_reply and "business" in gochar_reply
+    assert remedy_reply is not None and "evil eye" in remedy_reply and "cash flow" in remedy_reply
+    assert yoga_reply is not None and "business" in yoga_reply and "meditation" not in yoga_reply
+
+
+def test_business_timing_does_not_flatten_explicit_specialist_or_transition_requests():
+    gochar_question = "Should I launch my business in the next 3 months or wait until the next transit?"
+    transition_question = "Between my current Mahadasha and upcoming Antardasha, when is it safest to transition from job to business?"
+    technical = astro_chat._business_technical_layer_reply(gochar_question, "English")
+    generic = astro_chat._business_subject_reply("Will my business expansion work?", "English")
+
+    assert technical is not None
+    preserved = astro_chat._with_timing_addendum(
+        technical,
+        "Based on the calculated dasha period, a supportive business window is visible from April 2027 to June 2027.",
+        gochar_question,
+    )
+    assert "Gochar/transit" in preserved
+    assert astro_chat._with_timing_addendum("Business transition needs staged planning.", "Calculated window.", transition_question).endswith("Calculated window.")
+    assert generic is not None and "business and career" in generic

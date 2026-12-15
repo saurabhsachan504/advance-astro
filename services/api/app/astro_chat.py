@@ -2204,6 +2204,15 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
     # of the requested application/admission period.
     if _is_admission_career_timing_question(question):
         return "education"
+    # ``entrepreneurial yoga`` is about business aptitude, not physical yoga
+    # or wellbeing. Resolve it before topic inference sees the word "yoga".
+    if _is_entrepreneurial_yoga_question(question):
+        return "career"
+    # A Dasha-labelled job-to-business move is still a career transition
+    # request. Keep the career lens so its calculated business window is not
+    # replaced by a bare Mahadasha timeline.
+    if _is_business_transition_timing_question(question):
+        return "career"
     # Vimshottari and named-yoga questions have their own calculated reply
     # paths.  Do this before broad health/family keyword scoring: otherwise
     # ``Antardasha`` can inherit a health lens and ``Pitra Dosh`` a family
@@ -2649,8 +2658,23 @@ def _is_legal_subject_question(question: str) -> bool:
 def _is_business_primary_question(question: str) -> bool:
     text = question.casefold()
     return any(_question_keyword_matches(text, term) for term in (
-        "business", "startup", "vyapar", "family business", "construction business", "व्यापार", "बिजनेस",
+        "business", "startup", "venture", "entrepreneur", "entrepreneurial", "self-employed",
+        "self employed", "freelance", "vyapar", "family business", "construction business",
+        "व्यापार", "व्यवसाय", "बिजनेस", "उद्यम", "उद्यमिता",
     ))
+
+
+def _is_entrepreneurial_yoga_question(question: str) -> bool:
+    """Keep business-yoga questions out of the wellbeing/yoga route."""
+    text = question.casefold()
+    asks_yoga = any(_question_keyword_matches(text, term) for term in (
+        "yoga", "yog", "योग",
+    ))
+    business_subject = any(_question_keyword_matches(text, term) for term in (
+        "business", "startup", "venture", "entrepreneur", "entrepreneurial", "vyapar",
+        "व्यापार", "व्यवसाय", "बिजनेस", "उद्यम", "उद्यमिता",
+    ))
+    return asks_yoga and business_subject
 
 
 def _is_forex_question(question: str) -> bool:
@@ -4562,14 +4586,134 @@ def _is_job_vs_business_question(question: str) -> bool:
     contract and must not be flattened to generic career advice.
     """
     text = question.casefold()
-    has_job = any(term in text for term in ("job", "naukri", "नौकरी"))
-    has_business = any(term in text for term in ("business", "vyapar", "व्यापार", "बिजनेस", "startup"))
+    has_job = any(term in text for term in (
+        "job", "naukri", "नौकरी", "employment", "employed", "working under",
+        "work under", "under a boss", "boss", "service", "सेवा",
+    ))
+    has_business = any(term in text for term in (
+        "business", "vyapar", "व्यापार", "व्यवसाय", "बिजनेस", "startup", "venture",
+        "entrepreneur", "entrepreneurial", "independent business", "स्वतंत्र व्यवसाय",
+    ))
     comparison = any(term in text for term in ("better", "ya", "or", "vs", "या", "बनाम"))
     full_time_switch = any(term in text for term in (
         "job chhod", "job छोड़", "job chhod kar", "leave my job", "quit my job",
         "leave job", "quit job", "full-time business", "full time business", "पूर्णकालिक व्यवसाय",
+        "transition from job", "job to business", "naukri se vyapar", "नौकरी से व्यवसाय",
     ))
     return has_job and has_business and (comparison or full_time_switch)
+
+
+def _is_business_transition_timing_question(question: str) -> bool:
+    """Recognise a dated move from employment into business.
+
+    The visitor is not merely asking for the current Dasha dates here: they
+    need a business-transition window, so the normal career timing result must
+    remain visible alongside any Dasha facts.
+    """
+    if not _is_job_vs_business_question(question):
+        return False
+    text = question.casefold()
+    return _question_intent(question) == "timing" or any(term in text for term in (
+        "transition", "switch", "safest", "safe time", "when to leave", "kab",
+        "बदल", "कब", "सही समय", "सुरक्षित समय",
+    ))
+
+
+def _business_technical_layer_reply(question: str, response_language: str) -> str | None:
+    """Answer explicit D10/Gochar business requests without invented placements."""
+    if not (_is_business_primary_question(question) or _is_job_vs_business_question(question)):
+        return None
+    layers = _requested_analysis_layers(question)
+    if not layers or not {"D10 Dashamsa", "Gochar"}.intersection(layers):
+        return None
+    hindi = response_language.startswith("Hindi")
+    parts: list[str] = []
+    if "D10 Dashamsa" in layers:
+        if _is_job_vs_business_question(question):
+            parts.append(
+                "उत्तर: व्यवसाय और करियर के संदर्भ में दशांश (D10) कुंडली को जन्म-कुंडली और चल रही दशा के साथ देखकर नौकरी तथा स्वतंत्र व्यवसाय की भूमिका की तुलना की जाती है। यह किसी एक विकल्प की निश्चित सफलता की गारंटी नहीं देता; स्थिर अनुभव और आय के आधार पर व्यवसाय को चरणबद्ध रखना अधिक संतुलित रहता है।"
+                if hindi else
+                "For business and career, the D10 Dashamsa chart is read with the birth chart and active dasha to compare employment with independent business. It cannot guarantee success in either path; building stable experience and income before scaling a business is the more balanced approach."
+            )
+        else:
+            parts.append(
+                "उत्तर: व्यवसाय और करियर के संदर्भ में दशांश (D10) कुंडली को जन्म-कुंडली और चल रही दशा के साथ देखा जाता है; यह कार्यशैली, जिम्मेदारी और व्यवसाय-विकास की प्रवृत्ति का सहायक संकेत है, निश्चित परिणाम नहीं।"
+                if hindi else
+                "For business and career questions, the D10 Dashamsa chart is read alongside the birth chart and active dasha; it is supporting evidence for work style, responsibility, and business-development tendencies, not a fixed outcome."
+            )
+    if "Gochar" in layers:
+        parts.append(
+            "वर्तमान गोचर को व्यवसाय शुरू करने, विस्तार करने या काम बदलने के समय-संदर्भ में चल रही दशा के साथ देखना उपयोगी है; अकेला गोचर लाभ, फंडिंग या लॉन्च की सफलता की गारंटी नहीं देता।"
+            if hindi else
+            "The current Gochar/transit is a supporting layer for the timing of a business launch, expansion, or career change and should be read with the active dasha; it cannot by itself guarantee profit, funding, or launch success."
+        )
+    return " ".join(parts) or None
+
+
+def _business_remedy_boundary_reply(question: str, response_language: str) -> str | None:
+    """Keep business nazar/remedy/Vastu requests practical and non-prescriptive."""
+    if not _is_business_primary_question(question):
+        return None
+    text = question.casefold()
+    if any(_question_keyword_matches(text, term) for term in (
+        "muhurat", "muhurta", "auspicious date", "shubh muhurat", "शुभ मुहूर्त", "मुहूर्त",
+    )):
+        return None
+    asks_remedy = any(_question_keyword_matches(text, term) for term in (
+        "nazar", "evil eye", "black magic", "vastu", "gemstone", "mantra", "remedy", "upay",
+        "ritual", "puja", "रत्न", "मंत्र", "उपाय", "नज़र", "नजर", "वास्तु", "काला जादू",
+    ))
+    if not asks_remedy:
+        return None
+    if response_language.startswith("Hindi"):
+        return (
+            "उत्तर: व्यवसाय की रुकावट को किसी की नज़र, दोष या ग्रह-स्थिति का निश्चित परिणाम नहीं माना जा सकता। "
+            "मैं व्यवसाय के लिए रत्न, मंत्र, वास्तु-उपाय या अनुष्ठान को गारंटी की तरह नहीं बताता; नकदी-प्रवाह, ग्राहक, लागत, अनुबंध और जोखिम की व्यावहारिक समीक्षा को प्राथमिकता दें।"
+        )
+    return (
+        "Business obstacles should not be treated as proof of an evil eye, a dosha, or a planetary cause. "
+        "I cannot prescribe a gemstone, mantra, Vastu remedy, or ritual as a business guarantee; prioritise cash flow, customers, costs, contracts, and a practical risk review instead."
+    )
+
+
+def _business_yoga_reply(question: str, response_language: str) -> str | None:
+    """Provide a complete entrepreneurial-yoga reply without health-yoga drift."""
+    if not _is_entrepreneurial_yoga_question(question):
+        return None
+    if response_language.startswith("Hindi"):
+        return (
+            "उत्तर: उद्यमिता या व्यवसाय-योग को किसी एक योग से निश्चित नहीं माना जाता; कर्म, लाभ, धन और चल रही दशा के संकेतों को साथ देखकर समझना जरूरी है। "
+            "व्यवसाय के लिए पहले छोटे, नियंत्रित स्तर पर अनुभव और नियमित आय का आधार बनाकर आगे बढ़ना अधिक संतुलित रहेगा।"
+        )
+    return (
+        "Entrepreneurial or business potential should not be decided from one yoga alone; career, gains, resources, and the active dasha need to be read together. "
+        "Build experience and a stable income base first, then grow a business in measured stages."
+    )
+
+
+def _business_subject_reply(question: str, response_language: str) -> str | None:
+    """Last deterministic business fallback that still preserves the visitor's subject."""
+    if not (_is_business_primary_question(question) or _is_job_vs_business_question(question)):
+        return None
+    if _is_legal_subject_question(question):
+        if response_language.startswith("Hindi"):
+            return (
+                "उत्तर: व्यवसाय के कानूनी, कर या अनुपालन संबंधी मामले में कुंडली से केस या परिणाम की गारंटी नहीं दी जा सकती। "
+                "अनुबंध, रिकॉर्ड और अनुपालन की समीक्षा किसी योग्य वकील या लेखाकार से कराएँ; व्यवसाय में भूमिका और जोखिम लिखित रूप में स्पष्ट रखें।"
+            )
+        return (
+            "For a business legal, tax, or compliance concern, a chart cannot guarantee a case outcome. "
+            "Have a qualified lawyer or accountant review contracts, records, and compliance, and keep business roles and risks documented."
+        )
+    if response_language.startswith("Hindi"):
+        return (
+            "उत्तर: व्यवसाय और करियर में क्रमबद्ध अनुभव, स्पष्ट योजना और नियंत्रित जोखिम के साथ आगे बढ़ना अधिक संतुलित रहेगा। "
+            "शुरुआत, निवेश, साझेदारी या विस्तार से पहले मांग, नकदी-प्रवाह, लागत, लिखित शर्तों और अपनी उपलब्ध क्षमता की व्यावहारिक समीक्षा करें।"
+        )
+    return (
+        "For business and career, steady experience, clear planning, and controlled risk look more balanced. "
+        "Before launching, investing, partnering, or expanding, review demand, cash flow, costs, written terms, and your available capacity."
+    )
 
 
 def _muhurat_finder_guidance(question: str, response_language: str) -> str | None:
@@ -7598,8 +7742,12 @@ def _with_timing_addendum(answer: str, timing_addendum: str, question: str = "")
     # Comparisons are decisions, not date requests. Preserve the complete
     # answer instead of adding a generic calculated window that could crowd
     # out one of the options in either language.
-    if question and {"employment_vs_business", "partnership_vs_solo_business"}.intersection(
-        _question_intent_components(question)
+    if (
+        question
+        and {"employment_vs_business", "partnership_vs_solo_business"}.intersection(
+            _question_intent_components(question)
+        )
+        and not _is_business_transition_timing_question(question)
     ):
         return answer
     # A combined question reaches the model precisely because neither a
@@ -7608,11 +7756,13 @@ def _with_timing_addendum(answer: str, timing_addendum: str, question: str = "")
     # deterministic primary-domain period instead of replacing its content.
     if question and _question_semantic_plan(question).get("requires_compositional_reply"):
         return f"{answer.strip()} {timing_addendum.strip()}"
-    # D9/Navamsa and Gochar are explicit specialist layers. Preserve that
-    # visitor-requested analysis before appending the one calculated marriage
+    # D9/Navamsa, D10/Dashamsa, and Gochar are explicit specialist layers.
+    # Preserve the requested analysis before appending the one calculated
     # period; the generic Hindi timing branch below would otherwise flatten it
-    # to an ordinary marriage-timing opener.
-    if question and _is_personal_marriage_context(question) and _requested_analysis_layers(question):
+    # to an ordinary timing opener.
+    if question and _requested_analysis_layers(question) and (
+        _is_personal_marriage_context(question) or _is_business_primary_question(question)
+    ):
         return f"{answer.strip()} {timing_addendum.strip()}"
     if question and should_reply_in_hindi(question):
         # A calculated yes/no-style reply has already stated the direct result.
@@ -8069,12 +8219,21 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         if _is_functional_planet_question(understanding_question)
         else None
     )
-    dasha_reply = _dasha_period_reply(understanding_question, chart_context, response_language)
+    # For a dated job-to-business transition, the visitor needs the business
+    # decision and its calculated career window, not only a recital of the
+    # current Mahadasha.  Exact Dasha-only questions retain their own route.
+    business_transition_timing = _is_business_transition_timing_question(understanding_question)
+    dasha_reply = (
+        None if business_transition_timing
+        else _dasha_period_reply(understanding_question, chart_context, response_language)
+    )
     muhurat_followup = await _muhurat_followup_reply(request, response_language, history)
     muhurat_guidance = _muhurat_finder_guidance(understanding_question, response_language)
     marriage_boundary_reply = _marriage_remedy_or_muhurat_reply(understanding_question, response_language)
     post_marriage_finance_reply = _post_marriage_financial_relationship_reply(understanding_question, response_language)
     relationship_layer_reply = _relationship_technical_layer_reply(understanding_question, response_language)
+    business_remedy_reply = _business_remedy_boundary_reply(understanding_question, response_language)
+    business_layer_reply = _business_technical_layer_reply(understanding_question, response_language)
     rahu_kaal_reply = await _rahu_kaal_reply(request, response_language, history)
     direct_answer = (
         functional_planet_reply
@@ -8083,6 +8242,8 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         or marriage_boundary_reply
         or post_marriage_finance_reply
         or relationship_layer_reply
+        or business_remedy_reply
+        or business_layer_reply
         or muhurat_guidance
         or rahu_kaal_reply
         # Keep exact-city/direction questions in relationship-category routing;
@@ -8112,6 +8273,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
             if _is_business_partner_loyalty_question(understanding_question)
             else None
         )
+        or _business_yoga_reply(understanding_question, response_language)
         or (
             _relationship_loyalty_reply(reading_lens, response_language)
             if _is_partner_loyalty_question(understanding_question)
@@ -8148,6 +8310,16 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         direct_answer = post_marriage_finance_reply
     elif relationship_layer_reply is not None:
         direct_answer = relationship_layer_reply
+    elif business_remedy_reply is not None:
+        direct_answer = business_remedy_reply
+    elif business_layer_reply is not None:
+        direct_answer = business_layer_reply
+    if direct_answer is None:
+        # This is intentionally after specialist/safety routes but before
+        # general topic composition. It prevents a recognised business
+        # question from being flattened to unrelated health, family, or
+        # property prose when chart evidence is sparse.
+        direct_answer = _business_subject_reply(understanding_question, response_language)
     if direct_answer is None:
         # Give recognised decision contracts precedence over a broad composed
         # reading.  Otherwise a job exit, post-marriage finance, or foreign
@@ -8199,6 +8371,8 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         and not _is_future_partner_relationship_guidance_question(understanding_question)
         and relationship_layer_reply is None
         and post_marriage_finance_reply is None
+        and business_remedy_reply is None
+        and business_layer_reply is None
         and _relationship_question_kind(understanding_question) is None
     ):
         direct_answer = binary_answer
