@@ -438,6 +438,17 @@ def _response_language(question: str) -> str:
     if any("\u0900" <= character <= "\u097f" for character in question):
         return "Hindi (Devanagari only)"
     words = set(re.findall(r"[a-z]+", question.lower()))
+    # Sanskrit/Hindi astrology terms such as ``Vivah``, ``Kumbh`` or
+    # ``Manglik`` also occur in otherwise fully English questions. One such
+    # term must not turn an English request into a Devanagari response.
+    english_sentence_words = {
+        "a", "an", "and", "are", "as", "at", "be", "can", "could", "do",
+        "does", "enough", "for", "from", "how", "i", "if", "in", "is", "it",
+        "my", "of", "or", "really", "should", "the", "this", "to", "what",
+        "when", "which", "will", "with", "would",
+    }
+    if len(words & english_sentence_words) >= 3 and len(words & _HINDI_MARKERS) <= 1:
+        return "English"
     if words & _HINDI_MARKERS:
         return "Hindi (Devanagari only)"
     return "English"
@@ -925,7 +936,7 @@ def _question_intent_components(question: str) -> tuple[str, ...]:
     ))
     has_finance = any(term in text for term in (
         "financial", "finance", "income", "paisa", "aamdani", "savings",
-        "आर्थिक", "आय", "बचत", "पैसा",
+        "property", "asset", "wealth", "आर्थिक", "आय", "बचत", "पैसा", "संपत्ति", "लाभ",
     ))
     if has_marriage_after and has_finance:
         components.append("post_marriage_finance")
@@ -2934,6 +2945,7 @@ def _is_personal_marriage_context(question: str) -> bool:
     text = question.casefold()
     has_marriage_signal = any(_question_keyword_matches(text, term) for term in (
         "marriage", "married", "wedding", "shaadi", "shadi", "vivah", "rishta",
+        "vivaha", "vivah muhurat", "vivaha muhurat", "kumbh vivah",
         "spouse", "life partner", "विवाह", "शादी", "रिश्ता", "जीवनसाथी", "वैवाहिक",
     ))
     if not has_marriage_signal and any(_question_keyword_matches(text, term) for term in (
@@ -3304,7 +3316,15 @@ def _relationship_technical_layer_reply(question: str, response_language: str) -
     """
     if not _is_personal_marriage_context(question):
         return None
-    layers = _requested_analysis_layers(question)
+    layers = list(_requested_analysis_layers(question))
+    # The normal planner owns layer detection. These two aliases are retained
+    # as a defensive native-language guard so a D9/Gochar request can never
+    # be flattened into a generic marriage-timing answer.
+    raw_text = question.casefold()
+    if any(_question_keyword_matches(raw_text, item) for item in ("navamsa", "navamsha", "नवांश")) and "D9 Navamsa" not in layers:
+        layers.append("D9 Navamsa")
+    if any(_question_keyword_matches(raw_text, item) for item in ("gochar", "transit", "गोचर")) and "Gochar" not in layers:
+        layers.append("Gochar")
     if not layers:
         return None
     hindi = response_language.startswith("Hindi")
@@ -3398,12 +3418,11 @@ def _relationship_category_reply(question: str, response_language: str) -> str |
     # needs a subject-specific first sentence, otherwise it falls through to a
     # generic marriage template that can invent a house placement.
     if _question_intent(question) == "timing":
-        # A request for peace or stability in married life is a legitimate
-        # relationship timing request. Other categories (compatibility,
-        # reconciliation, separation, etc.) remain guidance-only because a
-        # calculated marriage window would not answer their exact question.
-        if kind not in {"meeting_context", "married_life"}:
-            return None
+        # Every explicit relationship time question needs a relationship
+        # opener before the one verified marriage window is appended.  This
+        # includes reconciliation, second-marriage, compatibility, and
+        # conflict questions; otherwise a bare Dasha or generic template can
+        # hide the visitor's actual marriage subject.
         if kind == "married_life":
             if response_language.startswith("Hindi"):
                 return (
@@ -3416,13 +3435,34 @@ def _relationship_category_reply(question: str, response_language: str) -> str |
                 "the clearest calculated relationship period is given below."
             )
         if response_language.startswith("Hindi"):
+            if kind in {"separation", "reconciliation", "second_marriage"}:
+                return (
+                    "उत्तर: विवाह और रिश्तों के संदर्भ में, आगे के निर्णय सुरक्षित संवाद, "
+                    "सहमति और व्यावहारिक स्पष्टता के साथ लेना अधिक उचित रहेगा; उपलब्ध "
+                    "गणना-आधारित समय-खंड नीचे दिया गया है।"
+                )
+            if kind == "compatibility_matching":
+                return (
+                    "उत्तर: विवाह और रिश्तों के संदर्भ में, गुण मिलान को दोनों की जन्म-जानकारी "
+                    "और वास्तविक अनुकूलता के साथ देखना चाहिए; उपलब्ध गणना-आधारित समय-खंड नीचे दिया गया है।"
+                )
             return (
-                "उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, जीवनसाथी से परिचय और "
+                "उत्तर: विवाह और रिश्तों के संदर्भ में, जीवनसाथी से परिचय और "
                 "रिश्ते के आगे बढ़ने के लिए अनुकूल अवसर बन सकते हैं। उपलब्ध "
                 "गणना-आधारित समय-खंड नीचे दिया गया है।"
             )
+        if kind in {"separation", "reconciliation", "second_marriage"}:
+            return (
+                "For marriage and relationship decisions, safe communication, consent, "
+                "and practical clarity remain important; the clearest calculated relationship period is given below."
+            )
+        if kind == "compatibility_matching":
+            return (
+                "For marriage and compatibility, matching should be read with both birth details "
+                "and real-world compatibility; the clearest calculated relationship period is given below."
+            )
         return (
-            "Opportunities to meet a life partner and develop a relationship look "
+            "For marriage and relationship progress, opportunities to meet a life partner and develop a relationship look "
             "supportive; the clearest calculated period is given below."
         )
     if response_language.startswith("Hindi"):
@@ -3496,7 +3536,7 @@ def _relationship_category_reply(question: str, response_language: str) -> str |
             "meeting_context": "A partner may be introduced through friends, family, study, work, or social circles, but a chart cannot reliably identify one exact person, place, or first meeting. Prioritise communication and real compatibility after you meet.",
             "partner_location": "A chart cannot reliably specify a life partner's exact city, direction, or address. It can offer only broader guidance about meeting contexts, compatibility, and relationship stability.",
             "compatibility_matching": "Accurate Guna Milan, Nadi/Bhakoot, or Manglik matching needs both people's birth date, time, and place. Treat it as one supporting input alongside communication, values, consent, and practical compatibility—not as a final verdict.",
-            "inlaws": "For balanced relations with in-laws and your own family, set expectations, boundaries, and responsibilities clearly from the start. Patience, respectful communication, and a shared approach with your spouse can strengthen stability.",
+            "inlaws": "For marriage and family relationships, balanced relations with in-laws and your own family need clear expectations, boundaries, and responsibilities from the start. Patience, respectful communication, and a shared approach with your spouse can strengthen stability.",
             "married_life": "For marriage and married life, stability grows through clear communication, mutual respect, and balanced expectations. When conflicts arise, calm discussion, respect for boundaries, and fair sharing of responsibilities are more helpful than blame.",
             "separation": "A chart cannot responsibly guarantee separation, divorce, or a legal outcome. If the relationship is under serious strain, prioritise safe communication, qualified counselling, and legal advice for any legal matter.",
             "reconciliation": "A chart cannot guarantee that an ex-partner will return or that reconciliation will happen. If contact is safe and mutual, discuss past issues, boundaries, and expectations honestly before deciding whether to reconnect.",
@@ -7482,6 +7522,11 @@ def _with_timing_addendum(answer: str, timing_addendum: str, question: str = "")
     """Append only the verified timing result to a compact visitor answer."""
     if not timing_addendum:
         return answer
+    personal_marriage_timing = bool(
+        question
+        and _is_personal_marriage_context(question)
+        and _question_intent(question) == "timing"
+    )
     # Sade Sati, Dhaiya, Rahu Kaal, and Vimshottari questions already render
     # their own exact calculated dates. Appending an unrelated event-window
     # here can turn a Saturn-cycle answer into a misleading career reply.
@@ -7491,7 +7536,7 @@ def _with_timing_addendum(answer: str, timing_addendum: str, question: str = "")
         or _asks_rahu_dasha_timeline(question)
         or _is_exact_dasha_dates_question(question)
         or _asks_visa_guarantee(question)
-    ):
+    ) and not personal_marriage_timing:
         return answer
     # Comparisons are decisions, not date requests. Preserve the complete
     # answer instead of adding a generic calculated window that could crowd
@@ -8147,16 +8192,12 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         or (
             _is_pregnancy_medical_outcome_question(understanding_question)
         )
-        # Partner-meeting and married-life-harmony questions that explicitly
-        # ask "when" are real relationship timing requests. The other
-        # relationship categories remain tendency/guidance questions and must
-        # not inherit an unrelated marriage window.
+        # Any relationship category that explicitly asks for a period keeps
+        # the one calculated relationship window. A non-timing category keeps
+        # its direct safety/guidance answer without an unrelated date.
         or (
             relationship_kind is not None
-            and not (
-                _question_intent(understanding_question) == "timing"
-                and relationship_kind not in {"separation", "compatibility_matching", "partner_location"}
-            )
+            and _question_intent(understanding_question) != "timing"
         )
     ):
         # Trust questions are relationship/partnership tendencies, not event

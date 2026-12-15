@@ -2900,6 +2900,27 @@ def test_marriage_meeting_and_post_marriage_finance_keep_their_primary_subject()
     assert finance_answer is not None and "\u0935\u093f\u0935\u093e\u0939" in finance_answer and "\u0906\u0930\u094d\u0925\u093f\u0915" in finance_answer
 
 
+def test_marriage_specialist_timing_preserves_layer_and_english_language():
+    navamsa_question = "नवांश कुंडली के हिसाब से मेरे विवाह का सबसे अनुकूल समय कौन सा है?"
+    technical = astro_chat._relationship_technical_layer_reply(
+        navamsa_question,
+        "Hindi (Devanagari only)",
+    )
+    second_marriage = astro_chat._relationship_category_reply(
+        "When is the favorable period for my second marriage after divorce?",
+        "English",
+    )
+
+    assert technical is not None and "नवांश" in technical and "विवाह" in technical
+    assert second_marriage is not None and "marriage" in second_marriage.casefold()
+    assert astro_chat._response_language(
+        "Is Kumbh Vivah really necessary for my Manglik Dosha, or are simpler remedies enough?"
+    ) == "English"
+    assert "post_marriage_finance" in astro_chat._question_intent_components(
+        "क्या Bhakoot dosh होने पर शादी के बाद financial या health problems आती हैं?"
+    )
+
+
 def test_mixed_marriage_question_keeps_relationship_context_in_a_generic_fallback():
     answer = astro_chat._ensure_personal_marriage_context(
         "Should I relocate after marriage for my career?",
