@@ -7735,7 +7735,10 @@ def _with_timing_addendum(answer: str, timing_addendum: str, question: str = "")
         _asks_saturn_cycle(question)
         or _asks_daily_rahu_kaal(question)
         or _asks_rahu_dasha_timeline(question)
-        or _is_exact_dasha_dates_question(question)
+        or (
+            _is_exact_dasha_dates_question(question)
+            and not _is_business_transition_timing_question(question)
+        )
         or _asks_visa_guarantee(question)
     ) and not personal_marriage_timing:
         return answer
