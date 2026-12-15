@@ -2953,6 +2953,15 @@ def test_remaining_marriage_suite_intents_keep_their_specialist_subjects():
     assert finance_answer is not None and "आर्थिक" in finance_answer
     gochar_answer = astro_chat._relationship_technical_layer_reply(gochar_question, "Hindi (Devanagari only)")
     assert gochar_answer is not None and "गोचर" in gochar_answer
+    assert astro_chat._is_personal_marriage_context(
+        "Agar main abhi aane wale rishte ko mana kar doon, toh agla achha yog kab banega?"
+    )
+    preserved = astro_chat._with_timing_addendum(
+        gochar_answer,
+        "दशा के हिसाब से, अप्रैल 2027 से सितंबर 2027 विवाह के लिए अनुकूल समय बन रहा है।",
+        gochar_question,
+    )
+    assert "गोचर" in preserved
 
 
 def test_mixed_marriage_question_keeps_relationship_context_in_a_generic_fallback():

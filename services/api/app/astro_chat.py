@@ -2934,7 +2934,7 @@ def _is_relationship_subject_question(question: str) -> bool:
     relationship_terms = (
         "marriage", "marry", "married", "getting married", "wedding", "shaadi", "shadi", "vivah", "relationship", "partner", "spouse", "dating", "in-law", "sasural",
         "in-laws", "in laws", "saas", "sasur", "सास", "ससुर", "vivaha", "vivah muhurat", "vivaha muhurat", "kumbh vivah",
-        "life partner", "jeevan-saathi", "rishta", "love", "pyaar", "married life", "sukoon", "khushhali", "vivah bhav", "7th house", "विवाह", "शादी", "रिश्ता", "जीवनसाथी", "ससुराल", "प्यार", "वैवाहिक जीवन", "विवाह भाव",
+        "life partner", "jeevan-saathi", "rishta", "rishte", "love", "pyaar", "married life", "sukoon", "khushhali", "vivah bhav", "7th house", "विवाह", "शादी", "रिश्ता", "रिश्ते", "जीवनसाथी", "ससुराल", "प्यार", "वैवाहिक जीवन", "विवाह भाव",
     )
     return any(_question_keyword_matches(text, term) for term in relationship_terms)
 
@@ -2948,9 +2948,9 @@ def _is_personal_marriage_context(question: str) -> bool:
     """
     text = question.casefold()
     has_marriage_signal = any(_question_keyword_matches(text, term) for term in (
-        "marriage", "married", "wedding", "shaadi", "shadi", "vivah", "rishta",
+        "marriage", "married", "wedding", "shaadi", "shadi", "vivah", "rishta", "rishte",
         "vivaha", "vivah muhurat", "vivaha muhurat", "kumbh vivah",
-        "spouse", "life partner", "विवाह", "शादी", "रिश्ता", "जीवनसाथी", "वैवाहिक",
+        "spouse", "life partner", "विवाह", "शादी", "रिश्ता", "रिश्ते", "जीवनसाथी", "वैवाहिक",
     ))
     if not has_marriage_signal and any(_question_keyword_matches(text, term) for term in (
         "business partner", "business partnership", "startup partnership",
@@ -7608,6 +7608,12 @@ def _with_timing_addendum(answer: str, timing_addendum: str, question: str = "")
     # deterministic primary-domain period instead of replacing its content.
     if question and _question_semantic_plan(question).get("requires_compositional_reply"):
         return f"{answer.strip()} {timing_addendum.strip()}"
+    # D9/Navamsa and Gochar are explicit specialist layers. Preserve that
+    # visitor-requested analysis before appending the one calculated marriage
+    # period; the generic Hindi timing branch below would otherwise flatten it
+    # to an ordinary marriage-timing opener.
+    if question and _is_personal_marriage_context(question) and _requested_analysis_layers(question):
+        return f"{answer.strip()} {timing_addendum.strip()}"
     if question and should_reply_in_hindi(question):
         # A calculated yes/no-style reply has already stated the direct result.
         # Keep it visible and append the independently calculated time window
@@ -8191,6 +8197,8 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         and not _is_life_partner_traits_question(understanding_question)
         and not _is_life_partner_appearance_question(understanding_question)
         and not _is_future_partner_relationship_guidance_question(understanding_question)
+        and relationship_layer_reply is None
+        and post_marriage_finance_reply is None
         and _relationship_question_kind(understanding_question) is None
     ):
         direct_answer = binary_answer
