@@ -852,6 +852,18 @@ def _question_intent(question: str) -> str:
     lowered = question.casefold()
     if any(keyword in lowered for keyword in _TIMING_KEYWORDS):
         return "timing"
+    # A marriage question that explicitly asks about a Dasha, Antardasha, or
+    # Gochar is still asking for relationship timing.  Treating it as a bare
+    # technical-period question loses the visitor's actual marriage subject.
+    if _is_personal_marriage_context(question) and any(
+        _question_keyword_matches(lowered, keyword)
+        for keyword in (
+            "dasha", "mahadasha", "antardasha", "vimshottari", "gochar", "transit",
+            "proposal", "trigger", "strongest", "supportive", "best window",
+            "दशा", "महादशा", "अंतरदशा", "विंशोत्तरी", "गोचर", "प्रस्ताव", "अनुकूल",
+        )
+    ):
+        return "timing"
     # "Marriage timing mein 7th cusp kaise kaam karta hai?" asks about a
     # method, not the visitor's marriage date.  Keep the word "timing" from
     # creating a highlighted date unless it is plainly being requested.
@@ -2187,7 +2199,7 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
     # lens, even though neither is asking for a health or family prediction.
     # These values are handled as special subjects by the verified-lens
     # builder, rather than as house-lens keys.
-    if any(_question_keyword_matches(lowered, term) for term in (
+    if not _is_personal_marriage_context(question) and any(_question_keyword_matches(lowered, term) for term in (
         "dasha", "mahadasha", "antardasha", "vimshottari",
         "दशा", "महादशा", "अंतरदशा", "विंशोत्तरी",
     )):
@@ -2201,7 +2213,7 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
         return "yoga"
     # Sade Sati and Dhaiya are calculated Saturn-cycle questions, not general
     # health readings.  The dedicated cycle renderer supplies their dates.
-    if _asks_saturn_cycle(question):
+    if _asks_saturn_cycle(question) and not _is_personal_marriage_context(question):
         return "saturn_cycle"
     if _is_property_savings_priority_question(question):
         return "property"
@@ -2887,6 +2899,22 @@ def _is_relationship_subject_question(question: str) -> bool:
     return any(_question_keyword_matches(text, term) for term in relationship_terms)
 
 
+def _is_personal_marriage_context(question: str) -> bool:
+    """Return whether the visitor means a personal marriage, not commerce.
+
+    ``partner`` appears in both marriage and business questions.  This narrow
+    discriminator protects the marriage timing/technical-analysis routes from
+    swallowing a business-partnership question.
+    """
+    text = question.casefold()
+    if any(_question_keyword_matches(text, term) for term in (
+        "business partner", "business partnership", "startup partnership",
+        "partnership business", "sajhedar", "sajhedari", "साझेदार", "साझेदारी",
+    )):
+        return False
+    return _is_relationship_subject_question(question)
+
+
 def _is_career_field_change_question(question: str) -> bool:
     text = question.casefold()
     if not any(term in text for term in ("field change", "apni field", "career change", "field badal", "field switch")):
@@ -3230,6 +3258,83 @@ def _relationship_question_kind(question: str) -> str | None:
     )):
         return "married_life"
     return None
+
+
+def _relationship_technical_layer_reply(question: str, response_language: str) -> str | None:
+    """Answer an explicitly requested D9/Gochar marriage lens without claims.
+
+    A technical layer is useful context, but never enough to assert an
+    uncalculated placement, proposal, marriage, or spouse outcome.  Giving a
+    clear layer-specific explanation also prevents the generic marriage route
+    from hiding a direct D9 or transit request.
+    """
+    if not _is_personal_marriage_context(question):
+        return None
+    layers = _requested_analysis_layers(question)
+    if not layers:
+        return None
+    hindi = response_language.startswith("Hindi")
+    parts: list[str] = []
+    if "D9 Navamsa" in layers:
+        parts.append(
+            "उत्तर: विवाह और रिश्तों के संदर्भ में नवांश (D9) कुंडली को जन्म-कुंडली और चल रही दशा के साथ देखा जाता है; यह दीर्घकालिक वैवाहिक स्थिरता का सहायक संकेत है, कोई निश्चित परिणाम नहीं।"
+            if hindi else
+            "For marriage and relationship questions, the D9 Navamsa chart is read alongside the birth chart and active dasha; it is supporting evidence for long-term married-life stability, not a fixed outcome."
+        )
+    if "Gochar" in layers:
+        parts.append(
+            "वर्तमान गोचर को विवाह के समय-संदर्भ में चल रही दशा के साथ देखना उपयोगी है; अकेला गोचर प्रस्ताव, विवाह या रिश्ते के परिणाम की गारंटी नहीं देता।"
+            if hindi else
+            "The current Gochar/transit is a supporting marriage-timing layer and should be read with the active dasha; it cannot by itself guarantee a proposal, marriage, or relationship outcome."
+        )
+    return " ".join(parts) or None
+
+
+def _marriage_remedy_or_muhurat_reply(question: str, response_language: str) -> str | None:
+    """Keep remedy and ceremony-date requests safe and actionably scoped."""
+    if not _is_personal_marriage_context(question):
+        return None
+    text = question.casefold()
+    is_muhurat = any(_question_keyword_matches(text, term) for term in (
+        "muhurat", "muhurta", "auspicious date", "auspicious month", "shubh muhurat",
+        "shubh date", "vivah muhurat", "marriage muhurat", "विवाह मुहूर्त", "शुभ मुहूर्त",
+    ))
+    if is_muhurat:
+        return (
+            "उत्तर: विवाह के स्थानीय मुहूर्त के लिए कृपया समारोह का शहर/स्थान और अधिकतम 31 दिन की पसंदीदा तारीख-सीमा भेजें। इसके बाद विवाह के लिए स्थानीय पंचांग के अनुसार अनुकूल चौघड़िया समय और राहु काल अलग से बताया जा सकेगा।"
+            if response_language.startswith("Hindi") else
+            "For a marriage Muhurat, please share the ceremony city or location and a preferred date range of up to 31 days. I can then calculate local Panchang windows for marriage, with favourable Choghadiya and Rahu Kaal shown separately."
+        )
+    is_remedy = any(_question_keyword_matches(text, term) for term in (
+        "remedy", "upay", "gemstone", "mantra", "fast", "donation", "ritual", "puja",
+        "उपाय", "रत्न", "मंत्र", "व्रत", "दान", "अनुष्ठान", "पूजा",
+    ))
+    if is_remedy:
+        return (
+            "उत्तर: विवाह या वैवाहिक जीवन के लिए मैं रत्न, मंत्र, व्रत, दान, अनुष्ठान या किसी उपाय को निश्चित समाधान अथवा गारंटी के रूप में नहीं बताता। अनुकूलता, सहमति, सम्मानजनक संवाद और व्यावहारिक तैयारी पर ध्यान देना अधिक उपयोगी रहेगा।"
+            if response_language.startswith("Hindi") else
+            "For marriage or married-life concerns, I cannot prescribe a gemstone, mantra, fast, donation, ritual, or remedy as a chart-based solution or guarantee. Focus on compatibility, respectful communication, informed consent, and practical relationship planning instead."
+        )
+    return None
+
+
+def _ensure_personal_marriage_context(question: str, answer: str | None, response_language: str) -> str | None:
+    """Retain the marriage subject when a mixed-domain fallback answered it."""
+    if not answer or not _is_personal_marriage_context(question):
+        return answer
+    if _is_life_partner_appearance_question(question) or _marriage_remedy_or_muhurat_reply(question, response_language):
+        return answer
+    lowered = answer.casefold()
+    relationship_markers = (
+        "marriage", "married", "relationship", "partner", "spouse", "wedding", "compatibility",
+        "विवाह", "वैवाहिक", "रिश्त", "जीवनसाथी", "साथी",
+    )
+    if any(marker in lowered for marker in relationship_markers):
+        return answer
+    if response_language.startswith("Hindi"):
+        prefix = "उत्तर: विवाह और रिश्तों के संदर्भ में, "
+        return prefix + re.sub(r"^उत्तर:\s*", "", answer).strip()
+    return "For your marriage and relationship context, " + answer.strip()
 
 
 def _relationship_category_reply(question: str, response_language: str) -> str | None:
@@ -7808,15 +7913,21 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     dasha_reply = _dasha_period_reply(understanding_question, chart_context, response_language)
     muhurat_followup = await _muhurat_followup_reply(request, response_language, history)
     muhurat_guidance = _muhurat_finder_guidance(understanding_question, response_language)
+    marriage_boundary_reply = _marriage_remedy_or_muhurat_reply(understanding_question, response_language)
+    relationship_layer_reply = _relationship_technical_layer_reply(understanding_question, response_language)
     rahu_kaal_reply = await _rahu_kaal_reply(request, response_language, history)
     direct_answer = (
         functional_planet_reply
         or contextual_followup
         or muhurat_followup
+        or marriage_boundary_reply
+        or relationship_layer_reply
         or muhurat_guidance
         or rahu_kaal_reply
         # Keep exact-city/direction questions in relationship-category routing;
         # they are not physical-appearance questions.
+        or dasha_reply
+        or _saturn_cycle_reply(understanding_question, chart_context, response_language)
         or _relationship_category_reply(understanding_question, response_language)
         or (
             _life_partner_appearance_boundary_reply(response_language)
@@ -7835,7 +7946,6 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         or _health_or_child_safety_reply(understanding_question, response_language)
         or _parent_child_bonding_reply(understanding_question, response_language)
         or _rahu_dasha_timeline_reply(understanding_question, chart_context, response_language)
-        or dasha_reply
         or (
             _business_partner_loyalty_reply(response_language)
             if _is_business_partner_loyalty_question(understanding_question)
@@ -7852,7 +7962,6 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
             else None
         )
         or _planetary_transit_dates_reply(understanding_question, chart_context, response_language)
-        or _saturn_cycle_reply(understanding_question, chart_context, response_language)
         or _yoga_dosha_chat_reply(understanding_question, chart_context, response_language)
         # Keep the visitor's exact education objective ahead of broad topic
         # prose. Scholarship/admission questions otherwise often fell through
@@ -7900,6 +8009,9 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         # fallback merely because an upstream composed route had sparse chart
         # context.  This preserves the subject and avoids invented placements.
         direct_answer = _contract_safe_life_reply(understanding_question, reading_lens, response_language)
+    direct_answer = _ensure_personal_marriage_context(
+        understanding_question, direct_answer, response_language,
+    )
     binary_answer = _binary_life_reply(understanding_question, reading_lens, response_language)
     if (
         binary_answer is not None
@@ -7964,7 +8076,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     # The calculated Dasha reply already carries its Mahadasha, Antardasha,
     # and next-period dates.  A domain-level event window would be unrelated
     # and can only make a correct timeline look contradictory.
-    if dasha_reply is not None:
+    if dasha_reply is not None and not _is_personal_marriage_context(understanding_question):
         timing_addendum = ""
     # A multi-domain reading or decision does not implicitly ask for one
     # domain's date window. Keep timing only when the visitor actually asks
@@ -7989,8 +8101,8 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         or (
             relationship_kind is not None
             and not (
-                relationship_kind in {"meeting_context", "married_life"}
-                and _question_intent(understanding_question) == "timing"
+                _question_intent(understanding_question) == "timing"
+                and relationship_kind not in {"separation", "compatibility_matching", "partner_location"}
             )
         )
     ):

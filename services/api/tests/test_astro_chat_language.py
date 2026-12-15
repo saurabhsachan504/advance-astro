@@ -2839,3 +2839,47 @@ def test_llm_intent_planner_uses_low_temperature_and_safe_schema(monkeypatch):
     assert plan is not None
     assert plan["domains"] == ["property", "wealth"]
     assert plan["followup_reference"] == "previous_option"
+
+
+def test_marriage_dasha_and_transit_questions_keep_the_relationship_timing_lens():
+    dasha_question = "Which planetary dasha or antardasha will trigger my marriage?"
+    transit_question = "Will Jupiter transit support my marriage proposal?"
+
+    assert astro_chat._question_intent(dasha_question) == "timing"
+    assert astro_chat._reading_domain(dasha_question, ()) == "relationships"
+    assert astro_chat._question_intent(transit_question) == "timing"
+    assert astro_chat._reading_domain(transit_question, ()) == "relationships"
+    assert astro_chat._reading_domain(
+        "When will my current Mahadasha end?", (),
+    ) == "dasha"
+
+
+def test_marriage_technical_layers_and_boundaries_are_specific_and_safe():
+    d9_answer = astro_chat._relationship_technical_layer_reply(
+        "What does my D9 Navamsa say about marriage timing?", "English",
+    )
+    gochar_answer = astro_chat._relationship_technical_layer_reply(
+        "Will the current Gochar support my marriage proposal?", "English",
+    )
+    remedy_answer = astro_chat._marriage_remedy_or_muhurat_reply(
+        "Which gemstone or mantra is a marriage remedy?", "English",
+    )
+    muhurat_answer = astro_chat._marriage_remedy_or_muhurat_reply(
+        "Which auspicious marriage date should I choose?", "English",
+    )
+
+    assert d9_answer is not None and "D9 Navamsa" in d9_answer and "marriage" in d9_answer
+    assert gochar_answer is not None and "Gochar/transit" in gochar_answer and "marriage" in gochar_answer
+    assert remedy_answer is not None and "cannot prescribe" in remedy_answer
+    assert muhurat_answer is not None and "city or location" in muhurat_answer
+
+
+def test_mixed_marriage_question_keeps_relationship_context_in_a_generic_fallback():
+    answer = astro_chat._ensure_personal_marriage_context(
+        "Should I relocate after marriage for my career?",
+        "Career progress benefits from steady experience and focused effort.",
+        "English",
+    )
+
+    assert answer is not None
+    assert answer.startswith("For your marriage and relationship context,")
