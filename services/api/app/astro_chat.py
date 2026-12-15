@@ -2804,7 +2804,7 @@ def _is_relationship_subject_question(question: str) -> bool:
         return True
     relationship_terms = (
         "marriage", "marry", "married", "getting married", "wedding", "shaadi", "shadi", "vivah", "relationship", "partner", "spouse", "dating", "in-law", "sasural",
-        "life partner", "jeevan-saathi", "rishta", "love", "pyaar", "vivah bhav", "7th house", "विवाह", "शादी", "रिश्ता", "जीवनसाथी", "ससुराल", "प्यार", "विवाह भाव",
+        "life partner", "jeevan-saathi", "rishta", "love", "pyaar", "married life", "sukoon", "khushhali", "vivah bhav", "7th house", "विवाह", "शादी", "रिश्ता", "जीवनसाथी", "ससुराल", "प्यार", "वैवाहिक जीवन", "विवाह भाव",
     )
     return any(_question_keyword_matches(text, term) for term in relationship_terms)
 
