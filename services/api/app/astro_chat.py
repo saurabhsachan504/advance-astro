@@ -3296,8 +3296,9 @@ def _marriage_remedy_or_muhurat_reply(question: str, response_language: str) -> 
         return None
     text = question.casefold()
     is_muhurat = any(_question_keyword_matches(text, term) for term in (
-        "muhurat", "muhurta", "auspicious date", "auspicious month", "shubh muhurat",
-        "shubh date", "vivah muhurat", "marriage muhurat", "विवाह मुहूर्त", "शुभ मुहूर्त",
+        "muhurat", "muhurta", "auspicious date", "auspicious month", "auspicious marriage date",
+        "marriage date", "shubh muhurat", "shubh date", "vivah muhurat", "marriage muhurat",
+        "विवाह मुहूर्त", "विवाह की तारीख", "शुभ मुहूर्त",
     ))
     if is_muhurat:
         return (
