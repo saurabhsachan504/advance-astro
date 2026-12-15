@@ -2503,7 +2503,7 @@ def _is_post_marriage_financial_question(question: str) -> bool:
     # growth milegi?" is primarily about money.  A broader "Meri shaadi ke
     # baad financial condition kaisi rahegi?" question is about married life
     # and must retain the relationship lens, with finance addressed inside it.
-    asks_binary_financial_outcome = bool(re.match(r"^(?:kya|क्या)\b", text.strip()))
+    asks_binary_financial_outcome = bool(re.match(r"^kya\b", text.strip())) or text.strip().startswith("क्या")
     # In-law/property wording is still a post-marriage financial question even
     # when it is phrased as a broad possibility rather than a plain yes/no.
     has_inlaw_finance_context = any(_question_keyword_matches(text, term) for term in (
@@ -2930,6 +2930,7 @@ def _is_relationship_subject_question(question: str) -> bool:
         return True
     relationship_terms = (
         "marriage", "marry", "married", "getting married", "wedding", "shaadi", "shadi", "vivah", "relationship", "partner", "spouse", "dating", "in-law", "sasural",
+        "in-laws", "in laws", "vivaha", "vivah muhurat", "vivaha muhurat", "kumbh vivah",
         "life partner", "jeevan-saathi", "rishta", "love", "pyaar", "married life", "sukoon", "khushhali", "vivah bhav", "7th house", "विवाह", "शादी", "रिश्ता", "जीवनसाथी", "ससुराल", "प्यार", "वैवाहिक जीवन", "विवाह भाव",
     )
     return any(_question_keyword_matches(text, term) for term in relationship_terms)
@@ -3226,6 +3227,30 @@ def _relationship_question_kind(question: str) -> str | None:
         "business partner", "startup", "partnership", "sajhedar", "sajhedari", "साझेदार", "साझेदारी",
     )):
         return None
+    # A bounded question about whether conflicts between "us" will ease is
+    # ordinarily a married-life/relationship question in chat. Handle it
+    # before the broad subject guard so it cannot fall through to property or
+    # health merely because no one repeated the word "marriage".
+    shared_conflict = any(_question_keyword_matches(text, term) for term in (
+        "hamare beech", "humare beech", "between us", "our conflicts", "हमारे बीच",
+    )) and any(_question_keyword_matches(text, term) for term in (
+        "jhagda", "jhagde", "conflict", "fight", "tension", "तनाव", "झगड़ा", "कलह",
+    ))
+    if shared_conflict:
+        return "married_life"
+    # A terse "is this Gochar causing tension?" question is commonly a
+    # follow-up to marriage chat. If it names no medical or work subject,
+    # preserve the relationship lens rather than sending it to an unrelated
+    # default domain.
+    ambiguous_gochar_tension = any(_question_keyword_matches(text, term) for term in (
+        "gochar", "transit", "गोचर",
+    )) and any(_question_keyword_matches(text, term) for term in (
+        "tension", "stress", "तनाव", "कलह",
+    ))
+    if ambiguous_gochar_tension and not any(_question_keyword_matches(text, term) for term in (
+        "health", "doctor", "treatment", "job", "career", "स्वास्थ्य", "डॉक्टर", "उपचार", "नौकरी", "करियर",
+    )):
+        return "married_life"
     relationship_specific_terms = (
         "guna", "gunas", "gana", "dosha", "manglik", "nadi", "bhakoot", "ex", "reconcile", "reconciliation",
         "court marriage", "traditional wedding", "mulaqat", "मुलाकात",
@@ -3278,7 +3303,8 @@ def _relationship_question_kind(question: str) -> str | None:
     )):
         return "marriage_type"
     if any(_question_keyword_matches(text, term) for term in (
-        "delay", "late marriage", "deri", "rishta toot", "proposal break", "देर", "देरी", "रिश्ता टूट",
+        "delay", "late marriage", "deri", "rishta toot", "proposal break", "aane wale rishte", "rishta mana",
+        "देर", "देरी", "रिश्ता टूट", "आने वाले रिश्ते",
     )):
         return "marriage_delay"
     partner_terms = ("spouse", "partner", "wife", "husband", "life partner", "jeevansathi", "जीवनसाथी", "पत्नी", "पति")
@@ -3314,13 +3340,17 @@ def _relationship_technical_layer_reply(question: str, response_language: str) -
     clear layer-specific explanation also prevents the generic marriage route
     from hiding a direct D9 or transit request.
     """
-    if not _is_personal_marriage_context(question):
+    raw_text = question.casefold()
+    explicit_marriage_subject = any(_question_keyword_matches(raw_text, term) for term in (
+        "marriage", "married", "shaadi", "shadi", "vivah", "vivaha", "rishta",
+        "विवाह", "शादी", "रिश्ता", "वैवाहिक",
+    ))
+    if not _is_personal_marriage_context(question) and not explicit_marriage_subject and _relationship_question_kind(question) != "married_life":
         return None
     layers = list(_requested_analysis_layers(question))
     # The normal planner owns layer detection. These two aliases are retained
     # as a defensive native-language guard so a D9/Gochar request can never
     # be flattened into a generic marriage-timing answer.
-    raw_text = question.casefold()
     if any(_question_keyword_matches(raw_text, item) for item in ("navamsa", "navamsha", "नवांश")) and "D9 Navamsa" not in layers:
         layers.append("D9 Navamsa")
     if any(_question_keyword_matches(raw_text, item) for item in ("gochar", "transit", "गोचर")) and "Gochar" not in layers:
@@ -3346,25 +3376,28 @@ def _relationship_technical_layer_reply(question: str, response_language: str) -
 
 def _marriage_remedy_or_muhurat_reply(question: str, response_language: str) -> str | None:
     """Keep remedy and ceremony-date requests safe and actionably scoped."""
-    if not _is_personal_marriage_context(question):
-        return None
     text = question.casefold()
     is_muhurat = any(_question_keyword_matches(text, term) for term in (
         "muhurat", "muhurta", "auspicious date", "auspicious month", "auspicious marriage date",
         "marriage date", "shubh muhurat", "shubh date", "vivah muhurat", "vivaha muhurat", "marriage muhurat",
         "विवाह मुहूर्त", "विवाह की तारीख", "शुभ मुहूर्त",
     ))
+    is_remedy = any(_question_keyword_matches(text, term) for term in (
+        "remedy", "remedies", "upay", "gemstone", "mantra", "fast", "donation", "donations", "ritual", "puja",
+        "rudraksha", "gauri shankar", "kumbh vivah", "yellow sapphire", "pukhraj", "diamond",
+        "उपाय", "रत्न", "मंत्र", "व्रत", "दान", "अनुष्ठान", "पूजा", "रुद्राक्ष", "पुखराज",
+    ))
+    # A bare gemstone/remedy request needs the same safety boundary even
+    # without repeating "marriage". This avoids sending it to a generic chart
+    # path that might sound like a prescription.
+    if not _is_personal_marriage_context(question) and not is_remedy:
+        return None
     if is_muhurat:
         return (
             "उत्तर: विवाह के स्थानीय मुहूर्त के लिए कृपया समारोह का शहर/स्थान और अधिकतम 31 दिन की पसंदीदा तारीख-सीमा भेजें। इसके बाद विवाह के लिए स्थानीय पंचांग के अनुसार अनुकूल चौघड़िया समय और राहु काल अलग से बताया जा सकेगा।"
             if response_language.startswith("Hindi") else
             "For a marriage Muhurat, please share the ceremony city or location and a preferred date range of up to 31 days. I can then calculate local Panchang windows for marriage, with favourable Choghadiya and Rahu Kaal shown separately."
         )
-    is_remedy = any(_question_keyword_matches(text, term) for term in (
-        "remedy", "remedies", "upay", "gemstone", "mantra", "fast", "donation", "donations", "ritual", "puja",
-        "rudraksha", "gauri shankar", "kumbh vivah", "yellow sapphire", "pukhraj", "diamond",
-        "उपाय", "रत्न", "मंत्र", "व्रत", "दान", "अनुष्ठान", "पूजा", "रुद्राक्ष", "पुखराज",
-    ))
     if is_remedy:
         return (
             "उत्तर: विवाह या वैवाहिक जीवन के लिए मैं रत्न, मंत्र, व्रत, दान, अनुष्ठान या किसी उपाय को निश्चित समाधान अथवा गारंटी के रूप में नहीं बताता। अनुकूलता, सहमति, सम्मानजनक संवाद और व्यावहारिक तैयारी पर ध्यान देना अधिक उपयोगी रहेगा।"
@@ -3378,6 +3411,24 @@ def _post_marriage_financial_relationship_reply(question: str, response_language
     """Keep post-marriage money questions explicit when in-law wording overlaps."""
     if not _is_post_marriage_financial_question(question):
         return None
+    text = question.casefold()
+    asks_joint_business = any(_question_keyword_matches(text, term) for term in (
+        "side business", "joint business", "business", "business start", "साइड बिजनेस", "व्यवसाय",
+    )) and any(_question_keyword_matches(text, term) for term in (
+        "separate career", "alag alag career", "different career", "अलग-अलग करियर", "अलग करियर",
+    ))
+    if asks_joint_business:
+        if response_language.startswith("Hindi"):
+            return (
+                "उत्तर: विवाह के बाद संयुक्त साइड व्यवसाय तभी अधिक संतुलित रहेगा जब भूमिकाएँ, निवेश, लाभ-विभाजन "
+                "और अलग-अलग करियर की जिम्मेदारियाँ पहले से स्पष्ट हों। आर्थिक लाभ की गारंटी नहीं दी जा सकती; "
+                "नियमित आय और साझा बचत सुरक्षित रखकर छोटे स्तर से शुरुआत करना बेहतर रहेगा।"
+            )
+        return (
+            "After marriage, a joint side business is more balanced only when roles, investment, profit-sharing, "
+            "and each person's career responsibilities are clear in advance. It cannot guarantee financial gain; "
+            "protect regular income and shared savings, then begin on a small scale."
+        )
     if response_language.startswith("Hindi"):
         return (
             "उत्तर: विवाह के बाद आर्थिक सहयोग, आय या संपत्ति के लाभ को निश्चित नहीं माना जा सकता। "

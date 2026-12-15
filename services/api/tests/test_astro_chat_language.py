@@ -2921,6 +2921,26 @@ def test_marriage_specialist_timing_preserves_layer_and_english_language():
     )
 
 
+def test_marriage_suite_edge_routes_keep_the_subject_before_generic_fallbacks():
+    assert astro_chat._relationship_question_kind(
+        "Will my in-laws' family have strong social status and reputation?"
+    ) == "inlaws"
+    assert astro_chat._relationship_question_kind(
+        "Kya agle 6 mahine mein hamare beech ke jhagde kam honge?"
+    ) == "married_life"
+    assert astro_chat._relationship_question_kind(
+        "क्या गोचर के कारण यह तनाव है जो कुछ समय में स्वतः शांत हो जाएगा?"
+    ) == "married_life"
+    assert astro_chat._is_post_marriage_financial_question(
+        "क्या विवाह के बाद मेरे करियर में बड़ी तरक्की और धन लाभ के योग हैं?"
+    )
+    joint_business = astro_chat._post_marriage_financial_relationship_reply(
+        "क्या शादी के बाद जीवनसाथी के साथ मिलकर कोई साइड बिजनेस शुरू करना लाभदायक रहेगा या अलग-अलग करियर रखना बेहतर होगा?",
+        "Hindi (Devanagari only)",
+    )
+    assert joint_business is not None and "व्यवसाय" in joint_business and "आर्थिक" in joint_business
+
+
 def test_mixed_marriage_question_keeps_relationship_context_in_a_generic_fallback():
     answer = astro_chat._ensure_personal_marriage_context(
         "Should I relocate after marriage for my career?",
