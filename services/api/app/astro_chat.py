@@ -2499,7 +2499,7 @@ def _is_post_marriage_financial_question(question: str) -> bool:
         "\u0936\u093e\u0926\u0940 \u0915\u0947 \u092c\u093e\u0926", "\u0935\u093f\u0935\u093e\u0939 \u0915\u0947 \u092c\u093e\u0926",
     ))
     has_financial_subject = any(term in text for term in (
-        "financial growth", "financial condition", "financial support", "income", "finance", "paisa", "aamdani",
+        "financial", "financial growth", "financial condition", "financial support", "income", "finance", "paisa", "aamdani",
         "property", "asset", "wealth", "savings", "आर्थिक", "आय", "संपत्ति", "लाभ",
     ))
     # A broad marriage-finance outlook keeps the relationship lens. A direct
