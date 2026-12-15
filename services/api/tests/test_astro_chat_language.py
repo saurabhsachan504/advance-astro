@@ -3006,6 +3006,7 @@ def test_business_comparisons_and_operating_terms_do_not_fall_to_generic_topics(
     assert "partnership_vs_solo_business" in astro_chat._question_intent_components(solo_question)
     assert astro_chat._is_business_primary_question(sales_transit_question)
     assert astro_chat._is_business_primary_question(office_ritual_question)
+    assert astro_chat._reading_domain("Kya commercial property mein shop ya office lena theek rahega?", ()) == "property"
     assert astro_chat._business_technical_layer_reply(sales_transit_question, "English") is not None
     remedy = astro_chat._business_remedy_boundary_reply(office_ritual_question, "English")
     assert remedy is not None and "Business obstacles" in remedy

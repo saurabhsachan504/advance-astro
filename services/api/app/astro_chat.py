@@ -2253,6 +2253,11 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
         return "relationships"
     if _is_property_savings_priority_question(question):
         return "property"
+    # A commercial shop/office purchase is property first.  This must sit
+    # before every career/business guard because the premises may contain
+    # operational words such as ``shop`` or ``office``.
+    if _is_commercial_property_acquisition_question(question):
+        return "property"
     if _is_state_pcs_career_question(question) or _is_career_healthcare_question(question) or _is_engineering_career_question(question) or _is_career_context_question(question) or _is_teaching_or_interview_career_question(question):
         return "career"
     if _is_foreign_priority_question(question):
@@ -2302,16 +2307,6 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
         return "health"
     if _is_wealth_business_decision(question) or _is_real_estate_investment_question(question):
         return "wealth"
-    # A commercial shop/office purchase is a property decision even though
-    # the premises may later be used for business. Keep it out of the broad
-    # business-operating route below.
-    if any(_question_keyword_matches(lowered, term) for term in (
-        "commercial property", "commercial shop", "commercial office", "office property",
-        "व्यावसायिक संपत्ति", "दुकान खरीद", "कार्यालय खरीद",
-    )) and any(_question_keyword_matches(lowered, term) for term in (
-        "buy", "purchase", "lena", "kharid", "लेना", "खरीद",
-    )):
-        return "property"
     if _is_business_primary_question(question):
         return "career"
     if _is_forex_question(question) or _is_wealth_primary_question(question):
@@ -2678,6 +2673,20 @@ def _is_business_primary_question(question: str) -> bool:
         "लाभ", "निवेशक", "फ्रैंचाइज़", "प्रतियोगी", "सह-संस्थापक", "दुकान", "कार्यालय",
         "व्यावसायिक", "व्ावसायिक", "अनुबंध", "किरायेनामा",
     ))
+
+
+def _is_commercial_property_acquisition_question(question: str) -> bool:
+    """Identify buying/leasing a commercial premises, not operating a business."""
+    text = _normalise_question_for_understanding(question).casefold()
+    commercial_premises = (
+        "commercial property", "commercial shop", "commercial office", "office property",
+        "vyavsayik sampatti", "व्यावसायिक संपत्ति", "दुकान", "कार्यालय",
+    )
+    acquisition = (
+        "buy", "purchase", "lena", "kharid", "lease", "rent", "take on rent",
+        "लेना", "खरीद", "किराये", "किराया",
+    )
+    return any(term in text for term in commercial_premises) and any(term in text for term in acquisition)
 
 
 def _is_entrepreneurial_yoga_question(question: str) -> bool:
