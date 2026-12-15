@@ -2874,6 +2874,28 @@ def test_marriage_technical_layers_and_boundaries_are_specific_and_safe():
     assert muhurat_answer is not None and "city or location" in muhurat_answer
 
 
+def test_hindi_marriage_d9_and_gochar_requests_keep_the_requested_layer():
+    d9_question = "नवांश कुंडली के हिसाब से मेरे विवाह का सबसे अनुकूल समय कौन सा है?"
+    gochar_question = "क्या वर्तमान गोचर मेरे विवाह के लिए सहायक है या अभी और प्रतीक्षा करनी होगी?"
+
+    assert "D9 Navamsa" in astro_chat._requested_analysis_layers(d9_question)
+    assert "Gochar" in astro_chat._requested_analysis_layers(gochar_question)
+    assert astro_chat._relationship_technical_layer_reply(d9_question, "Hindi (Devanagari only)") is not None
+    assert astro_chat._relationship_technical_layer_reply(gochar_question, "Hindi (Devanagari only)") is not None
+
+
+def test_marriage_meeting_and_post_marriage_finance_keep_their_primary_subject():
+    meeting_question = "Kya hamari mulaqat office, college, ya kisi travel trip ke dauran hogi?"
+    finance_question = "क्या विवाह के बाद ससुराल पक्ष से आर्थिक सहयोग या संपत्ति का लाभ मिलने का योग है?"
+
+    assert astro_chat._relationship_question_kind(meeting_question) == "meeting_context"
+    assert astro_chat._reading_domain(meeting_question, ()) == "relationships"
+    finance_answer = astro_chat._post_marriage_financial_relationship_reply(
+        finance_question, "Hindi (Devanagari only)",
+    )
+    assert finance_answer is not None and "विवाह" in finance_answer and "आर्थिक" in finance_answer
+
+
 def test_mixed_marriage_question_keeps_relationship_context_in_a_generic_fallback():
     answer = astro_chat._ensure_personal_marriage_context(
         "Should I relocate after marriage for my career?",

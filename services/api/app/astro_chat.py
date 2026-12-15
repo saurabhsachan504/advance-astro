@@ -920,7 +920,7 @@ def _question_intent_components(question: str) -> tuple[str, ...]:
 
     has_marriage_after = any(term in text for term in (
         "shaadi ke baad", "shadi ke baad", "marriage ke baad", "vivah ke baad",
-        "after marriage", "after getting married", "post marriage",
+        "after marriage", "after getting married", "post marriage", "शादी के बाद", "विवाह के बाद",
         "शादी के बाद", "विवाह के बाद",
     ))
     has_finance = any(term in text for term in (
@@ -2215,6 +2215,15 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
     # health readings.  The dedicated cycle renderer supplies their dates.
     if _asks_saturn_cycle(question) and not _is_personal_marriage_context(question):
         return "saturn_cycle"
+    # Meeting, matching, in-law, and married-life questions can mention study,
+    # travel, property, or family as a circumstance.  Their answer still
+    # belongs to the relationship lens rather than the incidental topic.
+    if _relationship_question_kind(question) in {
+        "meeting_context", "inlaws", "married_life", "compatibility_matching",
+        "marriage_type", "marriage_delay", "family_consent", "intercaste",
+        "second_marriage", "reconciliation", "separation",
+    }:
+        return "relationships"
     if _is_property_savings_priority_question(question):
         return "property"
     if _is_state_pcs_career_question(question) or _is_career_healthcare_question(question) or _is_engineering_career_question(question) or _is_career_context_question(question) or _is_teaching_or_interview_career_question(question):
@@ -2468,7 +2477,8 @@ def _is_post_marriage_financial_question(question: str) -> bool:
         "after marriage", "after getting married", "post marriage",
     ))
     has_financial_subject = any(_question_keyword_matches(text, term) for term in (
-        "financial growth", "financial condition", "income", "finance", "paisa", "aamdani",
+        "financial growth", "financial condition", "financial support", "income", "finance", "paisa", "aamdani",
+        "property", "asset", "wealth", "savings", "आर्थिक", "आय", "संपत्ति", "लाभ",
     ))
     # A direct yes/no query such as "Kya mujhe shaadi ke baad financial
     # growth milegi?" is primarily about money.  A broader "Meri shaadi ke
@@ -2907,7 +2917,11 @@ def _is_personal_marriage_context(question: str) -> bool:
     swallowing a business-partnership question.
     """
     text = question.casefold()
-    if any(_question_keyword_matches(text, term) for term in (
+    has_marriage_signal = any(_question_keyword_matches(text, term) for term in (
+        "marriage", "married", "wedding", "shaadi", "shadi", "vivah", "rishta",
+        "spouse", "life partner", "विवाह", "शादी", "रिश्ता", "जीवनसाथी", "वैवाहिक",
+    ))
+    if not has_marriage_signal and any(_question_keyword_matches(text, term) for term in (
         "business partner", "business partnership", "startup partnership",
         "partnership business", "sajhedar", "sajhedari", "साझेदार", "साझेदारी",
     )):
@@ -3186,7 +3200,8 @@ def _relationship_question_kind(question: str) -> str | None:
     )):
         return None
     relationship_specific_terms = (
-        "guna", "gunas", "manglik", "nadi", "bhakoot", "ex", "reconcile", "reconciliation",
+        "guna", "gunas", "gana", "dosha", "manglik", "nadi", "bhakoot", "ex", "reconcile", "reconciliation",
+        "court marriage", "traditional wedding", "mulaqat", "मुलाकात",
         "second marriage", "remarriage", "divorce", "separation", "तलाक", "पुनर्विवाह",
     )
     if not _is_relationship_subject_question(question) and not any(
@@ -3198,7 +3213,7 @@ def _relationship_question_kind(question: str) -> str | None:
     )):
         return "partner_location"
     if any(_question_keyword_matches(text, term) for term in (
-        "guna", "gunas", "guna milan", "gun milan", "kundli matching", "compatibility score", "nadi dosh", "bhakoot", "manglik",
+        "guna", "gunas", "gana", "gana dosha", "guna milan", "gun milan", "kundli matching", "compatibility score", "nadi dosh", "bhakoot", "manglik",
         "गुण मिलान", "कुंडली मिलान", "नाड़ी दोष", "भकूट", "मांगलिक",
     )):
         return "compatibility_matching"
@@ -3232,6 +3247,10 @@ def _relationship_question_kind(question: str) -> str | None:
     )):
         return "marriage_type"
     if any(_question_keyword_matches(text, term) for term in (
+        "court marriage", "traditional wedding", "grand wedding", "court wedding", "कोर्ट मैरिज", "पारंपरिक विवाह",
+    )):
+        return "marriage_type"
+    if any(_question_keyword_matches(text, term) for term in (
         "delay", "late marriage", "deri", "rishta toot", "proposal break", "देर", "देरी", "रिश्ता टूट",
     )):
         return "marriage_delay"
@@ -3248,7 +3267,7 @@ def _relationship_question_kind(question: str) -> str | None:
     if any(_question_keyword_matches(text, term) for term in (
         "where meet", "how meet", "where will i meet", "how will i meet", "where or how will i meet",
         "first meet", "known person", "stranger", "where can i meet", "how can i meet",
-        "milenge", "milega", "mil sak", "kahan mil", "kaise mil", "mulaqat", "पहली मुलाकात", "पहचान", "अजनबी", "कहाँ मिल", "कैसे मिल",
+        "milenge", "milega", "mil sak", "kahan mil", "kaise mil", "mulaqat", "hamari mulaqat", "हमारी मुलाकात", "मुलाकात", "पहली मुलाकात", "पहचान", "अजनबी", "कहाँ मिल", "कैसे मिल",
     )):
         return "meeting_context"
     if any(_question_keyword_matches(text, term) for term in ("sasural", "in-law", "in-laws", "in laws", "mayke", "ससुराल", "मायके")):
@@ -3297,7 +3316,7 @@ def _marriage_remedy_or_muhurat_reply(question: str, response_language: str) -> 
     text = question.casefold()
     is_muhurat = any(_question_keyword_matches(text, term) for term in (
         "muhurat", "muhurta", "auspicious date", "auspicious month", "auspicious marriage date",
-        "marriage date", "shubh muhurat", "shubh date", "vivah muhurat", "marriage muhurat",
+        "marriage date", "shubh muhurat", "shubh date", "vivah muhurat", "vivaha muhurat", "marriage muhurat",
         "विवाह मुहूर्त", "विवाह की तारीख", "शुभ मुहूर्त",
     ))
     if is_muhurat:
@@ -3307,8 +3326,9 @@ def _marriage_remedy_or_muhurat_reply(question: str, response_language: str) -> 
             "For a marriage Muhurat, please share the ceremony city or location and a preferred date range of up to 31 days. I can then calculate local Panchang windows for marriage, with favourable Choghadiya and Rahu Kaal shown separately."
         )
     is_remedy = any(_question_keyword_matches(text, term) for term in (
-        "remedy", "upay", "gemstone", "mantra", "fast", "donation", "ritual", "puja",
-        "उपाय", "रत्न", "मंत्र", "व्रत", "दान", "अनुष्ठान", "पूजा",
+        "remedy", "remedies", "upay", "gemstone", "mantra", "fast", "donation", "donations", "ritual", "puja",
+        "rudraksha", "gauri shankar", "kumbh vivah", "yellow sapphire", "pukhraj", "diamond",
+        "उपाय", "रत्न", "मंत्र", "व्रत", "दान", "अनुष्ठान", "पूजा", "रुद्राक्ष", "पुखराज",
     ))
     if is_remedy:
         return (
@@ -3317,6 +3337,21 @@ def _marriage_remedy_or_muhurat_reply(question: str, response_language: str) -> 
             "For marriage or married-life concerns, I cannot prescribe a gemstone, mantra, fast, donation, ritual, or remedy as a chart-based solution or guarantee. Focus on compatibility, respectful communication, informed consent, and practical relationship planning instead."
         )
     return None
+
+
+def _post_marriage_financial_relationship_reply(question: str, response_language: str) -> str | None:
+    """Keep post-marriage money questions explicit when in-law wording overlaps."""
+    if not _is_post_marriage_financial_question(question):
+        return None
+    if response_language.startswith("Hindi"):
+        return (
+            "उत्तर: विवाह के बाद आर्थिक सहयोग, आय या संपत्ति के लाभ को निश्चित नहीं माना जा सकता। "
+            "जीवनसाथी और ससुराल पक्ष के साथ खर्च, बचत, संपत्ति और जिम्मेदारियों पर स्पष्ट व्यावहारिक बातचीत रखना अधिक संतुलित रहेगा।"
+        )
+    return (
+        "After marriage, financial support, income growth, or property benefit from a spouse or in-laws cannot be guaranteed. "
+        "Clear practical conversations about expenses, savings, property, and shared responsibilities are the more balanced basis for financial stability."
+    )
 
 
 def _ensure_personal_marriage_context(question: str, answer: str | None, response_language: str) -> str | None:
@@ -3447,7 +3482,7 @@ def _relationship_category_reply(question: str, response_language: str) -> str |
             "partner_location": "A chart cannot reliably specify a life partner's exact city, direction, or address. It can offer only broader guidance about meeting contexts, compatibility, and relationship stability.",
             "compatibility_matching": "Accurate Guna Milan, Nadi/Bhakoot, or Manglik matching needs both people's birth date, time, and place. Treat it as one supporting input alongside communication, values, consent, and practical compatibility—not as a final verdict.",
             "inlaws": "For balanced relations with in-laws and your own family, set expectations, boundaries, and responsibilities clearly from the start. Patience, respectful communication, and a shared approach with your spouse can strengthen stability.",
-            "married_life": "Married-life stability grows through clear communication, mutual respect, and balanced expectations. When conflicts arise, calm discussion, respect for boundaries, and fair sharing of responsibilities are more helpful than blame.",
+            "married_life": "For marriage and married life, stability grows through clear communication, mutual respect, and balanced expectations. When conflicts arise, calm discussion, respect for boundaries, and fair sharing of responsibilities are more helpful than blame.",
             "separation": "A chart cannot responsibly guarantee separation, divorce, or a legal outcome. If the relationship is under serious strain, prioritise safe communication, qualified counselling, and legal advice for any legal matter.",
             "reconciliation": "A chart cannot guarantee that an ex-partner will return or that reconciliation will happen. If contact is safe and mutual, discuss past issues, boundaries, and expectations honestly before deciding whether to reconnect.",
             "second_marriage": "A chart cannot responsibly treat a second marriage as a fixed event. Any future relationship decision should prioritise emotional readiness, consent, legal clarity, and long-term compatibility.",
@@ -7915,6 +7950,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     muhurat_followup = await _muhurat_followup_reply(request, response_language, history)
     muhurat_guidance = _muhurat_finder_guidance(understanding_question, response_language)
     marriage_boundary_reply = _marriage_remedy_or_muhurat_reply(understanding_question, response_language)
+    post_marriage_finance_reply = _post_marriage_financial_relationship_reply(understanding_question, response_language)
     relationship_layer_reply = _relationship_technical_layer_reply(understanding_question, response_language)
     rahu_kaal_reply = await _rahu_kaal_reply(request, response_language, history)
     direct_answer = (
@@ -7922,6 +7958,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         or contextual_followup
         or muhurat_followup
         or marriage_boundary_reply
+        or post_marriage_finance_reply
         or relationship_layer_reply
         or muhurat_guidance
         or rahu_kaal_reply
