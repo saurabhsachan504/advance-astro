@@ -2624,6 +2624,67 @@ def test_pregnancy_safety_question_uses_the_same_medical_boundary():
     assert "fifth house" not in answer.casefold()
 
 
+def test_family_planning_timing_is_not_treated_as_a_pregnancy_health_guarantee():
+    question = "Mujhe santan prapti (pregnancy) kab tak hone ke chances hain?"
+
+    assert astro_chat._is_child_fertility_question(question) is True
+    assert astro_chat._is_pregnancy_medical_outcome_question(question) is False
+    assert astro_chat._sensitive_timing_boundary_reply(question, "Hindi (Devanagari only)") is None
+
+
+def test_health_and_child_subtopics_keep_direct_safe_subjects():
+    parents = astro_chat._health_or_child_safety_reply(
+        "Mere parents ki health aane wale samay mein kaisi rahegi?",
+        "Hindi (Devanagari only)",
+    )
+    houses = astro_chat._health_or_child_safety_reply(
+        "Meri kundali ka 6th house aur 8th house kya indicate karta hai?",
+        "English",
+    )
+    practice = astro_chat._health_or_child_safety_reply(
+        "Kya mujhe yoga, meditation ya pranayama se khas labh milega?",
+        "Hindi (Devanagari only)",
+    )
+    household = astro_chat._health_or_child_safety_reply(
+        "Mere ghar mein baar-baar koi na koi bimar kyun padta hai?",
+        "Hindi (Devanagari only)",
+    )
+    child_health = astro_chat._health_or_child_safety_reply(
+        "Mera aane wala bacha healthy aur lucky hoga kya?",
+        "Hindi (Devanagari only)",
+    )
+
+    assert parents is not None and "माता-पिता" in parents and "चिकित्सक" in parents
+    assert houses is not None and "sixth and eighth houses" in houses and "cannot diagnose" in houses
+    assert practice is not None and "योग, ध्यान और प्राणायाम" in practice
+    assert household is not None and "बार-बार बीमारी" in household
+    assert child_health is not None and "गारंटी" in child_health and "बाल-चिकित्सा" in child_health
+
+
+def test_parent_child_bonding_and_child_foreign_questions_keep_family_subjects():
+    bond = astro_chat._parent_child_bonding_reply(
+        "Mere bache ke saath mera bonding kaisa rahega?",
+        "Hindi (Devanagari only)",
+    )
+    foreign = astro_chat._natural_topic_reply(
+        "Kya mera bacha videsh jakar padhai ya job karega?",
+        {"focus": "family and home relationships"},
+        "Hindi (Devanagari only)",
+    )
+
+    assert bond is not None and "बच्चे के साथ" in bond and "पारिवारिक" in bond
+    assert foreign is not None and "परिवार" in foreign and "विदेश" in foreign
+
+
+def test_dasha_and_named_dosha_keep_their_special_domains():
+    assert astro_chat._reading_domain(
+        "Meri current Mahadasha aur Antardasha kaisi chal rahi hai?", (),
+    ) is None
+    assert astro_chat._reading_domain(
+        "Kya meri kundali mein Pitra Dosh ya Grahan Dosh hai?", (),
+    ) is None
+
+
 def test_business_partner_trust_reply_keeps_business_or_career_visible():
     answer = astro_chat._business_partner_loyalty_reply("English")
 

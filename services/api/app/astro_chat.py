@@ -2181,6 +2181,25 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
     # of the requested application/admission period.
     if _is_admission_career_timing_question(question):
         return "education"
+    # Vimshottari and named-yoga questions have their own calculated reply
+    # paths.  Do this before broad health/family keyword scoring: otherwise
+    # ``Antardasha`` can inherit a health lens and ``Pitra Dosh`` a family
+    # lens, even though neither is asking for a health or family prediction.
+    # ``None`` deliberately selects the whole-chart lens; ``dasha`` and
+    # ``yoga`` are not reading-domain keys and therefore must not be passed to
+    # the house-lens builder.
+    if any(_question_keyword_matches(lowered, term) for term in (
+        "dasha", "mahadasha", "antardasha", "vimshottari",
+        "दशा", "महादशा", "अंतरदशा", "विंशोत्तरी",
+    )):
+        return None
+    if any(_question_keyword_matches(lowered, term) for term in (
+        "pitra dosh", "grahan dosh", "kaal sarp", "kaal-sarp", "kemadruma",
+        "gajakesari", "budhaditya", "guru chandal", "guru-chandal", "shrapit",
+        "पितृ दोष", "ग्रहण दोष", "काल सर्प", "कालसर्प", "केमद्रुम", "गजकेसरी",
+        "बुधादित्य", "गुरु चांडाल", "श्रापित",
+    )):
+        return None
     if _is_property_savings_priority_question(question):
         return "property"
     if _is_state_pcs_career_question(question) or _is_career_healthcare_question(question) or _is_engineering_career_question(question) or _is_career_context_question(question) or _is_teaching_or_interview_career_question(question):
@@ -2324,10 +2343,10 @@ def _is_health_question(question: str) -> bool:
         "health", "sehat", "swasth", "illness", "disease", "recovery", "treatment", "doctor", "hospital",
         "digestion", "gas", "liver", "acidity", "stomach", "weight loss", "weight gain", "fitness", "workout",
         "diet", "sleep", "insomnia", "fatigue", "thyroid", "hormonal", "migraine", "anxiety", "stress",
-        "skin", "hair fall", "hairfall", "allergy",
+        "skin", "hair fall", "hairfall", "allergy", "yoga", "meditation", "pranayama",
         "health issue", "medical", "bimari", "dawai", "ilaj", "बीमारी", "स्वास्थ्य", "सेहत", "इलाज", "सर्जरी", "उपचार", "ठीक होने",
         "accident", "injury", "longevity", "long life", "bimar", "6th house", "8th house",
-        "पाचन", "गैस", "लीवर", "वजन", "फिटनेस", "नींद", "थकान", "तनाव", "रोग", "चोट", "दुर्घटना", "आयु", "rog bhav", "रोग भाव",
+        "पाचन", "गैस", "लीवर", "वजन", "फिटनेस", "नींद", "थकान", "तनाव", "रोग", "चोट", "दुर्घटना", "आयु", "योग", "ध्यान", "प्राणायाम", "rog bhav", "रोग भाव",
     )
     return any(_question_keyword_matches(text, term) for term in health_terms)
 
@@ -2607,6 +2626,62 @@ def _is_child_fertility_question(question: str) -> bool:
     return any(_question_keyword_matches(text, term) for term in (
         "santan", "ivf", "fertility", "santan prapti", "pregnancy",
         "संतान", "गर्भधारण", "गर्भावस्था",
+    ))
+
+
+def _is_pregnancy_medical_outcome_question(question: str) -> bool:
+    """Separate family-planning timing from pregnancy-health guarantees."""
+    if not _is_child_fertility_question(question):
+        return False
+    text = question.casefold()
+    return any(_question_keyword_matches(text, term) for term in (
+        "safe", "safety", "complication", "complications", "risk", "healthy",
+        "medical", "doctor", "treatment", "diagnosis", "ivf", "fertility",
+        "सुरक्षित", "जटिलता", "जोखिम", "स्वस्थ", "चिकित्स", "डॉक्टर", "उपचार", "निदान",
+    ))
+
+
+def _is_house_health_reflection_question(question: str) -> bool:
+    text = question.casefold()
+    return _is_health_question(question) and any(_question_keyword_matches(text, term) for term in (
+        "6th house", "8th house", "rog bhav", "sixth house", "eighth house",
+        "षष्ठ भाव", "छठा भाव", "अष्टम भाव", "आठवां भाव", "रोग भाव",
+    ))
+
+
+def _is_wellbeing_practice_question(question: str) -> bool:
+    text = question.casefold()
+    return any(_question_keyword_matches(text, term) for term in (
+        "yoga", "meditation", "pranayama", "योग", "ध्यान", "प्राणायाम",
+    ))
+
+
+def _is_household_illness_question(question: str) -> bool:
+    text = question.casefold()
+    has_home = any(_question_keyword_matches(text, term) for term in (
+        "ghar", "home", "household", "परिवार", "घर",
+    ))
+    return has_home and _is_health_question(question)
+
+
+def _is_future_child_health_question(question: str) -> bool:
+    text = question.casefold()
+    has_child = any(_question_keyword_matches(text, term) for term in (
+        "child", "children", "baby", "bacha", "bachcha", "bachche", "santan", "बच्च", "संतान",
+    ))
+    has_health_claim = any(_question_keyword_matches(text, term) for term in (
+        "healthy", "health", "safe", "complication", "स्वस्थ", "सेहत", "स्वास्थ्य", "सुरक्षित", "जटिलता",
+    ))
+    return has_child and has_health_claim
+
+
+def _is_parent_child_bonding_question(question: str) -> bool:
+    text = question.casefold()
+    has_child = any(_question_keyword_matches(text, term) for term in (
+        "child", "children", "baby", "bacha", "bachcha", "bachche", "santan", "बच्च", "संतान",
+    ))
+    return has_child and any(_question_keyword_matches(text, term) for term in (
+        "bond", "bonding", "relationship", "rishta", "रिश्ता", "लगाव", "बंधन",
     ))
 
 
@@ -3476,7 +3551,7 @@ def _sensitive_timing_boundary_reply(question: str, response_language: str) -> s
     # diagnose infertility, a medical obstacle, or a treatment outcome.  Keep
     # this guard ahead of ordinary children templates so no house placement is
     # presented as medical evidence.
-    if _is_child_fertility_question(question) and _needs_medical_boundary(question):
+    if _is_pregnancy_medical_outcome_question(question):
         return (
             "उत्तर: संतान-प्राप्ति में किसी चिकित्सकीय रुकावट, कारण या इलाज के परिणाम को कुंडली से जिम्मेदारी से नहीं बताया जा सकता। "
             "परिवार-योजना के व्यापक संकेतों के साथ-साथ जाँच, उपचार और समय-सीमा के लिए स्त्री-रोग विशेषज्ञ या फर्टिलिटी विशेषज्ञ की सलाह को प्राथमिकता दें।"
@@ -4687,6 +4762,72 @@ async def _muhurat_followup_reply(
     )
 
 
+def _health_or_child_safety_reply(question: str, response_language: str) -> str | None:
+    """Give health and child questions a direct, non-diagnostic answer.
+
+    These cases used to fall through to an unrelated family/property/remedy
+    template whenever they contained words such as ``ghar``, ``yoga``, or
+    ``bacha``.  The reply stays useful while never turning a chart into a
+    medical diagnosis or guarantee.
+    """
+    hindi = response_language.startswith("Hindi")
+    if _is_future_child_health_question(question):
+        return (
+            "कुंडली से आने वाले बच्चे के स्वास्थ्य, सुरक्षा या भाग्य की गारंटी जिम्मेदारी से नहीं दी जा सकती। "
+            "परिवार के लिए नियमित प्रसव-पूर्व/बाल-चिकित्सा देखभाल, पोषण, टीकाकरण और योग्य चिकित्सक की सलाह को प्राथमिकता देना सबसे महत्वपूर्ण रहेगा।"
+            if hindi else
+            "A chart cannot responsibly guarantee a future child's health, safety, or life outcome. "
+            "Prioritise prenatal or paediatric care, nutrition, vaccinations, and advice from a qualified clinician."
+        )
+    if _is_family_member_health_question(question):
+        return (
+            "माता-पिता की सेहत के बारे में कुंडली से निश्चित भविष्यवाणी नहीं की जा सकती। "
+            "नियमित जाँच, दवाओं/दिनचर्या की समीक्षा और लक्षण होने पर योग्य चिकित्सक की सलाह परिवार के लिए सबसे उपयोगी रहेगी।"
+            if hindi else
+            "A chart cannot responsibly predict a parent's health outcome. "
+            "Regular check-ups, review of medicines and routines, and prompt advice from a qualified clinician for symptoms are most useful."
+        )
+    if _is_household_illness_question(question):
+        return (
+            "घर में बार-बार बीमारी होने का कारण कुंडली से तय नहीं किया जा सकता। "
+            "परिवार के लोगों की चिकित्सकीय जाँच, स्वच्छता, पानी/भोजन की सुरक्षा और जरूरत पड़ने पर डॉक्टर की सलाह को प्राथमिकता दें।"
+            if hindi else
+            "A chart cannot determine why illness is recurring in a household. "
+            "Prioritise medical check-ups, hygiene, safe water and food, and a clinician's advice where needed."
+        )
+    if _is_house_health_reflection_question(question):
+        return (
+            "षष्ठ और अष्टम भाव को परंपरागत रूप से दिनचर्या, चुनौतियों और जीवन के बदलावों पर विचार के लिए देखा जाता है; "
+            "इनसे बीमारी या आयु का निदान नहीं किया जा सकता। स्वास्थ्य के लिए नियमित दिनचर्या, जाँच और चिकित्सकीय सलाह को प्राथमिकता दें।"
+            if hindi else
+            "The sixth and eighth houses are traditionally used to reflect on routines, challenges, and life changes; "
+            "they cannot diagnose illness or predict longevity. Prioritise healthy routines, check-ups, and medical advice."
+        )
+    if _is_wellbeing_practice_question(question):
+        return (
+            "योग, ध्यान और प्राणायाम तनाव, नींद और दिनचर्या में सहायक हो सकते हैं, यदि उन्हें आपकी क्षमता और योग्य प्रशिक्षक/चिकित्सक की सलाह के अनुसार किया जाए। "
+            "किसी बीमारी के इलाज के विकल्प के रूप में इन्हें न लें।"
+            if hindi else
+            "Yoga, meditation, and pranayama may support stress, sleep, and routine when practised within your ability and with suitable professional guidance. "
+            "They are not a replacement for medical treatment."
+        )
+    return None
+
+
+def _parent_child_bonding_reply(question: str, response_language: str) -> str | None:
+    if not _is_parent_child_bonding_question(question):
+        return None
+    if response_language.startswith("Hindi"):
+        return (
+            "आपकी कुंडली और ग्रह-दशा के अनुसार, बच्चे के साथ भरोसेमंद और स्नेहपूर्ण संबंध बनाने के संकेतों को धैर्य, नियमित समय और खुली बातचीत के साथ मजबूत करना अधिक उपयोगी रहेगा। "
+            "उसकी उम्र और जरूरत के अनुसार सहयोग तथा स्पष्ट सीमाएँ रखने से पारिवारिक बंधन संतुलित रह सकता है।"
+        )
+    return (
+        "A warm parent-child bond can grow through patience, regular time together, and open communication. "
+        "Support suited to the child's age and needs, along with clear boundaries, can strengthen family trust."
+    )
+
+
 def _english_direct_life_reply(question: str, reading_lens: dict[str, Any], response_language: str) -> str | None:
     """Deterministic English counterpart of the compact Hindi consultation path.
 
@@ -4712,6 +4853,13 @@ def _english_direct_life_reply(question: str, reading_lens: dict[str, Any], resp
     vehicle_preference = _vehicle_preference_reply(question, reading_lens, response_language)
     if vehicle_preference is not None:
         return vehicle_preference
+
+    health_or_child_safety = _health_or_child_safety_reply(question, response_language)
+    if health_or_child_safety is not None:
+        return health_or_child_safety
+    child_bonding = _parent_child_bonding_reply(question, response_language)
+    if child_bonding is not None:
+        return child_bonding
 
     # These three questions have their own visitor-facing subject.  Keep this
     # ahead of the broad wealth/education/family defaults because this helper
@@ -4763,7 +4911,7 @@ def _english_direct_life_reply(question: str, reading_lens: dict[str, Any], resp
             "Engineering or a core-sector career looks supportive for practical, technical, and responsibility-led work. "
             "Building skills and project experience consistently can strengthen progress in this direction."
         )
-    if _is_child_academic_question(question):
+    if _is_child_academic_question(question) and not _is_family_child_foreign_question(question):
         return (
             "For your child's education and future career, focus on consistent study habits, genuine interests, "
             "skill development, and supportive guidance rather than undue pressure."
@@ -4842,7 +4990,14 @@ def _natural_topic_reply(question: str, reading_lens: dict[str, Any], response_l
     if vehicle_preference is not None:
         return vehicle_preference
 
-    if _is_child_academic_question(question):
+    health_or_child_safety = _health_or_child_safety_reply(question, response_language)
+    if health_or_child_safety is not None:
+        return health_or_child_safety
+    child_bonding = _parent_child_bonding_reply(question, response_language)
+    if child_bonding is not None:
+        return child_bonding
+
+    if _is_child_academic_question(question) and not _is_family_child_foreign_question(question):
         return (
             "आपकी कुंडली और ग्रह-दशा के अनुसार, बच्चे की पढ़ाई और भविष्य के करियर के लिए नियमित पढ़ाई, "
             "उसकी रुचि, कौशल-विकास और सहायक मार्गदर्शन पर ध्यान देना अधिक उपयोगी रहेगा; अनावश्यक दबाव से बचें।"
@@ -7814,8 +7969,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         or _is_life_partner_appearance_question(understanding_question)
         or _is_future_partner_relationship_guidance_question(understanding_question)
         or (
-            _is_child_fertility_question(understanding_question)
-            and _needs_medical_boundary(understanding_question)
+            _is_pregnancy_medical_outcome_question(understanding_question)
         )
         # Partner-meeting and married-life-harmony questions that explicitly
         # ask "when" are real relationship timing requests. The other

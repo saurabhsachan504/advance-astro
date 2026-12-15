@@ -465,14 +465,21 @@ def fixture_request(
 
 
 _DOMAIN_SIGNALS: dict[str, tuple[str, ...]] = {
-    "relationships": ("विवाह", "रिश्त", "जीवनसाथी", "सप्तम", "partner", "marriage", "relationship"),
-    "career": ("करियर", "नौकरी", "काम", "पदोन्नति", "कर्म भाव", "व्यवसाय", "कामकाज", "career", "job", "promotion", "business"),
+    # These are semantic domain aliases, not required stock phrases.  The
+    # quality suite should recognise a direct answer about reconciliation,
+    # compatibility, Manglik/Guna matching, or married life as a relationship
+    # answer even when it does not repeat the word "relationship".
+    "relationships": (
+        "विवाह", "वैवाहिक", "रिश्त", "जीवनसाथी", "साथी", "सप्तम", "सुलह", "अनुकूलता", "सामंजस्य", "पूर्व साथी", "अलगाव", "तलाक", "मांगलिक", "गुण", "नाड़ी", "भकूट",
+        "partner", "spouse", "marriage", "married life", "relationship", "compatibility", "reconciliation", "separation", "divorce", "manglik", "guna",
+    ),
+    "career": ("करियर", "नौकरी", "काम", "पदोन्नति", "कर्म भाव", "व्यवसाय", "कामकाज", "साझेदारी", "career", "job", "promotion", "business", "partnership"),
     "children": ("संतान", "बच्च", "पंचम", "परिवार-विस्तार", "children", "child"),
     "wealth": ("धन", "आय", "वित्त", "पैसा", "द्वितीय", "income", "money", "financial", "wealth"),
-    "education": ("पढ़", "शिक्षा", "परीक्षा", "छात्रवृत्ति", "ज्ञान", "अध्ययन", "education", "study", "exam", "scholarship"),
+    "education": ("पढ़", "शिक्षा", "परीक्षा", "छात्रवृत्ति", "ज्ञान", "अध्ययन", "प्रवेश", "आवेदन", "education", "study", "exam", "scholarship", "admission", "application"),
     "foreign": ("विदेश", "वीज़ा", "स्थान-परिवर्तन", "foreign", "visa", "abroad", "relocation"),
     "property": ("घर", "संपत्ति", "जमीन", "वाहन", "property", "home", "vehicle", "court", "dispute"),
-    "family": ("परिवार", "घर", "माता", "पिता", "भाई", "बहन", "पितृ", "वास्तु", "दोष", "family", "parent", "sibling"),
+    "family": ("परिवार", "घर", "माता", "पिता", "भाई", "बहन", "बच्च", "संतान", "ससुराल", "मायके", "पितृ", "वास्तु", "दोष", "family", "parent", "sibling", "child", "in-law", "mayke"),
     "health": (
         "स्वास्थ्य", "सेहत", "तनाव", "चिकित्स", "बीमारी", "सर्जरी", "उपचार",
         "health", "stress", "doctor", "medical", "illness", "surgery", "treatment", "recovery", "clinician",
