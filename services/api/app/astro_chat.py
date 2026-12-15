@@ -2302,6 +2302,16 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
         return "health"
     if _is_wealth_business_decision(question) or _is_real_estate_investment_question(question):
         return "wealth"
+    # A commercial shop/office purchase is a property decision even though
+    # the premises may later be used for business. Keep it out of the broad
+    # business-operating route below.
+    if any(_question_keyword_matches(lowered, term) for term in (
+        "commercial property", "commercial shop", "commercial office", "office property",
+        "व्यावसायिक संपत्ति", "दुकान खरीद", "कार्यालय खरीद",
+    )) and any(_question_keyword_matches(lowered, term) for term in (
+        "buy", "purchase", "lena", "kharid", "लेना", "खरीद",
+    )):
+        return "property"
     if _is_business_primary_question(question):
         return "career"
     if _is_forex_question(question) or _is_wealth_primary_question(question):
@@ -4669,7 +4679,8 @@ def _business_remedy_boundary_reply(question: str, response_language: str) -> st
         return None
     asks_remedy = any(_question_keyword_matches(text, term) for term in (
         "nazar", "evil eye", "black magic", "vastu", "gemstone", "mantra", "remedy", "upay",
-        "ritual", "puja", "रत्न", "मंत्र", "उपाय", "नज़र", "नजर", "वास्तु", "काला जादू",
+        "ritual", "rituals", "prayer", "prayers", "puja", "पूजा", "रत्न", "मंत्र", "उपाय",
+        "नज़र", "नजर", "वास्तु", "काला जादू",
     ))
     if not asks_remedy:
         return None
