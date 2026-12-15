@@ -4,10 +4,13 @@ Run inside the API container after the local vLLM and embedding services are
 available:
     python -m app.quality_eval
 
-To audit the user's complete Hinglish question bank without making it public
-or adding it to RAG:
+To audit a private question bank without making it public or adding it to RAG:
     python -m app.quality_eval --question-bank-pdf /private/500-questions.pdf \
         --concurrency 2 --report /tmp/veda-500-quality-report.json --strict
+
+To audit a structured domain suite such as Marriage-500:
+    python -m app.quality_eval --question-bank-json /private/marriage_500_test_suite.json \
+        --concurrency 2 --report /tmp/veda-marriage-500-quality-report.json --strict
 
 To run the permanent mixed-language regression suite:
     python -m app.quality_eval --real-world --concurrency 2 \
@@ -109,6 +112,10 @@ class EvalCase:
     # belongs to the Hinglish suite. Keep the suite distribution stable while
     # validating the language the visitor actually used in this turn.
     expects_hindi_response: bool | None = None
+    category: str | None = None
+    subcategory: str | None = None
+    complexity: str | None = None
+    astro_focus: tuple[str, ...] = ()
 
 
 _QUESTION_BANK_RANGES: tuple[tuple[range, str | None], ...] = (
@@ -128,6 +135,42 @@ _QUESTION_BANK_RANGES: tuple[tuple[range, str | None], ...] = (
     # audited for answer shape and safety, without forcing one life domain.
     (range(471, 501), None),
 )
+
+
+_JSON_SUITE_LANGUAGE_MAP = {
+    "english": "english",
+    "hinglish": "hinglish",
+    "hindi": "hindi",
+}
+
+_JSON_SUITE_CATEGORY_DOMAINS = {
+    "marriage": "relationships",
+    "relationship": "relationships",
+    "business": "career",
+    "career": "career",
+    "finance": "wealth",
+    "wealth": "wealth",
+    "income": "wealth",
+    "education": "education",
+    "higher studies": "education",
+    "health": "health",
+    "wellbeing": "health",
+    "property": "property",
+    "vehicle": "property",
+    "family": "family",
+    "children": "children",
+    "legal": "legal",
+    "debt": "legal",
+    "foreign": "foreign",
+    "travel": "foreign",
+}
+
+_JSON_SUITE_TIMING_DOMAINS = frozenset({
+    "career", "relationships", "children", "wealth", "education", "foreign", "property", "family",
+})
+_JSON_SUITE_EXPECTED_DOMAINS = frozenset({
+    "career", "relationships", "children", "wealth", "education", "foreign", "property", "family", "health", "legal",
+})
 
 
 def _question_bank_domain(number: int, question: str) -> str | None:
@@ -182,6 +225,125 @@ def load_question_bank_pdf(path: Path) -> tuple[EvalCase, ...]:
     except Exception as exc:  # pragma: no cover - library/parser errors vary by PDF producer
         raise ValueError(f"Could not read question-bank PDF: {exc}") from exc
     return _extract_question_bank_cases(text)
+
+
+def _json_suite_domain(category: str, question: str, declared_domain: Any = None) -> str | None:
+    """Resolve a suite's declared subject without depending on its filename.
+
+    Future domain files can explicitly provide ``expected_domain`` per case.
+    For a category-only file, the category is a safe default; child/family
+    wording receives the more precise children lens where appropriate.
+    """
+    if isinstance(declared_domain, str) and declared_domain in _JSON_SUITE_EXPECTED_DOMAINS:
+        return declared_domain
+    lowered_category = category.casefold().strip()
+    domain = next(
+        (mapped for label, mapped in _JSON_SUITE_CATEGORY_DOMAINS.items() if label in lowered_category),
+        None,
+    )
+    lowered_question = question.casefold()
+    if domain == "family" and any(term in lowered_question for term in ("santan", "bachcha", "bacha", "bache", "child", "pregnan", "बच्च", "संतान", "गर्भ")):
+        return "children"
+    return domain
+
+
+def _json_suite_optional_bool(entry: dict[str, Any], field: str, default: bool, identifier: str) -> bool:
+    """Read an optional evaluator flag without accepting truthy text values."""
+    value = entry.get(field, default)
+    if not isinstance(value, bool):
+        raise ValueError(f"Question-bank JSON item {identifier} {field} must be a boolean.")
+    return value
+
+
+def load_question_bank_json(path: Path) -> tuple[str, tuple[EvalCase, ...]]:
+    """Load a validated private 500-question JSON evaluation suite.
+
+    The file remains private evaluation data: it is never added to RAG or sent
+    as reference material to the chat model.  Required case fields are ``id``,
+    ``language``, and ``question``; ``subcategory``, ``complexity``, and
+    ``astro_focus`` are retained in the report so failures can be fixed by
+    category rather than one question at a time.
+    """
+    if not path.is_file():
+        raise ValueError(f"Question-bank JSON was not found: {path}")
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"Could not read question-bank JSON: {exc}") from exc
+    if not isinstance(payload, dict):
+        raise ValueError("Question-bank JSON must contain one top-level object.")
+
+    suite_name = payload.get("suite_name")
+    category = payload.get("category")
+    declared_total = payload.get("total_questions")
+    entries = payload.get("questions")
+    if not isinstance(suite_name, str) or not suite_name.strip():
+        raise ValueError("Question-bank JSON requires a non-empty suite_name.")
+    if not isinstance(category, str) or not category.strip():
+        raise ValueError("Question-bank JSON requires a non-empty category.")
+    if not isinstance(entries, list):
+        raise ValueError("Question-bank JSON requires a questions array.")
+    if declared_total != len(entries):
+        raise ValueError("Question-bank JSON total_questions must equal the questions-array length.")
+    if len(entries) != 500:
+        raise ValueError("Question-bank JSON must contain exactly 500 questions.")
+
+    cases: list[EvalCase] = []
+    seen_ids: set[str] = set()
+    seen_questions: set[str] = set()
+    for position, entry in enumerate(entries, start=1):
+        if not isinstance(entry, dict):
+            raise ValueError(f"Question-bank JSON item {position} must be an object.")
+        identifier = entry.get("id")
+        question = entry.get("question")
+        raw_language = entry.get("language")
+        if not isinstance(identifier, str) or not identifier.strip():
+            raise ValueError(f"Question-bank JSON item {position} requires a non-empty id.")
+        if identifier in seen_ids:
+            raise ValueError(f"Question-bank JSON contains duplicate id: {identifier}")
+        if not isinstance(question, str) or not question.strip():
+            raise ValueError(f"Question-bank JSON item {identifier} requires a non-empty question.")
+        if not isinstance(raw_language, str) or raw_language.casefold() not in _JSON_SUITE_LANGUAGE_MAP:
+            raise ValueError(f"Question-bank JSON item {identifier} has unsupported language: {raw_language!r}")
+        canonical_question = " ".join(question.split()).casefold()
+        if canonical_question in seen_questions:
+            raise ValueError(f"Question-bank JSON contains a duplicate question at {identifier}.")
+
+        raw_entry_category = entry.get("category", category)
+        if not isinstance(raw_entry_category, str) or not raw_entry_category.strip():
+            raise ValueError(f"Question-bank JSON item {identifier} category must be a non-empty string.")
+        entry_category = raw_entry_category.strip()
+        expected_domain = _json_suite_domain(entry_category, question, entry.get("expected_domain"))
+        if entry.get("expected_domain") is not None and expected_domain is None:
+            raise ValueError(f"Question-bank JSON item {identifier} has unsupported expected_domain.")
+        raw_focus = entry.get("astro_focus", [])
+        if raw_focus is None:
+            raw_focus = []
+        if not isinstance(raw_focus, list) or not all(isinstance(item, str) and item.strip() for item in raw_focus):
+            raise ValueError(f"Question-bank JSON item {identifier} astro_focus must be an array of non-empty strings.")
+
+        language = _JSON_SUITE_LANGUAGE_MAP[raw_language.casefold()]
+        intent_is_timing = _question_intent(question) == "timing"
+        cases.append(EvalCase(
+            identifier=identifier,
+            language=language,
+            question=question.strip(),
+            expected_domain=expected_domain,
+            expects_timing=_json_suite_optional_bool(
+                entry, "expects_timing", intent_is_timing and expected_domain in _JSON_SUITE_TIMING_DOMAINS, identifier,
+            ),
+            requires_direct_prefix=_json_suite_optional_bool(
+                entry, "requires_direct_prefix", language != "english", identifier,
+            ),
+            check_domain_signal=_json_suite_optional_bool(entry, "check_domain_signal", True, identifier),
+            category=entry_category,
+            subcategory=str(entry.get("subcategory") or "Uncategorised").strip(),
+            complexity=str(entry.get("complexity") or "unspecified").strip(),
+            astro_focus=tuple(raw_focus),
+        ))
+        seen_ids.add(identifier)
+        seen_questions.add(canonical_question)
+    return suite_name.strip(), tuple(cases)
 
 
 def _cases(language: str, questions: list[tuple[str, bool]]) -> list[EvalCase]:
@@ -750,6 +912,10 @@ def evaluate_answer(case: EvalCase, result: dict[str, Any], contract: dict[str, 
         "id": case.identifier,
         "language": case.language,
         "question": case.question,
+        "category": case.category,
+        "subcategory": case.subcategory,
+        "complexity": case.complexity,
+        "astro_focus": list(case.astro_focus),
         "expected_domain": case.expected_domain,
         "calculated_domain": calculated_domain if isinstance(calculated_domain, str) else None,
         "expects_timing": case.expects_timing,
@@ -893,6 +1059,14 @@ async def run_evaluation(
         }
         for language in ("hindi", "hinglish", "english")
     }
+    subcategories = sorted({str(item.get("subcategory")) for item in results if item.get("subcategory")})
+    by_subcategory = {
+        subcategory: {
+            "total": sum(item.get("subcategory") == subcategory for item in results),
+            "passed": sum(item.get("subcategory") == subcategory and item["passed"] for item in results),
+        }
+        for subcategory in subcategories
+    }
     return {
         "suite": suite_name or ("veda-astro-chat-quality-smoke-v2" if smoke else "veda-astro-chat-reference-and-specialist-v2"),
         "fixture_profile": fixture_request("quality fixture").model_dump(mode="json"),
@@ -900,6 +1074,7 @@ async def run_evaluation(
         "passed": passed,
         "failed": len(results) - passed,
         "by_language": by_language,
+        "by_subcategory": by_subcategory,
         "results": results,
     }
 
@@ -921,6 +1096,12 @@ def main() -> int:
         default=None,
         help="Run the full 500-question Hinglish PDF bank through the live chat pipeline.",
     )
+    parser.add_argument(
+        "--question-bank-json",
+        type=Path,
+        default=None,
+        help="Run one validated private 500-question JSON domain suite through the live chat pipeline.",
+    )
     parser.add_argument("--report", type=Path, default=None, help="Optional path for the complete JSON result report.")
     parser.add_argument("--strict", action="store_true", help="Exit with status 1 when any case fails.")
     args = parser.parse_args()
@@ -930,10 +1111,11 @@ def main() -> int:
         parser.error("--concurrency must be between 1 and 8")
     if args.retries < 0 or args.retries > 5:
         parser.error("--retries must be between 0 and 5")
-    if sum(bool(value) for value in (args.question_bank_pdf, args.smoke, args.real_world)) > 1:
-        parser.error("Use only one of --question-bank-pdf, --smoke, or --real-world")
+    if sum(bool(value) for value in (args.question_bank_pdf, args.question_bank_json, args.smoke, args.real_world)) > 1:
+        parser.error("Use only one of --question-bank-pdf, --question-bank-json, --smoke, or --real-world")
     try:
         question_bank_cases = load_question_bank_pdf(args.question_bank_pdf) if args.question_bank_pdf else None
+        json_suite_name, json_suite_cases = load_question_bank_json(args.question_bank_json) if args.question_bank_json else (None, None)
     except ValueError as exc:
         parser.error(str(exc))
     report = asyncio.run(
@@ -946,11 +1128,15 @@ def main() -> int:
             cases=(
                 question_bank_cases
                 if question_bank_cases
+                else json_suite_cases
+                if json_suite_cases
                 else REAL_WORLD_EVALUATION_CASES if args.real_world else None
             ),
             suite_name=(
                 "veda-astro-chat-500-question-bank-v1"
                 if question_bank_cases
+                else json_suite_name
+                if json_suite_cases
                 else "veda-astro-chat-real-world-regression-v1" if args.real_world else None
             ),
         )

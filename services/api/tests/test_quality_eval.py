@@ -1,3 +1,5 @@
+import json
+
 from fastapi import HTTPException
 
 from app.quality_eval import (
@@ -12,6 +14,7 @@ from app.quality_eval import (
     _extract_question_bank_cases,
     _is_transient_request_error,
     evaluate_answer,
+    load_question_bank_json,
 )
 
 
@@ -47,6 +50,46 @@ def test_500_question_bank_parser_keeps_all_numbered_questions_and_batch_domains
     assert cases[250].expected_domain == "education"
     assert cases[499].expected_domain is None
     assert all(case.requires_direct_prefix for case in cases)
+
+
+def test_structured_500_question_json_suite_keeps_private_metadata_and_marriage_domain(tmp_path):
+    languages = ("English", "Hinglish", "Hindi")
+    questions = [
+        {
+            "id": f"MAR-{number:03d}",
+            "language": languages[(number - 1) % len(languages)],
+            "question": f"When will my marriage prospects improve case {number}?",
+            "subcategory": "Marriage Timing & Delay",
+            "complexity": "medium",
+            "astro_focus": ["seventh house", "dasha"],
+        }
+        for number in range(1, 501)
+    ]
+    suite_path = tmp_path / "marriage_500_test_suite.json"
+    suite_path.write_text(
+        json.dumps(
+            {
+                "suite_name": "Marriage & Life Partner Astrology Test Suite",
+                "category": "Marriage",
+                "total_questions": 500,
+                "questions": questions,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    suite_name, cases = load_question_bank_json(suite_path)
+
+    assert suite_name == "Marriage & Life Partner Astrology Test Suite"
+    assert len(cases) == 500
+    assert cases[0].identifier == "MAR-001"
+    assert cases[0].expected_domain == "relationships"
+    assert cases[0].category == "Marriage"
+    assert cases[0].subcategory == "Marriage Timing & Delay"
+    assert cases[0].complexity == "medium"
+    assert cases[0].astro_focus == ("seventh house", "dasha")
+    assert cases[1].language == "hinglish" and cases[1].requires_direct_prefix is True
+    assert cases[2].language == "hindi" and cases[2].requires_direct_prefix is True
 
 
 def test_500_question_bank_requires_the_current_direct_answer_prefix():
