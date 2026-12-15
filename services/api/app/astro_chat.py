@@ -3100,6 +3100,13 @@ def _relationship_question_kind(question: str) -> str | None:
         "divorce", "separation", "legal separation", "mutual settlement", "talaq", "तलाक", "अलगाव",
     )):
         return "separation"
+    # “Wapas” can mean that peace in an existing married life should return;
+    # it is not necessarily a request for an ex-partner's reconciliation.
+    # Put the explicit married-life subject ahead of the generic “wapas” rule.
+    if any(_question_keyword_matches(text, term) for term in (
+        "married life", "sukoon", "khushhali", "वैवाहिक जीवन", "सुकून", "खुशहाली",
+    )):
+        return "married_life"
     if any(_question_keyword_matches(text, term) for term in (
         "ex", "reconcile", "reconciliation", "come back", "wapas", "वापस", "सुलह",
     )):

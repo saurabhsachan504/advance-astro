@@ -2634,6 +2634,7 @@ def test_business_partner_trust_reply_keeps_business_or_career_visible():
 
 def test_married_life_harmony_timing_keeps_a_relationship_specific_opener():
     question = "Meri married life mein sukoon aur khushhali kab wapas aayegi?"
+    assert astro_chat._relationship_question_kind(question) == "married_life"
     answer = astro_chat._relationship_category_reply(question, "English")
 
     assert answer is not None
