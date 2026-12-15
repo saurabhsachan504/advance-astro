@@ -2215,6 +2215,13 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
     # health readings.  The dedicated cycle renderer supplies their dates.
     if _asks_saturn_cycle(question) and not _is_personal_marriage_context(question):
         return "saturn_cycle"
+    # A question explicitly balancing both in-laws and the visitor's own
+    # family is a family-coordination subject, even though it contains an
+    # in-law relationship word.
+    if any(_question_keyword_matches(lowered, term) for term in (
+        "sasural aur mayke", "sasural aur maayke", "sasural and mayke", "ससुराल और मायके",
+    )):
+        return "family"
     # Meeting, matching, in-law, and married-life questions can mention study,
     # travel, property, or family as a circumstance.  Their answer still
     # belongs to the relationship lens rather than the incidental topic.
@@ -2485,7 +2492,14 @@ def _is_post_marriage_financial_question(question: str) -> bool:
     # baad financial condition kaisi rahegi?" question is about married life
     # and must retain the relationship lens, with finance addressed inside it.
     asks_binary_financial_outcome = bool(re.match(r"^(?:kya|क्या)\b", text.strip()))
-    return asks_binary_financial_outcome and has_marriage_context and has_financial_subject
+    # In-law/property wording is still a post-marriage financial question even
+    # when it is phrased as a broad possibility rather than a plain yes/no.
+    has_inlaw_finance_context = any(_question_keyword_matches(text, term) for term in (
+        "sasural", "in-law", "in laws", "ससुराल",
+    ))
+    return has_marriage_context and has_financial_subject and (
+        asks_binary_financial_outcome or has_inlaw_finance_context
+    )
 
 
 def _is_wealth_business_decision(question: str) -> bool:

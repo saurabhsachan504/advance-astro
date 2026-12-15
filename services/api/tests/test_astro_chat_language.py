@@ -2886,14 +2886,18 @@ def test_hindi_marriage_d9_and_gochar_requests_keep_the_requested_layer():
 
 def test_marriage_meeting_and_post_marriage_finance_keep_their_primary_subject():
     meeting_question = "Kya hamari mulaqat office, college, ya kisi travel trip ke dauran hogi?"
-    finance_question = "क्या विवाह के बाद ससुराल पक्ष से आर्थिक सहयोग या संपत्ति का लाभ मिलने का योग है?"
+    finance_question = (
+        "\u0915\u094d\u092f\u093e \u0935\u093f\u0935\u093e\u0939 \u0915\u0947 \u092c\u093e\u0926 \u0938\u0938\u0941\u0930\u093e\u0932 "
+        "\u092a\u0915\u094d\u0937 \u0938\u0947 \u0906\u0930\u094d\u0925\u093f\u0915 \u0938\u0939\u092f\u094b\u0917 \u092f\u093e "
+        "\u0938\u0902\u092a\u0924\u094d\u0924\u093f \u0915\u093e \u0932\u093e\u092d \u092e\u093f\u0932\u0928\u0947 \u0915\u093e \u092f\u094b\u0917 \u0939\u0948?"
+    )
 
     assert astro_chat._relationship_question_kind(meeting_question) == "meeting_context"
     assert astro_chat._reading_domain(meeting_question, ()) == "relationships"
     finance_answer = astro_chat._post_marriage_financial_relationship_reply(
         finance_question, "Hindi (Devanagari only)",
     )
-    assert finance_answer is not None and "विवाह" in finance_answer and "आर्थिक" in finance_answer
+    assert finance_answer is not None and "\u0935\u093f\u0935\u093e\u0939" in finance_answer and "\u0906\u0930\u094d\u0925\u093f\u0915" in finance_answer
 
 
 def test_mixed_marriage_question_keeps_relationship_context_in_a_generic_fallback():
