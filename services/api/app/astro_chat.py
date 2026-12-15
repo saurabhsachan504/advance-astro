@@ -2499,19 +2499,13 @@ def _is_post_marriage_financial_question(question: str) -> bool:
         "financial growth", "financial condition", "financial support", "income", "finance", "paisa", "aamdani",
         "property", "asset", "wealth", "savings", "आर्थिक", "आय", "संपत्ति", "लाभ",
     ))
-    # A direct yes/no query such as "Kya mujhe shaadi ke baad financial
-    # growth milegi?" is primarily about money.  A broader "Meri shaadi ke
-    # baad financial condition kaisi rahegi?" question is about married life
-    # and must retain the relationship lens, with finance addressed inside it.
-    asks_binary_financial_outcome = bool(re.match(r"^kya\b", text.strip())) or text.strip().startswith("क्या")
-    # In-law/property wording is still a post-marriage financial question even
-    # when it is phrased as a broad possibility rather than a plain yes/no.
-    has_inlaw_finance_context = any(_question_keyword_matches(text, term) for term in (
-        "sasural", "in-law", "in laws", "ससुराल",
-    ))
-    return has_marriage_context and has_financial_subject and (
-        asks_binary_financial_outcome or has_inlaw_finance_context
-    )
+    # Keep this as a complete mixed-intent contract, not only a yes/no
+    # shortcut.  Questions such as "Bhakoot dosh hone par shaadi ke baad
+    # financial ya health problems..." still need the post-marriage money
+    # part answered explicitly even though they also ask about compatibility
+    # or health.  The reply below keeps the relationship boundary while
+    # preserving the financial subject.
+    return has_marriage_context and has_financial_subject
 
 
 def _is_wealth_business_decision(question: str) -> bool:
@@ -2930,7 +2924,7 @@ def _is_relationship_subject_question(question: str) -> bool:
         return True
     relationship_terms = (
         "marriage", "marry", "married", "getting married", "wedding", "shaadi", "shadi", "vivah", "relationship", "partner", "spouse", "dating", "in-law", "sasural",
-        "in-laws", "in laws", "vivaha", "vivah muhurat", "vivaha muhurat", "kumbh vivah",
+        "in-laws", "in laws", "saas", "sasur", "सास", "ससुर", "vivaha", "vivah muhurat", "vivaha muhurat", "kumbh vivah",
         "life partner", "jeevan-saathi", "rishta", "love", "pyaar", "married life", "sukoon", "khushhali", "vivah bhav", "7th house", "विवाह", "शादी", "रिश्ता", "जीवनसाथी", "ससुराल", "प्यार", "वैवाहिक जीवन", "विवाह भाव",
     )
     return any(_question_keyword_matches(text, term) for term in relationship_terms)
@@ -3323,7 +3317,10 @@ def _relationship_question_kind(question: str) -> str | None:
         "milenge", "milega", "mil sak", "kahan mil", "kaise mil", "mulaqat", "hamari mulaqat", "हमारी मुलाकात", "मुलाकात", "पहली मुलाकात", "पहचान", "अजनबी", "कहाँ मिल", "कैसे मिल",
     )):
         return "meeting_context"
-    if any(_question_keyword_matches(text, term) for term in ("sasural", "in-law", "in-laws", "in laws", "mayke", "ससुराल", "मायके")):
+    if any(_question_keyword_matches(text, term) for term in (
+        "sasural", "in-law", "in-laws", "in laws", "saas", "sasur", "mayke",
+        "ससुराल", "सास", "ससुर", "मायके",
+    )):
         return "inlaws"
     if any(_question_keyword_matches(text, term) for term in (
         "conflict", "fight", "argument", "ego", "bonding", "compatibility", "married life", "jhagda", "मनमुटाव", "झगड़ा", "अहं",
@@ -8126,6 +8123,16 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
             understanding_question, reading_lens, chart_context, advanced_cross_check, response_language,
         )
     )
+    # These two routes describe an explicit analysis contract rather than a
+    # broad relationship topic.  Keep them authoritative even if an earlier
+    # fallback happened to recognise a generic marriage keyword first.
+    # Otherwise a Gochar/Navamsa request can be flattened to a generic
+    # marriage-timing sentence, or a Bhakoot-plus-finance question can lose
+    # its financial consequence.
+    if post_marriage_finance_reply is not None:
+        direct_answer = post_marriage_finance_reply
+    elif relationship_layer_reply is not None:
+        direct_answer = relationship_layer_reply
     if direct_answer is None:
         # Give recognised decision contracts precedence over a broad composed
         # reading.  Otherwise a job exit, post-marriage finance, or foreign
@@ -8222,6 +8229,26 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         now=datetime.now(ZoneInfo(request.timezone)),
     )
     timing_addendum = _timing_addendum(timing, response_language, chart_context.get("current_gochar"))
+    # A proposal-decision question (for example, declining the current
+    # proposal and asking when the next opportunity may come) can be routed
+    # as marriage delay while having too little event wording for the first
+    # timing pass.  Use the same calculated marriage window as a fallback;
+    # never invent a second period in prose.
+    if (
+        not timing_addendum
+        and _is_personal_marriage_context(understanding_question)
+        and _question_intent(understanding_question) == "timing"
+    ):
+        marriage_timing = _rank_timing_windows_with_transits(
+            _timing_windows("When is a supportive period for marriage?", chart_context, advanced_cross_check),
+            request,
+            settings,
+        )
+        timing_addendum = _timing_addendum(
+            marriage_timing,
+            response_language,
+            chart_context.get("current_gochar"),
+        )
     # The calculated Dasha reply already carries its Mahadasha, Antardasha,
     # and next-period dates.  A domain-level event window would be unrelated
     # and can only make a correct timeline look contradictory.

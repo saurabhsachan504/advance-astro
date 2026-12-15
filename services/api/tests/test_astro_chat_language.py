@@ -2941,6 +2941,20 @@ def test_marriage_suite_edge_routes_keep_the_subject_before_generic_fallbacks():
     assert joint_business is not None and "व्यवसाय" in joint_business and "आर्थिक" in joint_business
 
 
+def test_remaining_marriage_suite_intents_keep_their_specialist_subjects():
+    inlaws_question = "क्या मेरे सास-ससुर का व्यवहार मेरे प्रति स्नेहपूर्ण और सहयोगी रहेगा?"
+    bhakoot_question = "Kya Bhakoot dosh hone par shaadi ke baad financial ya health problems aati hain?"
+    gochar_question = "Kya Guru ke gochar se agle 12 mahine mein rishta pakka hoga?"
+
+    assert astro_chat._relationship_question_kind(inlaws_question) == "inlaws"
+    assert astro_chat._is_relationship_subject_question(inlaws_question)
+    assert astro_chat._is_post_marriage_financial_question(bhakoot_question)
+    finance_answer = astro_chat._post_marriage_financial_relationship_reply(bhakoot_question, "Hindi (Devanagari only)")
+    assert finance_answer is not None and "आर्थिक" in finance_answer
+    gochar_answer = astro_chat._relationship_technical_layer_reply(gochar_question, "Hindi (Devanagari only)")
+    assert gochar_answer is not None and "गोचर" in gochar_answer
+
+
 def test_mixed_marriage_question_keeps_relationship_context_in_a_generic_fallback():
     answer = astro_chat._ensure_personal_marriage_context(
         "Should I relocate after marriage for my career?",
