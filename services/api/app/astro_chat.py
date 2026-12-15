@@ -2482,6 +2482,7 @@ def _is_post_marriage_financial_question(question: str) -> bool:
     has_marriage_context = any(_question_keyword_matches(text, term) for term in (
         "shaadi ke baad", "shadi ke baad", "marriage ke baad", "vivah ke baad",
         "after marriage", "after getting married", "post marriage",
+        "\u0936\u093e\u0926\u0940 \u0915\u0947 \u092c\u093e\u0926", "\u0935\u093f\u0935\u093e\u0939 \u0915\u0947 \u092c\u093e\u0926",
     ))
     has_financial_subject = any(_question_keyword_matches(text, term) for term in (
         "financial growth", "financial condition", "financial support", "income", "finance", "paisa", "aamdani",
