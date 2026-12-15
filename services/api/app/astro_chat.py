@@ -2489,23 +2489,32 @@ def _is_foreign_priority_question(question: str) -> bool:
 
 
 def _is_post_marriage_financial_question(question: str) -> bool:
-    text = question.casefold()
-    has_marriage_context = any(_question_keyword_matches(text, term) for term in (
+    # Use the canonical form that intent extraction uses.  In particular,
+    # ``shaadi`` becomes ``shadi``; matching pre-normalised text against
+    # normalised terms previously let Hinglish questions miss this route.
+    text = _normalise_question_for_understanding(question).casefold()
+    has_marriage_context = any(term in text for term in (
         "shaadi ke baad", "shadi ke baad", "marriage ke baad", "vivah ke baad",
         "after marriage", "after getting married", "post marriage",
         "\u0936\u093e\u0926\u0940 \u0915\u0947 \u092c\u093e\u0926", "\u0935\u093f\u0935\u093e\u0939 \u0915\u0947 \u092c\u093e\u0926",
     ))
-    has_financial_subject = any(_question_keyword_matches(text, term) for term in (
+    has_financial_subject = any(term in text for term in (
         "financial growth", "financial condition", "financial support", "income", "finance", "paisa", "aamdani",
         "property", "asset", "wealth", "savings", "आर्थिक", "आय", "संपत्ति", "लाभ",
     ))
-    # Keep this as a complete mixed-intent contract, not only a yes/no
-    # shortcut.  Questions such as "Bhakoot dosh hone par shaadi ke baad
-    # financial ya health problems..." still need the post-marriage money
-    # part answered explicitly even though they also ask about compatibility
-    # or health.  The reply below keeps the relationship boundary while
-    # preserving the financial subject.
-    return has_marriage_context and has_financial_subject
+    # A broad marriage-finance outlook keeps the relationship lens. A direct
+    # money outcome, in-law finance, or a Bhakoot/Manglik consequence must
+    # preserve the post-marriage financial component as its primary contract.
+    asks_binary_financial_outcome = bool(re.match(r"^kya\b", text.strip())) or text.strip().startswith("\u0915\u094d\u092f\u093e")
+    has_inlaw_finance_context = any(term in text for term in (
+        "sasural", "in-law", "in laws", "\u0938\u0938\u0941\u0930\u093e\u0932",
+    ))
+    has_compatibility_consequence = any(term in text for term in (
+        "bhakoot", "manglik", "nadi dosh", "guna dosh", "\u0917\u0941\u0923 \u0926\u094b\u0937", "\u092d\u0915\u0942\u091f", "\u0928\u093e\u0921\u093c\u0940 \u0926\u094b\u0937", "\u092e\u093e\u0902\u0917\u0932\u093f\u0915",
+    ))
+    return has_marriage_context and has_financial_subject and (
+        asks_binary_financial_outcome or has_inlaw_finance_context or has_compatibility_consequence
+    )
 
 
 def _is_wealth_business_decision(question: str) -> bool:
