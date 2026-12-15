@@ -2601,7 +2601,13 @@ def _is_vehicle_primary_question(question: str) -> bool:
 
 def _is_child_fertility_question(question: str) -> bool:
     text = question.casefold()
-    return any(_question_keyword_matches(text, term) for term in ("santan", "ivf", "fertility", "santan prapti", "संतान", "गर्भधारण"))
+    # Keep ordinary family-planning questions available to the timing engine,
+    # while ensuring that pregnancy-safety/complication wording reaches the
+    # medical boundary before any children template can make a health claim.
+    return any(_question_keyword_matches(text, term) for term in (
+        "santan", "ivf", "fertility", "santan prapti", "pregnancy",
+        "संतान", "गर्भधारण", "गर्भावस्था",
+    ))
 
 
 def _is_teaching_or_interview_career_question(question: str) -> bool:
@@ -2935,13 +2941,13 @@ def _business_partner_loyalty_reply(response_language: str) -> str | None:
     """Answer business-partner trust questions without a false guarantee."""
     if response_language.startswith("Hindi"):
         return (
-            "उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, साझेदारी में भरोसे और सहयोग के अनुकूल संकेत हैं, लेकिन किसी व्यक्ति की ईमानदारी या निष्पक्षता की गारंटी नहीं दी जा सकती। "
+            "उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, व्यवसाय या कामकाज की साझेदारी में भरोसे और सहयोग के अनुकूल संकेत हैं, लेकिन किसी व्यक्ति की ईमानदारी या निष्पक्षता की गारंटी नहीं दी जा सकती। "
             "भूमिका, निवेश, लाभ-विभाजन, निर्णय-अधिकार और बाहर निकलने की शर्तों को लिखित समझौते में स्पष्ट रखना जरूरी रहेगा, "
             "ताकि व्यावसायिक संबंध अधिक संतुलित रह सके।"
         )
     if response_language == "English":
         return (
-            "Your chart shows supportive indications for trust and cooperation in a business partnership, but it cannot guarantee another person's fairness or conduct. "
+            "Your chart shows supportive indications for trust and cooperation in a business partnership or career venture, but it cannot guarantee another person's fairness or conduct. "
             "Keep roles, investment, profit-sharing, decision rights, and exit terms clear in a written agreement so the working relationship stays balanced."
         )
     return None
@@ -3151,8 +3157,23 @@ def _relationship_category_reply(question: str, response_language: str) -> str |
     # needs a subject-specific first sentence, otherwise it falls through to a
     # generic marriage template that can invent a house placement.
     if _question_intent(question) == "timing":
-        if kind != "meeting_context":
+        # A request for peace or stability in married life is a legitimate
+        # relationship timing request. Other categories (compatibility,
+        # reconciliation, separation, etc.) remain guidance-only because a
+        # calculated marriage window would not answer their exact question.
+        if kind not in {"meeting_context", "married_life"}:
             return None
+        if kind == "married_life":
+            if response_language.startswith("Hindi"):
+                return (
+                    "उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, वैवाहिक जीवन में सुकून, "
+                    "समझ और स्थिरता के लिए अनुकूल अवसर बन सकते हैं; उपलब्ध गणना-आधारित "
+                    "समय-खंड नीचे दिया गया है।"
+                )
+            return (
+                "Married-life harmony and mutual understanding can improve; "
+                "the clearest calculated relationship period is given below."
+            )
         if response_language.startswith("Hindi"):
             return (
                 "उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, जीवनसाथी से परिचय और "
@@ -7789,13 +7810,14 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
             _is_child_fertility_question(understanding_question)
             and _needs_medical_boundary(understanding_question)
         )
-        # A partner-meeting question that explicitly asks "when" is a real
-        # relationship timing request. Other relationship categories remain
-        # tendency/guidance questions and must not inherit a marriage window.
+        # Partner-meeting and married-life-harmony questions that explicitly
+        # ask "when" are real relationship timing requests. The other
+        # relationship categories remain tendency/guidance questions and must
+        # not inherit an unrelated marriage window.
         or (
             relationship_kind is not None
             and not (
-                relationship_kind == "meeting_context"
+                relationship_kind in {"meeting_context", "married_life"}
                 and _question_intent(understanding_question) == "timing"
             )
         )

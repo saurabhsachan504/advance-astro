@@ -2613,6 +2613,39 @@ def test_child_medical_fertility_question_uses_a_safe_boundary_without_placement
     assert "पंचम भाव" not in answer
 
 
+def test_pregnancy_safety_question_uses_the_same_medical_boundary():
+    answer = astro_chat._sensitive_timing_boundary_reply(
+        "Meri pregnancy safe aur bina kisi complication ke hogi kya?",
+        "English",
+    )
+
+    assert answer is not None
+    assert "cannot responsibly diagnose" in answer
+    assert "fifth house" not in answer.casefold()
+
+
+def test_business_partner_trust_reply_keeps_business_or_career_visible():
+    answer = astro_chat._business_partner_loyalty_reply("English")
+
+    assert answer is not None
+    assert "business partnership" in answer
+    assert "career venture" in answer
+
+
+def test_married_life_harmony_timing_keeps_a_relationship_specific_opener():
+    question = "Meri married life mein sukoon aur khushhali kab wapas aayegi?"
+    answer = astro_chat._relationship_category_reply(question, "English")
+
+    assert answer is not None
+    assert answer.startswith("Married-life harmony")
+    rendered = _with_timing_addendum(
+        answer,
+        "Based on the calculated dasha period, the strongest relationship window is April 2027 to June 2027.",
+        question,
+    )
+    assert "April 2027 to June 2027" in rendered
+
+
 def test_transport_fallback_keeps_the_detected_domain_visible():
     answer = astro_chat._guaranteed_chat_fallback(
         "",
