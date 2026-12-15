@@ -2995,6 +2995,22 @@ def test_business_specialist_routes_preserve_d10_gochar_and_safe_remedy_subjects
     assert yoga_reply is not None and "business" in yoga_reply and "meditation" not in yoga_reply
 
 
+def test_business_comparisons_and_operating_terms_do_not_fall_to_generic_topics():
+    salaried_question = "Does my kundli support doing my own business or is a salaried job better for me?"
+    solo_question = "Should I do business solo or in a partnership according to my kundli?"
+    sales_transit_question = "My sales have suddenly dropped to almost zero—which planetary transit is responsible?"
+    office_ritual_question = "What rituals or prayers should I perform before opening my new office or signing big deals?"
+
+    assert astro_chat._is_job_vs_business_question(salaried_question)
+    assert "employment_vs_business" in astro_chat._question_intent_components(salaried_question)
+    assert "partnership_vs_solo_business" in astro_chat._question_intent_components(solo_question)
+    assert astro_chat._is_business_primary_question(sales_transit_question)
+    assert astro_chat._is_business_primary_question(office_ritual_question)
+    assert astro_chat._business_technical_layer_reply(sales_transit_question, "English") is not None
+    remedy = astro_chat._business_remedy_boundary_reply(office_ritual_question, "English")
+    assert remedy is not None and "Business obstacles" in remedy
+
+
 def test_business_timing_does_not_flatten_explicit_specialist_or_transition_requests():
     gochar_question = "Should I launch my business in the next 3 months or wait until the next transit?"
     transition_question = "Between my current Mahadasha and upcoming Antardasha, when is it safest to transition from job to business?"

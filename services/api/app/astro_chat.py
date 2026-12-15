@@ -2660,7 +2660,13 @@ def _is_business_primary_question(question: str) -> bool:
     return any(_question_keyword_matches(text, term) for term in (
         "business", "startup", "venture", "entrepreneur", "entrepreneurial", "self-employed",
         "self employed", "freelance", "vyapar", "family business", "construction business",
-        "व्यापार", "व्यवसाय", "बिजनेस", "उद्यम", "उद्यमिता",
+        "sales", "customer", "client", "cash flow", "profit", "funding", "investor", "franchise",
+        "competitor", "co-founder", "cofounder", "business deal", "shop", "store", "office opening",
+        "opening my new office", "new office", "open office",
+        "business contract", "business lease", "rent agreement", "import-export", "import export",
+        "व्यापार", "व्यवसाय", "बिजनेस", "उद्यम", "उद्यमिता", "बिक्री", "ग्राहक", "नकदी प्रवाह",
+        "लाभ", "निवेशक", "फ्रैंचाइज़", "प्रतियोगी", "सह-संस्थापक", "दुकान", "कार्यालय",
+        "व्यावसायिक", "व्ावसायिक", "अनुबंध", "किरायेनामा",
     ))
 
 
@@ -4588,11 +4594,13 @@ def _is_job_vs_business_question(question: str) -> bool:
     text = question.casefold()
     has_job = any(term in text for term in (
         "job", "naukri", "नौकरी", "employment", "employed", "working under",
-        "work under", "under a boss", "boss", "service", "सेवा",
+        "work under", "under a boss", "boss", "service", "सेवा", "salaried", "salary",
+        "salaried job", "private job", "regular job", "वेतनभोगी", "सैलरी",
     ))
     has_business = any(term in text for term in (
         "business", "vyapar", "व्यापार", "व्यवसाय", "बिजनेस", "startup", "venture",
-        "entrepreneur", "entrepreneurial", "independent business", "स्वतंत्र व्यवसाय",
+        "entrepreneur", "entrepreneurial", "independent business", "own business", "my own business",
+        "apna business", "स्वतंत्र व्यवसाय", "अपना व्यवसाय", "अपना बिजनेस",
     ))
     comparison = any(term in text for term in ("better", "ya", "or", "vs", "या", "बनाम"))
     full_time_switch = any(term in text for term in (
@@ -8318,12 +8326,6 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     elif business_layer_reply is not None:
         direct_answer = business_layer_reply
     if direct_answer is None:
-        # This is intentionally after specialist/safety routes but before
-        # general topic composition. It prevents a recognised business
-        # question from being flattened to unrelated health, family, or
-        # property prose when chart evidence is sparse.
-        direct_answer = _business_subject_reply(understanding_question, response_language)
-    if direct_answer is None:
         # Give recognised decision contracts precedence over a broad composed
         # reading.  Otherwise a job exit, post-marriage finance, or foreign
         # study-to-work question can be reduced to its first domain only.
@@ -8350,6 +8352,12 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         # Combined questions are answered by the deterministic domain composer
         # before a prose model can flatten them to the first keyword.
         direct_answer = _compositional_life_reply(understanding_question, reading_lens, response_language)
+    if direct_answer is None:
+        # This stays after explicit comparisons and multi-part contracts so a
+        # job-versus-business or solo-versus-partnership reply keeps both
+        # options. It still runs before broad topic prose, which prevents a
+        # sparse business question from drifting to health, family, or property.
+        direct_answer = _business_subject_reply(understanding_question, response_language)
     if direct_answer is None:
         # Do not let a recognised domain/component reach the generic transport
         # fallback merely because an upstream composed route had sparse chart
