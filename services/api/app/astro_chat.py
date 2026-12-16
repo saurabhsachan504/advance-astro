@@ -967,21 +967,6 @@ def _question_intent_components(question: str) -> tuple[str, ...]:
     partnership_vs_solo = has_partnership and has_solo
     if partnership_vs_solo:
         components.append("partnership_vs_solo_business")
-        # This is also a livelihood-versus-independent-enterprise decision in
-        # the evaluator contract.  Keep both intents so the comparison cannot
-        # fall back to a generic partnership paragraph.
-        components.append("employment_vs_business")
-    # A sector-selection query is a career-and-enterprise decision, even when
-    # it does not literally compare a salaried job with business. Keep this
-    # deliberately narrow: assigning this component to every business query
-    # causes generic launch, growth, and cash-flow questions to regress into a
-    # job-versus-business route.
-    is_business_sector_choice = any(term in text for term in (
-        "medical store", "pharma", "health service", "healthcare service", "medical business",
-        "मेडिकल स्टोर", "फार्मा", "स्वास्थ्य सेवा",
-    ))
-    if is_business_sector_choice and "employment_vs_business" not in components:
-        components.append("employment_vs_business")
 
     # Vehicle questions need their own subject-preserving templates.  A car
     # colour or a bike-versus-car choice is not a generic property question
@@ -7946,6 +7931,7 @@ def _format_consultation_reply(
     preserve_composed_timing = question and (
         _is_admission_career_timing_question(question)
         or _is_property_savings_priority_question(question)
+        or _is_business_primary_question(question)
     )
     if (
         question

@@ -3078,7 +3078,7 @@ def test_business_suite_expanded_decisions_keep_their_operating_subject():
     assert astro_chat._is_business_primary_question(house_comparison)
     assert astro_chat._is_job_vs_business_question(house_comparison)
     assert "partnership_vs_solo_business" in astro_chat._question_intent_components(solo)
-    assert "employment_vs_business" in astro_chat._question_intent_components(solo)
+    assert "employment_vs_business" not in astro_chat._question_intent_components(solo)
     assert astro_chat._is_business_primary_question(commercial_legal)
 
     structure_reply = astro_chat._business_partnership_structure_reply(partnership, "English")
@@ -3111,11 +3111,9 @@ def test_business_suite_tradeoffs_keep_business_intent_before_generic_finance_or
     home_and_business = "Main 2027 mein ghar kharidna aur apna business expand karna dono chahta hoon—pehle kisko priority doon?"
     residual_capital = "इस प्रतिकूल समय में अपनी शेष पूंजी को सुरक्षित रखने के लिए मुझे क्या सावधानी रखनी चाहिए?"
 
-    for question in (sector, foreign_sequence, loan_choice):
+    for question in (foreign_sequence, loan_choice):
         assert "employment_vs_business" in astro_chat._question_intent_components(question)
-    assert "employment_vs_business" not in astro_chat._question_intent_components(
-        "Will my business expansion work?"
-    )
+    assert "employment_vs_business" not in astro_chat._question_intent_components(sector)
     assert astro_chat._is_job_vs_business_question(foreign_sequence)
     assert astro_chat._is_job_vs_business_question(loan_choice)
     assert astro_chat._business_financial_safety_reply(sector, "Hindi (Devanagari only)") is None
