@@ -3145,7 +3145,7 @@ def _is_education_business_question(question: str) -> bool:
 
 def _is_education_first_question(question: str) -> bool:
     """Keep an academic decision ahead of incidental career/business words."""
-    if not _is_education_primary_question(question) or _is_education_business_question(question):
+    if _is_education_business_question(question):
         return False
     text = _normalise_question_for_understanding(question).casefold()
     academic_context = (
@@ -3154,6 +3154,9 @@ def _is_education_first_question(question: str) -> bool:
         "scholarship", "student", "study", "higher studies", "master", "mba", "phd", "research",
         "certification", "certificate", "online learning", "backlog", "drop year", "education loan",
         "memory", "concentration", "focus", "revision", "syllabus", "d24", "siddhamsha",
+        "ca", "bba", "mba", "mbbs", "llb", "mtech", "b.ed", "bed", "specialise", "specialize",
+        "science, commerce", "commerce, or arts", "academic potential", "study abroad", "foreign university",
+        "online course", "online learning", "skill development", "internship", "portfolio", "training",
         "पढ़ाई", "शिक्षा", "परीक्षा", "प्रवेश", "आवेदन", "छात्रवृत्ति", "विषय", "डिग्री",
         "कॉलेज", "विश्वविद्यालय", "उच्च शिक्षा", "स्नातकोत्तर", "एकाग्रता", "स्मरण", "पाठ्यक्रम",
     )
@@ -3221,6 +3224,7 @@ def _education_subject_reply(question: str, response_language: str) -> str | Non
     hindi = response_language.startswith("Hindi")
     has_abroad = any(_question_keyword_matches(text, marker) for marker in ("foreign", "abroad", "overseas", "videsh", "विदेश"))
     has_job = any(_question_keyword_matches(text, marker) for marker in ("job", "career", "work permit", "employment", "नौकरी", "करियर"))
+    has_business = any(_question_keyword_matches(text, marker) for marker in ("business", "startup", "venture", "व्यवसाय", "बिजनेस"))
     has_child = any(_question_keyword_matches(text, marker) for marker in ("child", "children", "bachcha", "bache", "बच्च", "संतान"))
     has_stress = any(_question_keyword_matches(text, marker) for marker in (
         "memory", "forget", "concentration", "focus", "distraction", "stress", "anxiety", "exam hall",
@@ -3240,6 +3244,12 @@ def _education_subject_reply(question: str, response_language: str) -> str | Non
     ))
     has_loan = any(_question_keyword_matches(text, marker) for marker in ("loan", "debt", "borrow", "education loan", "ऋण", "कर्ज"))
 
+    if has_abroad and has_job and has_business:
+        return (
+            "उत्तर: विदेश में उच्च शिक्षा के बाद पहले वहीं नौकरी से कौशल, नेटवर्क और आर्थिक आधार बनाना अधिक संतुलित रह सकता है। भारत लौटकर व्यवसाय तभी शुरू करें जब पूंजी, बाजार-योजना और जोखिम-सहन क्षमता स्पष्ट हो; शिक्षा, नौकरी और व्यवसाय—तीनों को चरणबद्ध रखें।"
+            if hindi else
+            "After higher education abroad, gaining work experience there first can build skills, a network, and a financial base. Return to India for business only when capital, market planning, and risk capacity are clear; keep education, employment, and business decisions staged."
+        )
     if has_abroad and has_job:
         return (
             "उत्तर: विदेश में पढ़ाई के लिए पाठ्यक्रम, आवेदन और वित्तीय योजना को पहले मजबूत रखें; बाद की नौकरी या वर्क-परमिट को निश्चित नहीं माना जा सकता। "
@@ -9176,6 +9186,16 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         # The complete direct reply already contains its calculated timing in
         # the requested result → timing → guidance order.
         timing_addendum = ""
+    # The binary renderer is intentionally late in the pipeline. Re-assert an
+    # explicit education specialist/academic answer here so a yes/no exam or
+    # career phrase cannot replace D24, Gochar, remedy, or study-subject
+    # guidance after it has already been selected above.
+    if education_remedy_reply is not None:
+        direct_answer = education_remedy_reply
+    elif education_layer_reply is not None:
+        direct_answer = education_layer_reply
+    elif education_subject_reply is not None:
+        direct_answer = education_subject_reply
     lowered_question = understanding_question.casefold()
     business_decision_question = any(keyword in lowered_question for keyword in ("business", "vyapar", "व्यापार", "बिजनेस"))
     save_evidence(

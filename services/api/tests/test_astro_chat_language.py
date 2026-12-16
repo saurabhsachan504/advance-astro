@@ -3036,6 +3036,7 @@ def test_education_specialist_routes_keep_academic_subject_and_requested_layers(
     technical_question = "Looking at my Siddhamsha (D24) and Dashamsa (D10), will my chosen degree directly lead to my career?"
     gochar_question = "Kya 2027 ke final exams ke liye mere grah aur gochar supportive hain?"
     abroad_question = "If I take a large bank loan to study abroad, will my post-study work permit and job cover it easily?"
+    abroad_business_question = "After higher education abroad, should I work there or return to India to start a business?"
     remedy_question = "Which Saraswati mantra or gemstone should I use for examination success?"
 
     assert astro_chat._is_education_first_question(stream_question)
@@ -3044,6 +3045,7 @@ def test_education_specialist_routes_keep_academic_subject_and_requested_layers(
     technical_reply = astro_chat._education_technical_layer_reply(technical_question, "English")
     gochar_reply = astro_chat._education_technical_layer_reply(gochar_question, "Hindi (Devanagari only)")
     abroad_reply = astro_chat._education_subject_reply(abroad_question, "English")
+    abroad_business_reply = astro_chat._education_subject_reply(abroad_business_question, "English")
     remedy_reply = astro_chat._education_remedy_boundary_reply(remedy_question, "English")
 
     assert stream_reply is not None and "education" in stream_reply
@@ -3051,6 +3053,7 @@ def test_education_specialist_routes_keep_academic_subject_and_requested_layers(
     assert gochar_reply is not None and "गोचर" in gochar_reply
     assert "foreign_study_to_job" in astro_chat._question_intent_components(abroad_question)
     assert abroad_reply is not None and "study" in abroad_reply and "job" in abroad_reply
+    assert abroad_business_reply is not None and "employment" in abroad_business_reply and "business" in abroad_business_reply
     assert remedy_reply is not None and "cannot prescribe" in remedy_reply
 
 
