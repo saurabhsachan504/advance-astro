@@ -2219,6 +2219,7 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
         and not _is_property_savings_priority_question(question)
         and not _is_commercial_property_acquisition_question(question)
         and not _is_real_estate_profit_property_question(question)
+        and not _is_wealth_business_decision(question)
     ):
         return "career"
     # ``entrepreneurial yoga`` is about business aptitude, not physical yoga
@@ -7833,7 +7834,7 @@ def _with_timing_addendum(answer: str, timing_addendum: str, question: str = "")
     # their own exact calculated dates. Appending an unrelated event-window
     # here can turn a Saturn-cycle answer into a misleading career reply.
     if question and (
-        _asks_saturn_cycle(question)
+        (_asks_saturn_cycle(question) and not _is_business_primary_question(question))
         or _asks_daily_rahu_kaal(question)
         or _asks_rahu_dasha_timeline(question)
         or (
@@ -8340,6 +8341,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         and not _is_property_savings_priority_question(understanding_question)
         and not _is_commercial_property_acquisition_question(understanding_question)
         and not _is_real_estate_profit_property_question(understanding_question)
+        and not _is_wealth_business_decision(understanding_question)
     )
     # Preserve the commercial subject before a named Dasha, Sade Sati, or
     # generic binary route can replace it with a calculation-only answer.
