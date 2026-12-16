@@ -3158,7 +3158,8 @@ def _is_education_first_question(question: str) -> bool:
         "science, commerce", "commerce, or arts", "academic potential", "study abroad", "foreign university",
         "online course", "online learning", "skill development", "upskill", "upskilling",
         "internship", "portfolio", "training", "diploma", "graduation", "semester", "marks", "grades", "natural strength",
-        "topper", "gold medal", "practical", "viva",
+        "topper", "gold medal", "practical", "viva", "padhai", "padhna", "padhne", "pariksha",
+        "question paper", "question-paper", "exam paper",
         "पढ़ाई", "शिक्षा", "परीक्षा", "प्रवेश", "आवेदन", "छात्रवृत्ति", "विषय", "डिग्री",
         "कॉलेज", "विश्वविद्यालय", "उच्च शिक्षा", "स्नातकोत्तर", "एकाग्रता", "स्मरण", "पाठ्यक्रम",
     )
@@ -3185,6 +3186,23 @@ def _is_education_first_question(question: str) -> bool:
         _question_keyword_matches(text, marker) for marker in academic_choice
     ):
         return True
+    # A comparison such as Maths/Tech versus Biology/Medical is an academic
+    # stream choice even if the visitor only asks which side planets support.
+    # Require two fields plus a comparison marker so health/career questions
+    # cannot accidentally be recategorised as education.
+    field_markers = (
+        "maths", "mathematics", "math", "tech", "technology", "biology", "medical",
+        "medicine", "science", "engineering", "commerce", "arts", "finance", "ca",
+    )
+    mentioned_fields = sum(1 for field in field_markers if _question_keyword_matches(text, field))
+    if mentioned_fields >= 2 and any(marker in text for marker in (" or ", " ya ", " vs ", " versus ", "mein se", "kisko", "which")):
+        return True
+    # Panic or confidence specifically around a question paper is an exam
+    # preparation concern, not a generic mental-health route.
+    if any(marker in text for marker in ("question paper", "question-paper", "exam paper")) and any(
+        marker in text for marker in ("panic", "confidence", "anxiety", "stress", "dar", "ghabra")
+    ):
+        return True
     # Adjustment, homesickness, and settling-in questions are common in the
     # study-abroad journey even when the visitor omits the word "study". Keep
     # this deliberately narrow so an ordinary foreign-work relocation stays
@@ -3204,6 +3222,11 @@ def _education_technical_layer_reply(question: str, response_language: str) -> s
     if not _is_education_first_question(question):
         return None
     layers = set(_requested_analysis_layers(question))
+    # Preserve Hinglish/Devanagari Gochar wording even when punctuation or a
+    # typo prevents the general specialist-layer matcher from spotting it.
+    normalized = _normalise_question_for_understanding(question).casefold()
+    if any(marker in normalized for marker in ("gochar", "transit", "गोचर")):
+        layers.add("Gochar")
     requested = layers.intersection({"D24 Siddhamsha", "D10 Dashamsa", "Gochar"})
     if not requested:
         return None
@@ -3263,7 +3286,7 @@ def _education_subject_reply(question: str, response_language: str) -> str | Non
     has_business = any(_question_keyword_matches(text, marker) for marker in ("business", "startup", "venture", "व्यवसाय", "बिजनेस"))
     has_child = any(_question_keyword_matches(text, marker) for marker in ("child", "children", "bachcha", "bache", "बच्च", "संतान"))
     has_stress = any(_question_keyword_matches(text, marker) for marker in (
-        "memory", "forget", "concentration", "focus", "distraction", "stress", "anxiety", "exam hall", "emotional calm", "mental calm",
+        "memory", "forget", "concentration", "focus", "distraction", "stress", "anxiety", "panic", "confidence", "overthinking", "burnout", "motivation", "exam hall", "question paper", "emotional calm", "mental calm",
         "याद", "स्मरण", "एकाग्र", "ध्यान", "तनाव", "भूल",
     ))
     has_exam = any(_question_keyword_matches(text, marker) for marker in (
