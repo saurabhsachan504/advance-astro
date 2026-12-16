@@ -3156,11 +3156,47 @@ def _is_education_first_question(question: str) -> bool:
         "memory", "concentration", "focus", "revision", "syllabus", "d24", "siddhamsha",
         "ca", "bba", "mba", "mbbs", "llb", "mtech", "b.ed", "bed", "specialise", "specialize",
         "science, commerce", "commerce, or arts", "academic potential", "study abroad", "foreign university",
-        "online course", "online learning", "skill development", "internship", "portfolio", "training",
+        "online course", "online learning", "skill development", "upskill", "upskilling",
+        "internship", "portfolio", "training", "diploma", "graduation", "semester", "marks", "grades",
+        "topper", "gold medal", "practical", "viva",
         "पढ़ाई", "शिक्षा", "परीक्षा", "प्रवेश", "आवेदन", "छात्रवृत्ति", "विषय", "डिग्री",
         "कॉलेज", "विश्वविद्यालय", "उच्च शिक्षा", "स्नातकोत्तर", "एकाग्रता", "स्मरण", "पाठ्यक्रम",
     )
-    return any(_question_keyword_matches(text, marker) for marker in academic_context)
+    if any(_question_keyword_matches(text, marker) for marker in academic_context):
+        return True
+    # Named disciplines can occur in both an education question and an
+    # ordinary job/business question.  Require an academic-choice operator
+    # with them so a career question about, for example, design or journalism
+    # is not accidentally recategorised as education.
+    named_disciplines = (
+        "creative arts", "filmmaking", "journalism", "mass communication", "design", "fashion",
+        "architecture", "media studies", "data science", "cybersecurity", "digital marketing",
+        "psychology", "counseling", "hotel management", "aviation", "hospitality", "foreign language",
+        "ai", "python", "cloud computing", "machine learning", "data analytics", "bootcamp",
+        "communication skills", "public speaking", "creative skills", "high-income skill", "skill", "skills", "कौशल",
+    )
+    academic_choice = (
+        "chart favor", "favour", "suit", "suited", "choose", "learn", "learning", "degree",
+        "course", "studies", "study", "academic", "education", "certification", "certificate",
+        "online", "self-learning", "natural talent", "talent", "practice", "specific", "expert",
+        "multiple", "which", "kaunsa", "kaunsi", "कौन सा", "सीख", "पढ़ाई", "शिक्षा", "पाठ्यक्रम", "प्रमाणपत्र",
+    )
+    if any(_question_keyword_matches(text, field) for field in named_disciplines) and any(
+        _question_keyword_matches(text, marker) for marker in academic_choice
+    ):
+        return True
+    # Adjustment, homesickness, and settling-in questions are common in the
+    # study-abroad journey even when the visitor omits the word "study". Keep
+    # this deliberately narrow so an ordinary foreign-work relocation stays
+    # in the foreign/career route.
+    has_foreign = any(_question_keyword_matches(text, marker) for marker in (
+        "foreign country", "abroad", "overseas", "videsh", "विदेश",
+    ))
+    has_adjustment = any(_question_keyword_matches(text, marker) for marker in (
+        "homesick", "homesickness", "adjustment", "settling in", "settle abroad",
+        "घर की याद", "समायोजन",
+    ))
+    return has_foreign and has_adjustment
 
 
 def _education_technical_layer_reply(question: str, response_language: str) -> str | None:
@@ -3243,6 +3279,22 @@ def _education_subject_reply(question: str, response_language: str) -> str | Non
         "certification", "certificate", "online course", "online learning", "skill", "coding", "language course", "इंटर्नशिप", "कौशल", "सर्टिफिकेट",
     ))
     has_loan = any(_question_keyword_matches(text, marker) for marker in ("loan", "debt", "borrow", "education loan", "ऋण", "कर्ज"))
+    has_foreign_adjustment = has_abroad and any(_question_keyword_matches(text, marker) for marker in (
+        "homesick", "homesickness", "adjustment", "settling in", "settle abroad", "घर की याद", "समायोजन",
+    ))
+
+    if _is_job_study_business_choice(question):
+        return (
+            "उत्तर: अभी उच्च शिक्षा या कौशल-विकास को पहली प्राथमिकता देना अधिक संतुलित रहेगा, क्योंकि इससे आगे की नौकरी के विकल्प मजबूत हो सकते हैं। साइड व्यवसाय को छोटे और नियंत्रित स्तर पर ही रखें, जब तक समय, बचत और जोखिम-सहन क्षमता स्पष्ट न हो; शिक्षा, नौकरी और व्यवसाय को चरणबद्ध रखें।"
+            if hindi else
+            "For now, higher education or skill-building is the more balanced first priority because it can strengthen later job options. Keep a side business small and controlled until time, savings, and risk capacity are clear; stage education, employment, and business rather than forcing all three at once."
+        )
+    if has_foreign_adjustment:
+        return (
+            "उत्तर: विदेश में पढ़ाई या लंबे समय के रहने के दौरान घर की याद और नए वातावरण में समायोजन सामान्य हो सकता है। अध्ययन-रूटीन, स्थानीय सहायता-नेटवर्क, पर्याप्त नींद और जरूरत पड़ने पर योग्य स्वास्थ्य या काउंसलिंग सहायता को प्राथमिकता दें; कुंडली से स्वास्थ्य-परिणाम की गारंटी नहीं दी जा सकती।"
+            if hindi else
+            "During study abroad or a long stay in a foreign country, homesickness and adjustment can be real challenges. Protect your education routine, build a local support network, maintain sleep, and seek qualified health or counselling support when needed; a chart cannot guarantee a health outcome."
+        )
 
     if has_abroad and has_job and has_business:
         return (
@@ -9127,6 +9179,26 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         )
         timing_addendum = _timing_addendum(
             marriage_timing,
+            response_language,
+            chart_context.get("current_gochar"),
+        )
+    # A foreign-admission question can be classified under the foreign lens
+    # for chart context while still asking for an academic application date.
+    # When that mixed wording yields no first-pass window, compute the same
+    # verified admission window rather than returning a layer-only Gochar or
+    # Dasha explanation with no timing answer.
+    if (
+        not timing_addendum
+        and _is_education_first_question(understanding_question)
+        and _question_intent(understanding_question) == "timing"
+    ):
+        education_timing = _rank_timing_windows_with_transits(
+            _timing_windows("When should I apply for admission?", chart_context, advanced_cross_check),
+            request,
+            settings,
+        )
+        timing_addendum = _timing_addendum(
+            education_timing,
             response_language,
             chart_context.get("current_gochar"),
         )

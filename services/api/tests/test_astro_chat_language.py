@@ -3057,6 +3057,21 @@ def test_education_specialist_routes_keep_academic_subject_and_requested_layers(
     assert remedy_reply is not None and "cannot prescribe" in remedy_reply
 
 
+def test_education_suite_field_adjustment_and_three_way_questions_stay_academic():
+    creative_question = "Does my chart favor creative arts, filmmaking, journalism, or mass communication?"
+    adjustment_question = "Will I feel homesick or struggle with health and adjustment in a foreign country?"
+    priority_question = "Between job change, higher studies, and starting a side business right now, which option is most balanced for me?"
+
+    assert astro_chat._is_education_first_question(creative_question)
+    assert astro_chat._reading_domain(creative_question, ()) == "education"
+    assert astro_chat._is_education_first_question(adjustment_question)
+    adjustment_reply = astro_chat._education_subject_reply(adjustment_question, "English")
+    priority_reply = astro_chat._education_subject_reply(priority_question, "English")
+
+    assert adjustment_reply is not None and "education" in adjustment_reply and "health" in adjustment_reply
+    assert priority_reply is not None and "education" in priority_reply and "job" in priority_reply and "business" in priority_reply
+
+
 def test_business_context_beats_dasha_saturn_and_house_keyword_drift():
     job_house_question = "My 6th house is stronger than my 7th house—does that mean I should stick to a job?"
     dasha_question = "Meri current Dasha job ke liye zyada supportive hai ya naye business ke liye?"
