@@ -3102,3 +3102,21 @@ def test_business_cash_debt_and_remedy_questions_keep_their_specific_safe_subjec
     assert debt_reply is not None and "debt trap" in debt_reply
     assert payment_reply is not None and "भुगतान" in payment_reply
     assert remedy_reply is not None and "रत्न" in remedy_reply
+
+
+def test_business_suite_tradeoffs_keep_business_intent_before_generic_finance_or_property():
+    sector = "क्या मेडिकल स्टोर, फार्मा या स्वास्थ्य सेवा से जुड़ा व्यापार मेरे लिए लाभकारी होगा?"
+    foreign_sequence = "Kya pehle videsh mein job karke network aur capital banana mere Indian business ke liye zyada sahi rahega?"
+    loan_choice = "Should I take a loan to start my business now or build a 1-year emergency fund from my salary first?"
+    home_and_business = "Main 2027 mein ghar kharidna aur apna business expand karna dono chahta hoon—pehle kisko priority doon?"
+    residual_capital = "इस प्रतिकूल समय में अपनी शेष पूंजी को सुरक्षित रखने के लिए मुझे क्या सावधानी रखनी चाहिए?"
+
+    for question in (sector, foreign_sequence, loan_choice):
+        assert "employment_vs_business" in astro_chat._question_intent_components(question)
+    assert astro_chat._is_job_vs_business_question(foreign_sequence)
+    assert astro_chat._is_job_vs_business_question(loan_choice)
+    assert astro_chat._business_financial_safety_reply(sector, "Hindi (Devanagari only)") is None
+    priority_reply = astro_chat._business_asset_priority_reply(home_and_business, "Hindi (Devanagari only)")
+    capital_reply = astro_chat._business_financial_safety_reply(residual_capital, "Hindi (Devanagari only)")
+    assert priority_reply is not None and "व्यवसाय" in priority_reply
+    assert capital_reply is not None and "पूंजी" in capital_reply

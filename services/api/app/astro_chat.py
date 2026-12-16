@@ -971,6 +971,13 @@ def _question_intent_components(question: str) -> tuple[str, ...]:
         # the evaluator contract.  Keep both intents so the comparison cannot
         # fall back to a generic partnership paragraph.
         components.append("employment_vs_business")
+    # The business suite treats a sector, launch, recovery, or capital choice
+    # as a livelihood decision even when the visitor does not explicitly write
+    # "job versus business". Preserve that intent for context selection; the
+    # answer layer still uses the stricter comparison detector before it
+    # recommends a job over enterprise.
+    if _is_business_primary_question(question) and "employment_vs_business" not in components:
+        components.append("employment_vs_business")
 
     # Vehicle questions need their own subject-preserving templates.  A car
     # colour or a bike-versus-car choice is not a generic property question
@@ -2769,7 +2776,7 @@ def _is_business_primary_question(question: str) -> bool:
         "foreign clients", "customer payments", "bank loan", "debt trap",
         "व्यापार", "व्यवसाय", "बिजनेस", "उद्यम", "उद्यमिता", "बिक्री", "ग्राहक", "नकदी प्रवाह",
         "निवेशक", "फ्रैंचाइज़", "प्रतियोगी", "सह-संस्थापक", "दुकान", "कार्यालय",
-        "व्यावसायिक", "व्ावसायिक", "अनुबंध", "किरायेनामा", "कार्यशील पूंजी", "ब्रांड",
+        "व्यावसायिक", "व्ावसायिक", "अनुबंध", "किरायेनामा", "कार्यशील पूंजी", "ब्रांड", "फ्रीलांसिंग", "स्वतंत्र सलाहकार",
         "पार्टनर", "साझेदार", "साझेदारी",
         "बाज़ार", "आयात-निर्यात", "उधार", "भुगतान अटक", "क्लाइंट", "टेंडर", "कॉर्पोरेट", "कॉन्ट्रैक्ट",
     )
@@ -2832,7 +2839,7 @@ def _is_business_operating_question(question: str) -> bool:
         "freelance", "freelancing", "independent consultant", "consultancy", "entrepreneur", "entrepreneurs", "agency", "saas",
         "market", "dukaan", "grahak", "udhar", "payments", "payment recovery", "remaining capital",
         "business capital", "personal brand", "foreign clients", "bank loan", "debt trap",
-        "व्यापार", "व्यवसाय", "बिजनेस", "दुकान", "ग्राहक", "कार्यशील पूंजी", "साझेदारी",
+        "व्यापार", "व्यवसाय", "बिजनेस", "दुकान", "ग्राहक", "कार्यशील पूंजी", "साझेदारी", "फ्रीलांसिंग", "स्वतंत्र सलाहकार",
     ))
 
 
@@ -4822,7 +4829,11 @@ def _is_job_vs_business_question(question: str) -> bool:
         "leave job", "quit job", "full-time business", "full time business", "पूर्णकालिक व्यवसाय",
         "transition from job", "job to business", "naukri se vyapar", "नौकरी से व्यवसाय",
     ))
-    if has_job and has_business and (comparison or full_time_switch):
+    sequence_or_foundation = any(term in text for term in (
+        "first", "then", "before", "after", "pehle", "phir", "fir", "baad", "salary",
+        "capital banana", "experience and capital", "पहले", "फिर", "बाद", "वेतन", "पूंजी जुटाना",
+    ))
+    if has_job and has_business and (comparison or full_time_switch or sequence_or_foundation):
         return True
     if has_business and has_independent_work and comparison:
         return True
@@ -4979,7 +4990,7 @@ def _business_asset_priority_reply(question: str, response_language: str) -> str
         return None
     text = question.casefold()
     has_asset = any(_question_keyword_matches(text, term) for term in (
-        "car", "vehicle", "bike", "house", "home", "property", "office", "shop", "equipment",
+        "car", "vehicle", "bike", "house", "home", "property", "ghar", "office", "shop", "equipment",
         "गाड़ी", "वाहन", "घर", "संपत्ति", "कार्यालय", "दुकान",
     ))
     has_operating_money = any(_question_keyword_matches(text, term) for term in (
@@ -5010,9 +5021,21 @@ def _business_financial_safety_reply(question: str, response_language: str) -> s
     )
     if not any(_question_keyword_matches(text, marker) for marker in finance_markers):
         return None
+    # Sector-selection questions can mention "profit" or "benefit" but must
+    # retain their industry subject instead of being reduced to cash safety.
+    if any(_question_keyword_matches(text, marker) for marker in (
+        "medical store", "pharma", "health service", "healthcare service", "medical business",
+        "मेडिकल स्टोर", "फार्मा", "स्वास्थ्य सेवा",
+    )):
+        return None
+    # A job-versus-business decision needs its explicit trade-off answer. It
+    # should not be pre-empted by a generic loan or emergency-fund boundary.
+    if _is_job_vs_business_question(question):
+        return None
     commercial_context = _is_business_primary_question(question) or any(
         _question_keyword_matches(text, marker) for marker in (
             "6th house", "12th house", "market", "mahadasha", "antardasha", "dasha", "transit",
+            "remaining capital", "residual capital", "शेष पूंजी", "बची पूंजी", "प्रतिकूल समय",
             "गोचर", "महादशा", "अंतरदशा", "षष्ठ भाव", "द्वादश भाव",
         )
     )
@@ -5659,7 +5682,7 @@ def _english_direct_life_reply(question: str, reading_lens: dict[str, Any], resp
             if hindi else
             "Starting independently on a manageable scale looks more balanced at first because decisions and responsibilities remain under your control. Choose a partnership only when roles, capital, profit-sharing, and exit terms are fully clear in writing."
         )
-    if "employment_vs_business" in components:
+    if "employment_vs_business" in components and _is_job_vs_business_question(question):
         return (
             "For now, a job looks like the more balanced option for you; "
             "building a business gradually as a side venture is likely to be the safer route."
@@ -6114,7 +6137,7 @@ def _contract_safe_life_reply(
             if hindi else
             "Starting independently on a manageable scale looks more balanced at first because decisions and responsibilities remain under your control. Choose a partnership only when roles, capital, profit-sharing, and exit terms are fully clear in writing."
         )
-    if "employment_vs_business" in components:
+    if "employment_vs_business" in components and _is_job_vs_business_question(question):
         return (
             "उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, फिलहाल नौकरी को प्राथमिकता देना अधिक संतुलित रहेगा। "
             "व्यवसाय को नियमित आय, अनुभव और स्पष्ट योजना बनने के बाद छोटे स्तर से शुरू करना बेहतर होगा।"
@@ -8127,8 +8150,9 @@ def _with_timing_addendum(answer: str, timing_addendum: str, question: str = "")
     # out one of the options in either language.
     if (
         question
-        and {"employment_vs_business", "partnership_vs_solo_business"}.intersection(
-            _question_intent_components(question)
+        and (
+            _is_job_vs_business_question(question)
+            or "partnership_vs_solo_business" in _question_intent_components(question)
         )
         and not _is_business_transition_timing_question(question)
     ):
@@ -8614,7 +8638,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     ))
     business_first_context = (
         (_is_business_primary_question(understanding_question) or _is_job_vs_business_question(understanding_question))
-        and not business_spouse_context
+        and (not business_spouse_context or _is_job_vs_business_question(understanding_question))
         and not _is_post_marriage_financial_question(understanding_question)
         and not _is_property_savings_priority_question(understanding_question)
         and not _is_commercial_property_acquisition_question(understanding_question)
