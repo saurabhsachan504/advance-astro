@@ -2740,6 +2740,7 @@ def _is_business_primary_question(question: str) -> bool:
         "व्यापार", "व्यवसाय", "बिजनेस", "उद्यम", "उद्यमिता", "बिक्री", "ग्राहक", "नकदी प्रवाह",
         "निवेशक", "फ्रैंचाइज़", "प्रतियोगी", "सह-संस्थापक", "दुकान", "कार्यालय",
         "व्यावसायिक", "व्ावसायिक", "अनुबंध", "किरायेनामा", "कार्यशील पूंजी", "ब्रांड",
+        "पार्टनर", "साझेदार", "साझेदारी",
         "बाज़ार", "आयात-निर्यात", "उधार", "भुगतान अटक", "क्लाइंट", "टेंडर", "कॉर्पोरेट", "कॉन्ट्रैक्ट",
     )
     if any(_question_keyword_matches(text, term) for term in markers):
@@ -2754,6 +2755,17 @@ def _is_business_primary_question(question: str) -> bool:
         "register", "registering", "registration", "incorporate", "incorporation", "launch",
     ))
     if has_company and has_company_action:
+        return True
+    # Launching an app, site, or product with capital/funding is an operating
+    # business question even when the visitor does not literally say
+    # ``business`` or ``startup``.
+    has_launch = any(_question_keyword_matches(text, term) for term in (
+        "launch", "launching", "start", "shuru",
+    ))
+    has_commercial_launch_subject = any(_question_keyword_matches(text, term) for term in (
+        "website", "web product", "app", "product", "capital", "funding", "investors",
+    ))
+    if has_launch and has_commercial_launch_subject:
         return True
     # A six-house versus seven-house comparison framed around a job is a
     # common shorthand for employment versus independent work. It should not
@@ -8527,6 +8539,13 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         direct_answer = business_remedy_reply
     elif business_layer_reply is not None:
         direct_answer = business_layer_reply
+    elif business_first_context and business_subject_reply is not None:
+        # A generic specialist helper can recognise a house, planet, or
+        # relationship word inside a commercial question.  Once the question
+        # has been identified as business-first, retain the deterministic
+        # business answer instead of allowing that secondary keyword to
+        # replace the visitor's actual operating subject.
+        direct_answer = business_subject_reply
     if direct_answer is None:
         # Give recognised decision contracts precedence over a broad composed
         # reading.  Otherwise a job exit, post-marriage finance, or foreign
