@@ -8627,12 +8627,20 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         direct_answer = business_partnership_structure_reply
     elif business_asset_priority_reply is not None:
         direct_answer = business_asset_priority_reply
-    elif business_first_context and business_subject_reply is not None:
+    elif (
+        business_first_context
+        and business_subject_reply is not None
+        and business_contract_reply is None
+        and contextual_followup is None
+    ):
         # A generic specialist helper can recognise a house, planet, or
         # relationship word inside a commercial question.  Once the question
         # has been identified as business-first, retain the deterministic
         # business answer instead of allowing that secondary keyword to
-        # replace the visitor's actual operating subject.
+        # replace the visitor's actual operating subject. Explicit decision
+        # contracts (for example job-versus-business) and follow-up context
+        # have already supplied a more specific answer and must never be
+        # overwritten by this generic fallback.
         direct_answer = business_subject_reply
     if direct_answer is None:
         # Give recognised decision contracts precedence over a broad composed
