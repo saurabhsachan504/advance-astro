@@ -2225,8 +2225,15 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
     # A car, bike, or other vehicle remains a fourth-house/property subject
     # even when the visitor describes it as a luxury purchase.  Otherwise the
     # descriptive word ``luxury`` would incorrectly select the wealth lens.
-    if _is_vehicle_primary_question(question):
+    if _is_vehicle_primary_question(question) and not (
+        _is_business_primary_question(question) or _is_job_vs_business_question(question)
+    ):
         return "property"
+    # A vehicle bought for business image, deliveries, or operations is an
+    # operating-capital allocation question rather than a personal vehicle
+    # purchase. Keep the commercial comparison visible.
+    if _is_vehicle_primary_question(question) and _is_business_primary_question(question):
+        return "career"
     # Personal-finance subjects can naturally contain business words (capital,
     # trading, or investing), but the visitor is asking about money exposure
     # rather than operating a company.  Resolve these narrow, explicit signals
@@ -2719,7 +2726,8 @@ def _is_business_primary_question(question: str) -> bool:
         "business", "startup", "venture", "entrepreneur", "entrepreneurial", "self-employed",
         "self employed", "freelance", "vyapar", "family business", "construction business",
         "sales", "customer", "client", "cash flow", "profit", "funding", "investor", "franchise",
-        "competitor", "co-founder", "cofounder", "business deal", "shop", "store", "office opening",
+        "competitor", "co-founder", "cofounder", "partnership", "business partnership", "active partner",
+        "silent partner", "co-owner", "co owner", "business deal", "shop", "store", "office opening",
         "opening my new office", "new office", "open office",
         "business contract", "business lease", "rent agreement", "import-export", "import export",
         "saas", "software product", "tech agency", "digital agency", "e-commerce", "ecommerce",
@@ -2735,6 +2743,17 @@ def _is_business_primary_question(question: str) -> bool:
         "बाज़ार", "आयात-निर्यात", "उधार", "भुगतान अटक", "क्लाइंट", "टेंडर", "कॉर्पोरेट", "कॉन्ट्रैक्ट",
     )
     if any(_question_keyword_matches(text, term) for term in markers):
+        return True
+    # A company-registration question is commercial even when the visitor
+    # omits the literal word ``business``.  Keep this narrow so ordinary
+    # employment questions about a company do not become business readings.
+    has_company = any(_question_keyword_matches(text, term) for term in (
+        "company", "firm", "llp", "private limited",
+    ))
+    has_company_action = any(_question_keyword_matches(text, term) for term in (
+        "register", "registering", "registration", "incorporate", "incorporation", "launch",
+    ))
+    if has_company and has_company_action:
         return True
     # A six-house versus seven-house comparison framed around a job is a
     # common shorthand for employment versus independent work. It should not
@@ -8401,12 +8420,19 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     # current Mahadasha.  Exact Dasha-only questions retain their own route.
     business_transition_timing = _is_business_transition_timing_question(understanding_question)
     dasha_reply = (
-        None if business_transition_timing
+        None if business_transition_timing or business_first_context
         else _dasha_period_reply(understanding_question, chart_context, response_language)
     )
     muhurat_followup = await _muhurat_followup_reply(request, response_language, history)
     muhurat_guidance = _muhurat_finder_guidance(understanding_question, response_language)
-    marriage_boundary_reply = _marriage_remedy_or_muhurat_reply(understanding_question, response_language)
+    # A business gemstone, mantra, ritual, or Muhurat question must retain
+    # the business-safe boundary below; it is not a marriage remedy merely
+    # because both topics share words such as ``gemstone`` or ``ritual``.
+    marriage_boundary_reply = (
+        _marriage_remedy_or_muhurat_reply(understanding_question, response_language)
+        if _is_personal_marriage_context(understanding_question)
+        else None
+    )
     post_marriage_finance_reply = _post_marriage_financial_relationship_reply(understanding_question, response_language)
     relationship_layer_reply = _relationship_technical_layer_reply(understanding_question, response_language)
     business_remedy_reply = _business_remedy_boundary_reply(understanding_question, response_language)
@@ -8428,7 +8454,10 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         # Keep exact-city/direction questions in relationship-category routing;
         # they are not physical-appearance questions.
         or dasha_reply
-        or _saturn_cycle_reply(understanding_question, chart_context, response_language)
+        or (
+            None if business_first_context
+            else _saturn_cycle_reply(understanding_question, chart_context, response_language)
+        )
         or _relationship_category_reply(understanding_question, response_language)
         or (
             _life_partner_appearance_boundary_reply(response_language)
@@ -8449,7 +8478,10 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         # whose secondary family/property words can otherwise flatten them.
         or _health_or_child_safety_reply(understanding_question, response_language)
         or _parent_child_bonding_reply(understanding_question, response_language)
-        or _rahu_dasha_timeline_reply(understanding_question, chart_context, response_language)
+        or (
+            None if business_first_context
+            else _rahu_dasha_timeline_reply(understanding_question, chart_context, response_language)
+        )
         or (
             _business_partner_loyalty_reply(response_language)
             if _is_business_partner_loyalty_question(understanding_question)

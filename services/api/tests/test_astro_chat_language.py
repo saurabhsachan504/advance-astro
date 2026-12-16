@@ -3035,11 +3035,17 @@ def test_business_context_beats_dasha_saturn_and_house_keyword_drift():
     dasha_question = "Meri current Dasha job ke liye zyada supportive hai ya naye business ke liye?"
     sade_sati_question = "Can I start a new business during Saturn's Sade Sati or Dhaiya?"
     muhurat_question = "What is the best Muhurat for signing my first major business contract or lease?"
+    registration_question = "Which Mahadasha or Antardasha is best for registering my company?"
+    partnership_question = "Mere 7th house mein malefic planet hai—kya mujhe partnership bilkul avoid karni chahiye?"
+    business_vehicle_question = "Should I buy a new vehicle for my business image now or keep that money as working capital?"
 
     assert astro_chat._is_job_vs_business_question(job_house_question)
     assert astro_chat._reading_domain(job_house_question, ()) == "career"
     assert astro_chat._reading_domain(dasha_question, ()) == "career"
     assert astro_chat._reading_domain(sade_sati_question, ()) == "career"
+    assert astro_chat._reading_domain(registration_question, ()) == "career"
+    assert astro_chat._reading_domain(partnership_question, ()) == "career"
+    assert astro_chat._reading_domain(business_vehicle_question, ()) == "career"
     assert astro_chat._business_subject_reply(sade_sati_question, "English") is not None
     assert "business" in astro_chat._muhurat_finder_guidance(muhurat_question, "English").casefold()
     preserved = astro_chat._with_timing_addendum(
