@@ -2220,6 +2220,7 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
         and not _is_commercial_property_acquisition_question(question)
         and not _is_real_estate_profit_property_question(question)
         and not _is_wealth_business_decision(question)
+        and not _is_forex_question(question)
     ):
         return "career"
     # ``entrepreneurial yoga`` is about business aptitude, not physical yoga
@@ -8342,6 +8343,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         and not _is_commercial_property_acquisition_question(understanding_question)
         and not _is_real_estate_profit_property_question(understanding_question)
         and not _is_wealth_business_decision(understanding_question)
+        and not _is_forex_question(understanding_question)
     )
     # Preserve the commercial subject before a named Dasha, Sade Sati, or
     # generic binary route can replace it with a calculation-only answer.
