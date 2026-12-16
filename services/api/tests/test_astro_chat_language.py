@@ -3003,6 +3003,7 @@ def test_business_comparisons_and_operating_terms_do_not_fall_to_generic_topics(
 
     assert astro_chat._is_job_vs_business_question(salaried_question)
     assert "employment_vs_business" in astro_chat._question_intent_components(salaried_question)
+    assert not astro_chat._is_job_vs_business_question(solo_question)
     assert "partnership_vs_solo_business" in astro_chat._question_intent_components(solo_question)
     assert astro_chat._is_business_primary_question(sales_transit_question)
     assert astro_chat._is_business_primary_question(office_ritual_question)
@@ -3077,6 +3078,7 @@ def test_business_suite_expanded_decisions_keep_their_operating_subject():
     assert "employment_vs_business" in astro_chat._question_intent_components(consultancy)
     assert astro_chat._is_business_primary_question(house_comparison)
     assert astro_chat._is_job_vs_business_question(house_comparison)
+    assert not astro_chat._is_job_vs_business_question(solo)
     assert "partnership_vs_solo_business" in astro_chat._question_intent_components(solo)
     assert "employment_vs_business" not in astro_chat._question_intent_components(solo)
     assert astro_chat._is_business_primary_question(commercial_legal)

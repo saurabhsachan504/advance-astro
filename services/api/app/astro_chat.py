@@ -4812,6 +4812,10 @@ def _is_job_vs_business_question(question: str) -> bool:
         "freelance", "freelancing", "independent work", "own work", "solo",
         "service sector", "service business", "product business", "goods business",
     ))
+    has_partnership = any(term in text for term in (
+        "partnership", "business partner", "business partnership",
+        "sajhedar", "sajhedari", "साझेदार", "साझेदारी",
+    ))
     comparison = any(term in text for term in ("better", "ya", "or", "vs", "या", "बनाम"))
     full_time_switch = any(term in text for term in (
         "job chhod", "job छोड़", "job chhod kar", "leave my job", "quit my job",
@@ -4824,7 +4828,10 @@ def _is_job_vs_business_question(question: str) -> bool:
     ))
     if has_job and has_business and (comparison or full_time_switch or sequence_or_foundation):
         return True
-    if has_business and has_independent_work and comparison:
+    # A solo-versus-partnership choice is a business-structure decision, not
+    # a salaried-job-versus-business decision.  Keep it out of this route so
+    # its specialist comparison is not required to mention employment.
+    if has_business and has_independent_work and comparison and not has_partnership:
         return True
     # Some visitors phrase the traditional sixth-house (employment) versus
     # seventh-house (independent dealings) comparison without writing the
