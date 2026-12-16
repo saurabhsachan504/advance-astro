@@ -2222,6 +2222,11 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
     # incorrectly turn an overseas decision into a generic career reply.
     if _is_foreign_priority_question(question):
         return "foreign"
+    # A car, bike, or other vehicle remains a fourth-house/property subject
+    # even when the visitor describes it as a luxury purchase.  Otherwise the
+    # descriptive word ``luxury`` would incorrectly select the wealth lens.
+    if _is_vehicle_primary_question(question):
+        return "property"
     # Personal-finance subjects can naturally contain business words (capital,
     # trading, or investing), but the visitor is asking about money exposure
     # rather than operating a company.  Resolve these narrow, explicit signals
