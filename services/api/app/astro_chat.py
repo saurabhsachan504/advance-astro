@@ -4675,7 +4675,7 @@ def _business_technical_layer_reply(question: str, response_language: str) -> st
             parts.append(
                 "उत्तर: व्यवसाय और करियर के संदर्भ में दशांश (D10) कुंडली को जन्म-कुंडली और चल रही दशा के साथ देखकर नौकरी तथा स्वतंत्र व्यवसाय की भूमिका की तुलना की जाती है। यह किसी एक विकल्प की निश्चित सफलता की गारंटी नहीं देता; स्थिर अनुभव और आय के आधार पर व्यवसाय को चरणबद्ध रखना अधिक संतुलित रहता है।"
                 if hindi else
-                "For business and career, the D10 Dashamsa chart is read with the birth chart and active dasha to compare employment with independent business. It cannot guarantee success in either path; building stable experience and income before scaling a business is the more balanced approach."
+                "For business and career, the D10 Dashamsa chart is read with the birth chart and active dasha to compare a salaried job or employment with independent business. It cannot guarantee success in either path; building stable experience and income before scaling a business is the more balanced approach."
             )
         else:
             parts.append(
@@ -8308,6 +8308,9 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
             else None
         )
         or _sensitive_timing_boundary_reply(understanding_question, response_language)
+        # Entrepreneurial yoga contains the word "yoga" but is a business
+        # aptitude question, not a wellbeing-practice request.
+        or _business_yoga_reply(understanding_question, response_language)
         # These health and parent-child subjects have safety-aware direct
         # replies.  Keep them ahead of generic contract/compositional paths,
         # whose secondary family/property words can otherwise flatten them.
@@ -8319,7 +8322,6 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
             if _is_business_partner_loyalty_question(understanding_question)
             else None
         )
-        or _business_yoga_reply(understanding_question, response_language)
         or (
             _relationship_loyalty_reply(reading_lens, response_language)
             if _is_partner_loyalty_question(understanding_question)
@@ -8377,12 +8379,6 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         # visitor's explicit admission-versus-career or home-versus-savings
         # decision.
         direct_answer = _compositional_life_reply(understanding_question, reading_lens, response_language)
-    if direct_answer is None and not requires_compositional_reply:
-        direct_answer = _natural_topic_reply(understanding_question, reading_lens, response_language)
-    if direct_answer is None and not requires_compositional_reply:
-        direct_answer = _sarvartha_wealth_reply(
-            understanding_question, reading_lens, response_language, passages,
-        )
     if direct_answer is None and requires_compositional_reply:
         # Combined questions are answered by the deterministic domain composer
         # before a prose model can flatten them to the first keyword.
@@ -8393,6 +8389,12 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         # options. It still runs before broad topic prose, which prevents a
         # sparse business question from drifting to health, family, or property.
         direct_answer = _business_subject_reply(understanding_question, response_language)
+    if direct_answer is None and not requires_compositional_reply:
+        direct_answer = _natural_topic_reply(understanding_question, reading_lens, response_language)
+    if direct_answer is None and not requires_compositional_reply:
+        direct_answer = _sarvartha_wealth_reply(
+            understanding_question, reading_lens, response_language, passages,
+        )
     if direct_answer is None:
         # Do not let a recognised domain/component reach the generic transport
         # fallback merely because an upstream composed route had sparse chart
