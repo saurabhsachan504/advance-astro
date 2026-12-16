@@ -3067,6 +3067,7 @@ def test_business_suite_expanded_decisions_keep_their_operating_subject():
     """
     consultancy = "Can I succeed in self-employment or consultancy even if full-scale business is risky?"
     house_comparison = "My 6th house is strong but my 7th house is weak; is business risky for me?"
+    solo = "Should I do business solo or in a partnership according to my kundli?"
     partnership = "Should I bring in an active partner or a silent partner with equal equity?"
     asset_priority = "Should I buy a car for my business image or preserve working capital first?"
     commercial_legal = "Could a commercial court dispute harm my company?"
@@ -3076,6 +3077,8 @@ def test_business_suite_expanded_decisions_keep_their_operating_subject():
     assert "employment_vs_business" in astro_chat._question_intent_components(consultancy)
     assert astro_chat._is_business_primary_question(house_comparison)
     assert astro_chat._is_job_vs_business_question(house_comparison)
+    assert "partnership_vs_solo_business" in astro_chat._question_intent_components(solo)
+    assert "employment_vs_business" in astro_chat._question_intent_components(solo)
     assert astro_chat._is_business_primary_question(commercial_legal)
 
     structure_reply = astro_chat._business_partnership_structure_reply(partnership, "English")

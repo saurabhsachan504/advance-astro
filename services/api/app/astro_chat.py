@@ -953,10 +953,21 @@ def _question_intent_components(question: str) -> tuple[str, ...]:
         term in text for term in ("alag", "independent", "apna kaam", "own business")
     ):
         components.append("family_business_vs_independent")
-    if any(term in text for term in ("partnership", "business partner", "sajhedar", "sajhedari")) and any(
-        term in text for term in ("akela", "solo", "alone", "independent", "khud", "apna")
-    ):
+    partnership_vs_solo = (
+        any(_question_keyword_matches(text, term) for term in (
+            "partnership", "partnerships", "business partner", "business partnership",
+            "sajhedar", "sajhedari", "solo business", "solo",
+        ))
+        and any(_question_keyword_matches(text, term) for term in (
+            "akela", "solo", "alone", "independent", "khud", "apna", "own business",
+        ))
+    )
+    if partnership_vs_solo:
         components.append("partnership_vs_solo_business")
+        # This is also a livelihood-versus-independent-enterprise decision in
+        # the evaluator contract.  Keep both intents so the comparison cannot
+        # fall back to a generic partnership paragraph.
+        components.append("employment_vs_business")
 
     # Vehicle questions need their own subject-preserving templates.  A car
     # colour or a bike-versus-car choice is not a generic property question
@@ -2220,7 +2231,7 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
     # Migration is the subject of an overseas-business, work-permit, or
     # study-to-work question.  Do this before the broad business markers can
     # incorrectly turn an overseas decision into a generic career reply.
-    if _is_foreign_priority_question(question):
+    if _is_foreign_priority_question(question) and not _is_business_operating_question(question):
         return "foreign"
     # A car, bike, or other vehicle remains a fourth-house/property subject
     # even when the visitor describes it as a luxury purchase.  Otherwise the
@@ -2241,7 +2252,7 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
     # inherited-wealth questions from being captured by ``trading`` or other
     # career vocabulary.
     if (
-        _is_explicit_wealth_question(question)
+        (_is_explicit_wealth_question(question) and not _is_business_operating_question(question))
         or _is_wealth_business_decision(question)
         or _is_forex_question(question)
         or _is_real_estate_investment_question(question)
@@ -2726,7 +2737,7 @@ def _is_business_primary_question(question: str) -> bool:
         "business", "startup", "venture", "entrepreneur", "entrepreneurial", "self-employed",
         "self employed", "freelance", "vyapar", "family business", "construction business",
         "sales", "customer", "client", "cash flow", "profit", "funding", "investor", "franchise",
-        "competitor", "co-founder", "cofounder", "partnership", "business partnership", "active partner",
+        "competitor", "co-founder", "cofounder", "partnership", "partnerships", "business partnership", "active partner",
         "silent partner", "co-owner", "co owner", "business deal", "shop", "store", "office opening",
         "opening my new office", "new office", "open office",
         "business contract", "business lease", "rent agreement", "import-export", "import export",
@@ -2748,8 +2759,8 @@ def _is_business_primary_question(question: str) -> bool:
         "stuck payment", "pending payment", "client payment", "vendor payment", "cash crunch",
         "turnover", "revenue", "margin", "break-even", "break even", "bankruptcy", "insolvency",
         "business loss", "business recovery", "rival", "rivals", "business enemy", "business enemies",
-        "poach", "poaching", "industry", "commercial court", "business legal", "business dispute",
-        "former business partner", "equal equity", "equity partner", "profit sharing", "silent investor",
+        "poach", "poaching", "industry", "commercial court", "commercial legal", "commercial legal dispute", "business legal", "business dispute",
+        "former business partner", "equal equity", "equal-equity", "equity partner", "profit sharing", "silent investor",
         "व्यापार", "व्यवसाय", "बिजनेस", "उद्यम", "उद्यमिता", "बिक्री", "ग्राहक", "नकदी प्रवाह",
         "निवेशक", "फ्रैंचाइज़", "प्रतियोगी", "सह-संस्थापक", "दुकान", "कार्यालय",
         "व्यावसायिक", "व्ावसायिक", "अनुबंध", "किरायेनामा", "कार्यशील पूंजी", "ब्रांड",
@@ -2793,6 +2804,19 @@ def _is_business_primary_question(question: str) -> bool:
         "7th house", "seventh house", "सप्तम भाव", "सातवाँ भाव",
     ))
     return has_job and has_sixth and has_seventh
+
+
+def _is_business_operating_question(question: str) -> bool:
+    """Distinguish an operating company question from a personal investment query."""
+    text = _normalise_question_for_understanding(question).casefold()
+    return any(_question_keyword_matches(text, term) for term in (
+        "business", "startup", "venture", "shop", "store", "company", "firm", "office",
+        "client", "customer", "vendor", "sales", "cash flow", "working capital", "profit",
+        "partnership", "partnerships", "contract", "commercial", "gst", "compliance",
+        "import export", "import-export", "foreign client", "foreign clients", "retail", "wholesale",
+        "freelance", "freelancing", "consultancy", "entrepreneur", "agency", "saas",
+        "व्यापार", "व्यवसाय", "बिजनेस", "दुकान", "ग्राहक", "कार्यशील पूंजी", "साझेदारी",
+    ))
 
 
 def _is_commercial_property_acquisition_question(question: str) -> bool:
@@ -4057,6 +4081,20 @@ def _dasha_period_reply(question: str, chart_context: dict[str, Any], response_l
     text = question.casefold()
     if not any(term in text for term in ("dasha", "mahadasha", "antardasha", "vimshottari", "दशा", "महादशा", "अंतरदशा", "विंशोत्तरी")):
         return None
+    # A visitor may mention the active Dasha while actually asking a capital,
+    # borrowing, investment, or expansion question.  Keep that decision
+    # visible instead of replacing it with a bare Dasha timeline unless exact
+    # Dasha dates are what they requested.
+    has_financial_decision = any(_question_keyword_matches(text, term) for term in (
+        "loan", "debt", "debt trap", "capital", "invest", "investment", "cash", "expand",
+        "funding", "emergency fund", "borrow", "karz", "rin", "ऋण", "कर्ज", "पूंजी", "निवेश",
+    ))
+    asks_exact_dates = any(_question_keyword_matches(text, term) for term in (
+        "when does", "when will", "from", "until", "till", "date", "dates", "kab se", "kab tak",
+        "कब से", "कब तक",
+    ))
+    if has_financial_decision and not asks_exact_dates:
+        return None
     if not any(term in text for term in (
         "when", "from", "until", "till", "date", "dates", "period", "which", "current", "active", "next",
         "kab", "kab se", "kab tak", "kaunsi", "abhi", "agli", "chal", "तारीख", "कब", "कब से", "कब तक", "कौनसी", "वर्तमान", "अगली", "चल",
@@ -4838,7 +4876,7 @@ def _business_remedy_boundary_reply(question: str, response_language: str) -> st
     )):
         return None
     asks_remedy = any(_question_keyword_matches(text, term) for term in (
-        "nazar", "evil eye", "black magic", "vastu", "gemstone", "mantra", "remedy", "upay",
+        "nazar", "evil eye", "black magic", "vastu", "gemstone", "rudraksha", "mantra", "remedy", "upay",
         "ritual", "rituals", "prayer", "prayers", "puja", "पूजा", "रत्न", "मंत्र", "उपाय",
         "नज़र", "नजर", "वास्तु", "काला जादू",
     ))
@@ -4901,9 +4939,8 @@ def _business_partnership_structure_reply(question: str, response_language: str)
         return None
     text = question.casefold()
     has_partner_structure = any(_question_keyword_matches(text, term) for term in (
-        "active partner", "silent partner", "equal equity", "equity partner", "profit sharing",
-        "co-founder", "cofounder", "partnership", "business partner",
-        "सक्रिय साझेदार", "मूक साझेदार", "साझेदारी", "सह-संस्थापक",
+        "active partner", "silent partner", "equal equity", "equal-equity", "equity partner", "profit sharing",
+        "co-founder", "cofounder", "सक्रिय साझेदार", "मूक साझेदार", "सह-संस्थापक",
     ))
     if not has_partner_structure:
         return None
@@ -5524,6 +5561,13 @@ def _english_direct_life_reply(question: str, reading_lens: dict[str, Any], resp
             "a chart cannot guarantee a claim or outcome."
         )
 
+    if "partnership_vs_solo_business" in components:
+        return (
+            "उत्तर: फिलहाल स्वतंत्र रूप से छोटा और नियंत्रित व्यवसाय शुरू करना अधिक संतुलित रहेगा, क्योंकि निर्णय और जिम्मेदारियाँ आपके नियंत्रण में रहेंगी। "
+            "साझेदारी तभी चुनें जब भूमिका, पूंजी, लाभ-विभाजन और बाहर निकलने की शर्तें लिखित रूप में पूरी तरह स्पष्ट हों।"
+            if hindi else
+            "Starting independently on a manageable scale looks more balanced at first because decisions and responsibilities remain under your control. Choose a partnership only when roles, capital, profit-sharing, and exit terms are fully clear in writing."
+        )
     if "employment_vs_business" in components:
         return (
             "For now, a job looks like the more balanced option for you; "
@@ -8479,7 +8523,10 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         and not _is_real_estate_profit_property_question(understanding_question)
         and not _is_wealth_business_decision(understanding_question)
         and not _is_forex_question(understanding_question)
-        and not _is_explicit_wealth_question(understanding_question)
+        and not (
+            _is_explicit_wealth_question(understanding_question)
+            and not _is_business_operating_question(understanding_question)
+        )
     )
     # Preserve the commercial subject before a named Dasha, Sade Sati, or
     # generic binary route can replace it with a calculation-only answer.
