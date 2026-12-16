@@ -2212,6 +2212,22 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
         "spouse", "life partner", "jeevansathi", "jeewansathi", "husband", "wife",
         "पति", "पत्नी", "जीवनसाथी",
     ))
+    # Personal-finance subjects can naturally contain business words (capital,
+    # trading, or investing), but the visitor is asking about money exposure
+    # rather than operating a company.  Resolve these narrow, explicit signals
+    # before the broad business route below.  This also prevents ``forex`` and
+    # inherited-wealth questions from being captured by ``trading`` or other
+    # career vocabulary.
+    if (
+        _is_explicit_wealth_question(question)
+        or _is_wealth_business_decision(question)
+        or _is_forex_question(question)
+        or _is_real_estate_investment_question(question)
+        or any(_question_keyword_matches(lowered, term) for term in (
+            "lakshmi yog", "लक्ष्मी योग", "dhan bhav", "labh bhav", "धन भाव", "लाभ भाव",
+        ))
+    ):
+        return "wealth"
     if (
         (_is_business_primary_question(question) or _is_job_vs_business_question(question))
         and not spouse_context
@@ -2219,12 +2235,6 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
         and not _is_property_savings_priority_question(question)
         and not _is_commercial_property_acquisition_question(question)
         and not _is_real_estate_profit_property_question(question)
-        and not _is_wealth_business_decision(question)
-        and not _is_forex_question(question)
-        and not _is_explicit_wealth_question(question)
-        and not any(_question_keyword_matches(lowered, term) for term in (
-            "dhan bhav", "labh bhav", "धन भाव", "लाभ भाव",
-        ))
     ):
         return "career"
     # ``entrepreneurial yoga`` is about business aptitude, not physical yoga
