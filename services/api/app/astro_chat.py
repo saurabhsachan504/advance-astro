@@ -2737,6 +2737,19 @@ def _is_business_primary_question(question: str) -> bool:
         "vendor", "vendors", "business asset", "business assets", "gst", "compliance", "tax notice",
         "brand authority", "market share", "staff", "manager", "business model", "side project",
         "freelancing", "consultant", "consulting", "recurring revenue", "b2b", "b2c",
+        # Operating-risk words are business context when a visitor omits the
+        # literal word ``business``.  They must not be mistaken for a health,
+        # relationship, or generic legal reading merely because houses or
+        # planets are also mentioned.
+        "entrepreneurship", "self employment", "self-employment", "own work", "consultancy",
+        "service sector", "product business", "products business", "goods business",
+        "manufacturing", "production", "wholesale", "retail", "distributor", "dealership",
+        "warehouse", "inventory", "supply chain", "purchase order", "invoice", "receivable",
+        "stuck payment", "pending payment", "client payment", "vendor payment", "cash crunch",
+        "turnover", "revenue", "margin", "break-even", "break even", "bankruptcy", "insolvency",
+        "business loss", "business recovery", "rival", "rivals", "business enemy", "business enemies",
+        "poach", "poaching", "industry", "commercial court", "business legal", "business dispute",
+        "former business partner", "equal equity", "equity partner", "profit sharing", "silent investor",
         "व्यापार", "व्यवसाय", "बिजनेस", "उद्यम", "उद्यमिता", "बिक्री", "ग्राहक", "नकदी प्रवाह",
         "निवेशक", "फ्रैंचाइज़", "प्रतियोगी", "सह-संस्थापक", "दुकान", "कार्यालय",
         "व्यावसायिक", "व्ावसायिक", "अनुबंध", "किरायेनामा", "कार्यशील पूंजी", "ब्रांड",
@@ -4738,6 +4751,16 @@ def _is_job_vs_business_question(question: str) -> bool:
         "entrepreneur", "entrepreneurial", "independent business", "own business", "my own business",
         "apna business", "स्वतंत्र व्यवसाय", "अपना व्यवसाय", "अपना बिजनेस",
     ))
+    # People often contrast independent work with a conventional business
+    # without using the word ``job``: consultancy versus a full-scale
+    # venture, product business versus services, or self-employment versus
+    # working under a boss.  They still need a comparison answer rather than
+    # a generic business recap.
+    has_independent_work = any(term in text for term in (
+        "self-employment", "self employment", "self employed", "consultancy", "consultant",
+        "freelance", "freelancing", "independent work", "own work", "solo",
+        "service sector", "service business", "product business", "goods business",
+    ))
     comparison = any(term in text for term in ("better", "ya", "or", "vs", "या", "बनाम"))
     full_time_switch = any(term in text for term in (
         "job chhod", "job छोड़", "job chhod kar", "leave my job", "quit my job",
@@ -4746,6 +4769,8 @@ def _is_job_vs_business_question(question: str) -> bool:
     ))
     if has_job and has_business and (comparison or full_time_switch):
         return True
+    if has_business and has_independent_work and comparison:
+        return True
     # Some visitors phrase the traditional sixth-house (employment) versus
     # seventh-house (independent dealings) comparison without writing the
     # word "business". Treat that as the same decision contract.
@@ -4753,7 +4778,7 @@ def _is_job_vs_business_question(question: str) -> bool:
         ("6th house", "sixth house", "षष्ठ भाव", "छठा भाव"),
         ("7th house", "seventh house", "सप्तम भाव", "सातवाँ भाव"),
     ))
-    return has_job and house_comparison
+    return (has_job or has_business) and house_comparison
 
 
 def _is_business_transition_timing_question(question: str) -> bool:
@@ -4867,6 +4892,56 @@ def _business_subject_reply(question: str, response_language: str) -> str | None
     return (
         "For business and career, steady experience, clear planning, and controlled risk look more balanced. "
         "Before launching, investing, partnering, or expanding, review demand, cash flow, costs, written terms, and your available capacity."
+    )
+
+
+def _business_partnership_structure_reply(question: str, response_language: str) -> str | None:
+    """Preserve the commercial choice in active/silent/equity-partner questions."""
+    if not _is_business_primary_question(question):
+        return None
+    text = question.casefold()
+    has_partner_structure = any(_question_keyword_matches(text, term) for term in (
+        "active partner", "silent partner", "equal equity", "equity partner", "profit sharing",
+        "co-founder", "cofounder", "partnership", "business partner",
+        "सक्रिय साझेदार", "मूक साझेदार", "साझेदारी", "सह-संस्थापक",
+    ))
+    if not has_partner_structure:
+        return None
+    if response_language.startswith("Hindi"):
+        return (
+            "उत्तर: व्यवसायिक साझेदारी में सक्रिय या निष्क्रिय साझेदार चुनने से पहले भूमिका, पूंजी, "
+            "निर्णय-अधिकार, लाभ-विभाजन और बाहर निकलने की शर्तें लिखित रूप में स्पष्ट रखना अधिक संतुलित रहेगा। "
+            "सक्रिय साझेदार तभी चुनें जब काम की जिम्मेदारी और जवाबदेही बराबर स्पष्ट हो; केवल भरोसे पर व्यवस्था न रखें।"
+        )
+    return (
+        "For a business partnership, choose an active or silent partner only after roles, capital, decision rights, "
+        "profit-sharing, and exit terms are clear in writing. An active partner is more suitable when day-to-day accountability is explicitly shared, not assumed."
+    )
+
+
+def _business_asset_priority_reply(question: str, response_language: str) -> str | None:
+    """Answer asset-versus-operating-capital decisions without property-route drift."""
+    if not _is_business_primary_question(question):
+        return None
+    text = question.casefold()
+    has_asset = any(_question_keyword_matches(text, term) for term in (
+        "car", "vehicle", "bike", "house", "home", "property", "office", "shop", "equipment",
+        "गाड़ी", "वाहन", "घर", "संपत्ति", "कार्यालय", "दुकान",
+    ))
+    has_operating_money = any(_question_keyword_matches(text, term) for term in (
+        "working capital", "cash flow", "cash reserve", "cash crunch", "operating buffer", "liquidity",
+        "down payment", "capital investment", "funding", "inventory", "कार्यशील पूंजी", "नकदी प्रवाह",
+    ))
+    if not (has_asset and has_operating_money):
+        return None
+    if response_language.startswith("Hindi"):
+        return (
+            "उत्तर: व्यवसाय के लिए पहले कार्यशील पूंजी, नकदी-प्रवाह और आपात भंडार सुरक्षित रखना अधिक संतुलित रहेगा। "
+            "वाहन, संपत्ति या उपकरण पर खर्च तभी करें जब उससे संचालन, ग्राहकों या आय में स्पष्ट लाभ हो और उससे नियमित खर्च तथा विस्तार-योजना पर दबाव न पड़े।"
+        )
+    return (
+        "For a business decision, protect working capital, cash flow, and an emergency operating buffer first. "
+        "Buy a vehicle, property, or equipment only when it clearly improves operations or revenue and does not weaken regular expenses or expansion plans."
     )
 
 
@@ -8420,11 +8495,12 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     )
     business_subject_reply = (
         _business_subject_reply(understanding_question, response_language)
+        # A house, planet, cash-flow, or legal keyword can make the broad
+        # semantic plan look multi-domain.  That must not permit a health,
+        # family, property, or relationship fallback to replace an otherwise
+        # clear commercial question.  Explicit decision contracts above still
+        # win because ``business_contract_reply`` is ordered before this one.
         if business_first_context
-        and not requires_compositional_reply
-        and not {"partnership_vs_solo_business", "family_business_vs_independent"}.intersection(
-            _question_intent_components(understanding_question)
-        )
         else None
     )
     # For a dated job-to-business transition, the visitor needs the business
@@ -8449,6 +8525,12 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     relationship_layer_reply = _relationship_technical_layer_reply(understanding_question, response_language)
     business_remedy_reply = _business_remedy_boundary_reply(understanding_question, response_language)
     business_layer_reply = _business_technical_layer_reply(understanding_question, response_language)
+    business_partnership_structure_reply = _business_partnership_structure_reply(
+        understanding_question, response_language,
+    )
+    business_asset_priority_reply = _business_asset_priority_reply(
+        understanding_question, response_language,
+    )
     rahu_kaal_reply = await _rahu_kaal_reply(request, response_language, history)
     direct_answer = (
         functional_planet_reply
@@ -8459,6 +8541,8 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         or relationship_layer_reply
         or business_remedy_reply
         or business_layer_reply
+        or business_partnership_structure_reply
+        or business_asset_priority_reply
         or muhurat_guidance
         or business_contract_reply
         or business_subject_reply
@@ -8539,6 +8623,10 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         direct_answer = business_remedy_reply
     elif business_layer_reply is not None:
         direct_answer = business_layer_reply
+    elif business_partnership_structure_reply is not None:
+        direct_answer = business_partnership_structure_reply
+    elif business_asset_priority_reply is not None:
+        direct_answer = business_asset_priority_reply
     elif business_first_context and business_subject_reply is not None:
         # A generic specialist helper can recognise a house, planet, or
         # relationship word inside a commercial question.  Once the question

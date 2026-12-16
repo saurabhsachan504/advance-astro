@@ -3056,3 +3056,29 @@ def test_business_context_beats_dasha_saturn_and_house_keyword_drift():
         sade_sati_question,
     )
     assert preserved.endswith("Calculated window.")
+
+
+def test_business_suite_expanded_decisions_keep_their_operating_subject():
+    """Regression coverage for broader business-suite phrasing.
+
+    These forms previously drifted to health, relationship, or property
+    templates because their commercial intent was carried by an operating
+    term rather than a simple ``business`` keyword.
+    """
+    consultancy = "Can I succeed in self-employment or consultancy even if full-scale business is risky?"
+    house_comparison = "My 6th house is strong but my 7th house is weak; is business risky for me?"
+    partnership = "Should I bring in an active partner or a silent partner with equal equity?"
+    asset_priority = "Should I buy a car for my business image or preserve working capital first?"
+    commercial_legal = "Could a commercial court dispute harm my company?"
+
+    assert astro_chat._is_business_primary_question(consultancy)
+    assert astro_chat._is_job_vs_business_question(consultancy)
+    assert "employment_vs_business" in astro_chat._question_intent_components(consultancy)
+    assert astro_chat._is_business_primary_question(house_comparison)
+    assert astro_chat._is_job_vs_business_question(house_comparison)
+    assert astro_chat._is_business_primary_question(commercial_legal)
+
+    structure_reply = astro_chat._business_partnership_structure_reply(partnership, "English")
+    asset_reply = astro_chat._business_asset_priority_reply(asset_priority, "English")
+    assert structure_reply is not None and "active or silent partner" in structure_reply
+    assert asset_reply is not None and "working capital" in asset_reply
