@@ -953,15 +953,18 @@ def _question_intent_components(question: str) -> tuple[str, ...]:
         term in text for term in ("alag", "independent", "apna kaam", "own business")
     ):
         components.append("family_business_vs_independent")
-    partnership_vs_solo = (
-        any(_question_keyword_matches(text, term) for term in (
-            "partnership", "partnerships", "business partner", "business partnership",
-            "sajhedar", "sajhedari", "solo business", "solo",
-        ))
-        and any(_question_keyword_matches(text, term) for term in (
-            "akela", "solo", "alone", "independent", "khud", "apna", "own business",
-        ))
-    )
+    # Keep this deliberately phrase-based. ``solo`` and ``partnership`` are
+    # complete, unambiguous words here; using the general matcher for both
+    # made this comparison vulnerable to normalisation of short input.
+    has_partnership = any(term in text for term in (
+        "partnership", "business partner", "business partnership",
+        "sajhedar", "sajhedari", "साझेदार", "साझेदारी",
+    ))
+    has_solo = any(term in text for term in (
+        "solo", "solo business", "akela", "alone", "independent", "khud",
+        "apna", "own business", "स्वतंत्र", "अकेले", "अपना व्यवसाय",
+    ))
+    partnership_vs_solo = has_partnership and has_solo
     if partnership_vs_solo:
         components.append("partnership_vs_solo_business")
         # This is also a livelihood-versus-independent-enterprise decision in
@@ -2734,7 +2737,7 @@ def _is_legal_subject_question(question: str) -> bool:
 def _is_business_primary_question(question: str) -> bool:
     text = question.casefold()
     markers = (
-        "business", "startup", "venture", "entrepreneur", "entrepreneurial", "self-employed",
+        "business", "startup", "venture", "entrepreneur", "entrepreneurs", "entrepreneurial", "self-employed",
         "self employed", "freelance", "vyapar", "family business", "construction business",
         "sales", "customer", "client", "cash flow", "profit", "funding", "investor", "franchise",
         "competitor", "co-founder", "cofounder", "partnership", "partnerships", "business partnership", "active partner",
@@ -2747,7 +2750,7 @@ def _is_business_primary_question(question: str) -> bool:
         "foreign llc", "foreign company", "commercial contract", "commercial dispute", "working capital",
         "vendor", "vendors", "business asset", "business assets", "gst", "compliance", "tax notice",
         "brand authority", "market share", "staff", "manager", "business model", "side project",
-        "freelancing", "consultant", "consulting", "recurring revenue", "b2b", "b2c",
+        "freelancing", "freelance consultant", "independent consultant", "consultant", "consulting", "recurring revenue", "b2b", "b2c",
         # Operating-risk words are business context when a visitor omits the
         # literal word ``business``.  They must not be mistaken for a health,
         # relationship, or generic legal reading merely because houses or
@@ -2761,6 +2764,9 @@ def _is_business_primary_question(question: str) -> bool:
         "business loss", "business recovery", "rival", "rivals", "business enemy", "business enemies",
         "poach", "poaching", "industry", "commercial court", "commercial legal", "commercial legal dispute", "business legal", "business dispute",
         "former business partner", "equal equity", "equal-equity", "equity partner", "profit sharing", "silent investor",
+        "personal brand", "authority in my industry", "market", "dukaan", "grahak", "udhar", "payments",
+        "payment recovery", "remaining capital", "business capital", "competition", "legal disputes",
+        "foreign clients", "customer payments", "bank loan", "debt trap",
         "व्यापार", "व्यवसाय", "बिजनेस", "उद्यम", "उद्यमिता", "बिक्री", "ग्राहक", "नकदी प्रवाह",
         "निवेशक", "फ्रैंचाइज़", "प्रतियोगी", "सह-संस्थापक", "दुकान", "कार्यालय",
         "व्यावसायिक", "व्ावसायिक", "अनुबंध", "किरायेनामा", "कार्यशील पूंजी", "ब्रांड",
@@ -2791,6 +2797,15 @@ def _is_business_primary_question(question: str) -> bool:
     ))
     if has_launch and has_commercial_launch_subject:
         return True
+    # A career-house/transit comparison about growth is a business/career
+    # planning question even where the visitor has omitted the word business.
+    has_tenth_house = any(_question_keyword_matches(text, term) for term in ("10th house", "tenth house", "दशम भाव"))
+    has_timing_layer = any(_question_keyword_matches(text, term) for term in (
+        "transit", "gochar", "dasha", "mahadasha", "antardasha", "jupiter", "saturn", "गोचर", "दशा",
+    ))
+    has_growth = any(_question_keyword_matches(text, term) for term in ("growth", "business growth", "career growth", "तरक्की", "विकास"))
+    if has_tenth_house and has_timing_layer and has_growth:
+        return True
     # A six-house versus seven-house comparison framed around a job is a
     # common shorthand for employment versus independent work. It should not
     # drift into a health or marriage reply when "business" is omitted.
@@ -2814,7 +2829,9 @@ def _is_business_operating_question(question: str) -> bool:
         "client", "customer", "vendor", "sales", "cash flow", "working capital", "profit",
         "partnership", "partnerships", "contract", "commercial", "gst", "compliance",
         "import export", "import-export", "foreign client", "foreign clients", "retail", "wholesale",
-        "freelance", "freelancing", "consultancy", "entrepreneur", "agency", "saas",
+        "freelance", "freelancing", "independent consultant", "consultancy", "entrepreneur", "entrepreneurs", "agency", "saas",
+        "market", "dukaan", "grahak", "udhar", "payments", "payment recovery", "remaining capital",
+        "business capital", "personal brand", "foreign clients", "bank loan", "debt trap",
         "व्यापार", "व्यवसाय", "बिजनेस", "दुकान", "ग्राहक", "कार्यशील पूंजी", "साझेदारी",
     ))
 
@@ -4967,7 +4984,8 @@ def _business_asset_priority_reply(question: str, response_language: str) -> str
     ))
     has_operating_money = any(_question_keyword_matches(text, term) for term in (
         "working capital", "cash flow", "cash reserve", "cash crunch", "operating buffer", "liquidity",
-        "down payment", "capital investment", "funding", "inventory", "कार्यशील पूंजी", "नकदी प्रवाह",
+        "down payment", "capital investment", "funding", "inventory", "savings", "expand business",
+        "business expansion", "कार्यशील पूंजी", "नकदी प्रवाह", "बचत", "विस्तार",
     ))
     if not (has_asset and has_operating_money):
         return None
@@ -4979,6 +4997,79 @@ def _business_asset_priority_reply(question: str, response_language: str) -> str
     return (
         "For a business decision, protect working capital, cash flow, and an emergency operating buffer first. "
         "Buy a vehicle, property, or equipment only when it clearly improves operations or revenue and does not weaken regular expenses or expansion plans."
+    )
+
+
+def _business_financial_safety_reply(question: str, response_language: str) -> str | None:
+    """Keep commercial cash, debt, payment, and capital questions out of generic wealth replies."""
+    text = _normalise_question_for_understanding(question).casefold()
+    finance_markers = (
+        "loan", "debt", "debt trap", "capital", "cash", "payment", "payments", "receivable",
+        "vendor", "client", "udhar", "loss", "financial gain", "profit", "investment", "funding",
+        "ऋण", "कर्ज", "पूंजी", "नकदी", "भुगतान", "उधार", "हानि", "लाभ", "निवेश",
+    )
+    if not any(_question_keyword_matches(text, marker) for marker in finance_markers):
+        return None
+    commercial_context = _is_business_primary_question(question) or any(
+        _question_keyword_matches(text, marker) for marker in (
+            "6th house", "12th house", "market", "mahadasha", "antardasha", "dasha", "transit",
+            "गोचर", "महादशा", "अंतरदशा", "षष्ठ भाव", "द्वादश भाव",
+        )
+    )
+    if not commercial_context:
+        return None
+    payment_issue = any(_question_keyword_matches(text, marker) for marker in (
+        "payment", "payments", "receivable", "vendor", "client", "udhar", "recovery", "भुगतान", "उधार", "वसूली",
+    ))
+    debt_issue = any(_question_keyword_matches(text, marker) for marker in ("loan", "debt", "ऋण", "कर्ज"))
+    if response_language.startswith("Hindi"):
+        if payment_issue:
+            return (
+                "उत्तर: व्यवसाय में अटके भुगतान या उधार की वसूली की निश्चित तारीख कुंडली से नहीं बताई जा सकती। "
+                "लिखित बिल, भुगतान-शर्तें, नियमित फॉलो-अप और जरूरत पड़ने पर योग्य लेखाकार या कानूनी सलाह से नकदी-प्रवाह सुरक्षित रखें।"
+            )
+        if debt_issue:
+            return (
+                "उत्तर: व्यवसायिक ऋण या कर्ज़ के जाल का निश्चित परिणाम कुंडली से नहीं बताया जा सकता। "
+                "किस्त, ब्याज, नकदी-प्रवाह और आपात भंडार का वास्तविक आकलन करें; नया कर्ज़ तभी लें जब चुकौती-क्षमता स्पष्ट हो।"
+            )
+        return (
+            "उत्तर: व्यवसाय या वित्तीय योजना में बड़े लाभ की गारंटी के बजाय पूंजी की सुरक्षा, खर्च-नियंत्रण और चरणबद्ध वृद्धि को प्राथमिकता देना अधिक संतुलित रहेगा। "
+            "निवेश या विस्तार से पहले नकदी-प्रवाह, जोखिम और बचत-भंडार की व्यावहारिक समीक्षा करें।"
+        )
+    if payment_issue:
+        return (
+            "A chart cannot promise an exact recovery date for business payments or credit. "
+            "Protect cash flow with written invoices and payment terms, regular follow-up, and qualified accounting or legal advice where needed."
+        )
+    if debt_issue:
+        return (
+            "A chart cannot guarantee that a business loan will avoid a debt trap. "
+            "Review instalments, interest, cash flow, and an emergency buffer, and take new debt only when repayment capacity is clear."
+        )
+    return (
+        "For business or financial plans, do not rely on a promised windfall; protect capital, control costs, and grow in measured stages. "
+        "Review cash flow, risk, and savings reserves before an investment or expansion."
+    )
+
+
+def _work_remedy_boundary_reply(question: str, response_language: str) -> str | None:
+    """Handle Budh/Mercury remedy questions without prescribing gemstones."""
+    text = _normalise_question_for_understanding(question).casefold()
+    has_mercury = any(_question_keyword_matches(text, marker) for marker in ("budh", "mercury", "बुध"))
+    has_remedy = any(_question_keyword_matches(text, marker) for marker in (
+        "gemstone", "diamond", "pukhraj", "yellow sapphire", "remedy", "upay", "mantra", "रत्न", "उपाय", "मंत्र",
+    ))
+    if not (has_mercury and has_remedy):
+        return None
+    if response_language.startswith("Hindi"):
+        return (
+            "उत्तर: बुध से जुड़े करियर, संवाद या व्यवसायिक विषय के लिए मैं रत्न, मंत्र या उपाय को निश्चित लाभ की गारंटी की तरह नहीं बता सकता। "
+            "काम में स्पष्ट संवाद, सही रिकॉर्ड, कौशल और व्यावहारिक योजना को प्राथमिकता देना अधिक उपयोगी रहेगा।"
+        )
+    return (
+        "For Mercury-related career, communication, or business concerns, I cannot prescribe a gemstone, mantra, or remedy as a guaranteed benefit. "
+        "Prioritise clear communication, accurate records, skills, and practical planning instead."
     )
 
 
@@ -6016,6 +6107,13 @@ def _contract_safe_life_reply(
         primary_domain = focus_to_domain.get(str(reading_lens.get("focus") or ""), "")
     hindi = response_language.startswith("Hindi")
 
+    if "partnership_vs_solo_business" in components:
+        return (
+            "उत्तर: शुरुआत में स्वतंत्र और नियंत्रित व्यवसाय अधिक संतुलित रहेगा, क्योंकि निर्णय और जिम्मेदारियाँ आपके नियंत्रण में रहेंगी। "
+            "साझेदारी तभी चुनें जब भूमिका, पूंजी, लाभ-वितरण और बाहर निकलने की शर्तें लिखित रूप में पूरी तरह स्पष्ट हों।"
+            if hindi else
+            "Starting independently on a manageable scale looks more balanced at first because decisions and responsibilities remain under your control. Choose a partnership only when roles, capital, profit-sharing, and exit terms are fully clear in writing."
+        )
     if "employment_vs_business" in components:
         return (
             "उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, फिलहाल नौकरी को प्राथमिकता देना अधिक संतुलित रहेगा। "
@@ -8578,6 +8676,10 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     business_asset_priority_reply = _business_asset_priority_reply(
         understanding_question, response_language,
     )
+    business_financial_safety_reply = _business_financial_safety_reply(
+        understanding_question, response_language,
+    )
+    work_remedy_reply = _work_remedy_boundary_reply(understanding_question, response_language)
     rahu_kaal_reply = await _rahu_kaal_reply(request, response_language, history)
     direct_answer = (
         functional_planet_reply
@@ -8590,6 +8692,8 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         or business_layer_reply
         or business_partnership_structure_reply
         or business_asset_priority_reply
+        or business_financial_safety_reply
+        or work_remedy_reply
         or muhurat_guidance
         or business_contract_reply
         or business_subject_reply

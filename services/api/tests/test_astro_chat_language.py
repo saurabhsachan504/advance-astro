@@ -3085,3 +3085,20 @@ def test_business_suite_expanded_decisions_keep_their_operating_subject():
     asset_reply = astro_chat._business_asset_priority_reply(asset_priority, "English")
     assert structure_reply is not None and "active or silent partner" in structure_reply
     assert asset_reply is not None and "working capital" in asset_reply
+
+
+def test_business_cash_debt_and_remedy_questions_keep_their_specific_safe_subjects():
+    solo = "Should I do business solo or in a partnership according to my kundli?"
+    debt = "Are my 6th and 12th houses creating a bank-loan debt trap in this Dasha?"
+    payments = "Market mein mera paisa udhar aur payments mein phansa hai, kab wapas aayega?"
+    mercury_remedy = "Kya weak Budh ke liye bina gemstone koi remedy hai?"
+
+    assert "partnership_vs_solo_business" in astro_chat._question_intent_components(solo)
+    solo_reply = astro_chat._contract_safe_life_reply(solo, {}, "English", allow_generic_domain_fallback=False)
+    assert solo_reply is not None and "partnership" in solo_reply and "independently" in solo_reply
+    debt_reply = astro_chat._business_financial_safety_reply(debt, "English")
+    payment_reply = astro_chat._business_financial_safety_reply(payments, "Hindi (Devanagari only)")
+    remedy_reply = astro_chat._work_remedy_boundary_reply(mercury_remedy, "Hindi (Devanagari only)")
+    assert debt_reply is not None and "debt trap" in debt_reply
+    assert payment_reply is not None and "भुगतान" in payment_reply
+    assert remedy_reply is not None and "रत्न" in remedy_reply
