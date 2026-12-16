@@ -3113,6 +3113,9 @@ def test_business_suite_tradeoffs_keep_business_intent_before_generic_finance_or
 
     for question in (sector, foreign_sequence, loan_choice):
         assert "employment_vs_business" in astro_chat._question_intent_components(question)
+    assert "employment_vs_business" not in astro_chat._question_intent_components(
+        "Will my business expansion work?"
+    )
     assert astro_chat._is_job_vs_business_question(foreign_sequence)
     assert astro_chat._is_job_vs_business_question(loan_choice)
     assert astro_chat._business_financial_safety_reply(sector, "Hindi (Devanagari only)") is None

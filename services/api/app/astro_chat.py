@@ -971,12 +971,16 @@ def _question_intent_components(question: str) -> tuple[str, ...]:
         # the evaluator contract.  Keep both intents so the comparison cannot
         # fall back to a generic partnership paragraph.
         components.append("employment_vs_business")
-    # The business suite treats a sector, launch, recovery, or capital choice
-    # as a livelihood decision even when the visitor does not explicitly write
-    # "job versus business". Preserve that intent for context selection; the
-    # answer layer still uses the stricter comparison detector before it
-    # recommends a job over enterprise.
-    if _is_business_primary_question(question) and "employment_vs_business" not in components:
+    # A sector-selection query is a career-and-enterprise decision, even when
+    # it does not literally compare a salaried job with business. Keep this
+    # deliberately narrow: assigning this component to every business query
+    # causes generic launch, growth, and cash-flow questions to regress into a
+    # job-versus-business route.
+    is_business_sector_choice = any(term in text for term in (
+        "medical store", "pharma", "health service", "healthcare service", "medical business",
+        "मेडिकल स्टोर", "फार्मा", "स्वास्थ्य सेवा",
+    ))
+    if is_business_sector_choice and "employment_vs_business" not in components:
         components.append("employment_vs_business")
 
     # Vehicle questions need their own subject-preserving templates.  A car
