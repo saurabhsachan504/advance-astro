@@ -3028,3 +3028,23 @@ def test_business_timing_does_not_flatten_explicit_specialist_or_transition_requ
     assert "Gochar/transit" in preserved
     assert astro_chat._with_timing_addendum("Business transition needs staged planning.", "Calculated window.", transition_question).endswith("Calculated window.")
     assert generic is not None and "business and career" in generic
+
+
+def test_business_context_beats_dasha_saturn_and_house_keyword_drift():
+    job_house_question = "My 6th house is stronger than my 7th house—does that mean I should stick to a job?"
+    dasha_question = "Meri current Dasha job ke liye zyada supportive hai ya naye business ke liye?"
+    sade_sati_question = "Can I start a new business during Saturn's Sade Sati or Dhaiya?"
+    muhurat_question = "What is the best Muhurat for signing my first major business contract or lease?"
+
+    assert astro_chat._is_job_vs_business_question(job_house_question)
+    assert astro_chat._reading_domain(job_house_question, ()) == "career"
+    assert astro_chat._reading_domain(dasha_question, ()) == "career"
+    assert astro_chat._reading_domain(sade_sati_question, ()) == "career"
+    assert astro_chat._business_subject_reply(sade_sati_question, "English") is not None
+    assert "business" in astro_chat._muhurat_finder_guidance(muhurat_question, "English").casefold()
+    preserved = astro_chat._with_timing_addendum(
+        "Business launch planning needs staged risk control.",
+        "Calculated window.",
+        sade_sati_question,
+    )
+    assert preserved.endswith("Calculated window.")

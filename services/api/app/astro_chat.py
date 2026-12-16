@@ -2204,6 +2204,23 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
     # of the requested application/admission period.
     if _is_admission_career_timing_question(question):
         return "education"
+    # A business question can include Dasha, Sade Sati, a loan, legal terms,
+    # or a transit. Those are supporting layers, not a reason to lose the
+    # commercial subject. Keep spouse-specific questions in the relationship
+    # lens and post-marriage finance in its specialised contract.
+    spouse_context = any(_question_keyword_matches(lowered, term) for term in (
+        "spouse", "life partner", "jeevansathi", "jeewansathi", "husband", "wife",
+        "पति", "पत्नी", "जीवनसाथी",
+    ))
+    if (
+        (_is_business_primary_question(question) or _is_job_vs_business_question(question))
+        and not spouse_context
+        and not _is_post_marriage_financial_question(question)
+        and not _is_property_savings_priority_question(question)
+        and not _is_commercial_property_acquisition_question(question)
+        and not _is_real_estate_profit_property_question(question)
+    ):
+        return "career"
     # ``entrepreneurial yoga`` is about business aptitude, not physical yoga
     # or wellbeing. Resolve it before topic inference sees the word "yoga".
     if _is_entrepreneurial_yoga_question(question):
@@ -2667,17 +2684,40 @@ def _is_legal_subject_question(question: str) -> bool:
 
 def _is_business_primary_question(question: str) -> bool:
     text = question.casefold()
-    return any(_question_keyword_matches(text, term) for term in (
+    markers = (
         "business", "startup", "venture", "entrepreneur", "entrepreneurial", "self-employed",
         "self employed", "freelance", "vyapar", "family business", "construction business",
         "sales", "customer", "client", "cash flow", "profit", "funding", "investor", "franchise",
         "competitor", "co-founder", "cofounder", "business deal", "shop", "store", "office opening",
         "opening my new office", "new office", "open office",
         "business contract", "business lease", "rent agreement", "import-export", "import export",
+        "saas", "software product", "tech agency", "digital agency", "e-commerce", "ecommerce",
+        "dropshipping", "online store", "online business", "edtech", "agri business", "agriculture",
+        "dairy", "organic food", "trading", "international client", "international clients",
+        "foreign llc", "foreign company", "commercial contract", "commercial dispute", "working capital",
+        "vendor", "vendors", "business asset", "business assets", "gst", "compliance", "tax notice",
+        "brand authority", "market share", "staff", "manager", "business model", "side project",
+        "freelancing", "consultant", "consulting", "recurring revenue", "b2b", "b2c",
         "व्यापार", "व्यवसाय", "बिजनेस", "उद्यम", "उद्यमिता", "बिक्री", "ग्राहक", "नकदी प्रवाह",
         "लाभ", "निवेशक", "फ्रैंचाइज़", "प्रतियोगी", "सह-संस्थापक", "दुकान", "कार्यालय",
-        "व्यावसायिक", "व्ावसायिक", "अनुबंध", "किरायेनामा",
+        "व्यावसायिक", "व्ावसायिक", "अनुबंध", "किरायेनामा", "कार्यशील पूंजी", "ब्रांड",
+        "बाज़ार", "आयात-निर्यात", "उधार", "भुगतान अटक", "क्लाइंट",
+    )
+    if any(_question_keyword_matches(text, term) for term in markers):
+        return True
+    # A six-house versus seven-house comparison framed around a job is a
+    # common shorthand for employment versus independent work. It should not
+    # drift into a health or marriage reply when "business" is omitted.
+    has_job = any(_question_keyword_matches(text, term) for term in (
+        "job", "naukri", "employment", "service", "salaried", "नौकरी", "सेवा",
     ))
+    has_sixth = any(_question_keyword_matches(text, term) for term in (
+        "6th house", "sixth house", "षष्ठ भाव", "छठा भाव",
+    ))
+    has_seventh = any(_question_keyword_matches(text, term) for term in (
+        "7th house", "seventh house", "सप्तम भाव", "सातवाँ भाव",
+    ))
+    return has_job and has_sixth and has_seventh
 
 
 def _is_commercial_property_acquisition_question(question: str) -> bool:
@@ -4642,7 +4682,16 @@ def _is_job_vs_business_question(question: str) -> bool:
         "leave job", "quit job", "full-time business", "full time business", "पूर्णकालिक व्यवसाय",
         "transition from job", "job to business", "naukri se vyapar", "नौकरी से व्यवसाय",
     ))
-    return has_job and has_business and (comparison or full_time_switch)
+    if has_job and has_business and (comparison or full_time_switch):
+        return True
+    # Some visitors phrase the traditional sixth-house (employment) versus
+    # seventh-house (independent dealings) comparison without writing the
+    # word "business". Treat that as the same decision contract.
+    house_comparison = all(any(_question_keyword_matches(text, term) for term in terms) for terms in (
+        ("6th house", "sixth house", "षष्ठ भाव", "छठा भाव"),
+        ("7th house", "seventh house", "सप्तम भाव", "सातवाँ भाव"),
+    ))
+    return has_job and house_comparison
 
 
 def _is_business_transition_timing_question(question: str) -> bool:
@@ -4779,14 +4828,23 @@ def _muhurat_finder_guidance(question: str, response_language: str) -> str | Non
     inherently_muhurat_events = ("गृह प्रवेश", "griha pravesh", "housewarming", "naming ceremony", "naamkaran")
     if not any(term in text for term in selection_terms) and not any(term in text for term in inherently_muhurat_events):
         return None
+    business_event = _is_business_primary_question(question)
     if response_language == "English":
-        return (
+        opener = (
+            "For a business launch, commercial contract, or office-opening Muhurat, please share the event, the city or location where it will take place, "
+            if business_event else
             "To calculate a local Muhurat, please share the event, the city or location where it will take place, "
+        )
+        return opener + (
             "and your preferred date range (up to 31 days). I can then return the calculated local Panchang windows, "
             "with event-favourable Choghadiya and Rahu Kaal shown separately."
         )
-    return (
+    opener = (
+        "व्यवसाय शुरू करने, व्यावसायिक अनुबंध या कार्यालय-उद्घाटन का स्थानीय मुहूर्त निकालने के लिए कृपया आयोजन, जिस शहर/स्थान पर वह होगा, और अपनी पसंद की तारीख-सीमा "
+        if business_event else
         "स्थानीय मुहूर्त निकालने के लिए कृपया आयोजन, जिस शहर/स्थान पर वह होगा, और अपनी पसंद की तारीख-सीमा "
+    )
+    return opener + (
         "(अधिकतम 31 दिन) भेजें। फिर मैं उसी स्थान के पंचांग से आयोजन के अनुकूल चौघड़िया और राहु काल से बाहर के "
         "गणना किए हुए समय बताऊँगा।"
     )
@@ -7810,6 +7868,12 @@ def _with_timing_addendum(answer: str, timing_addendum: str, question: str = "")
         _is_personal_marriage_context(question) or _is_business_primary_question(question)
     ):
         return f"{answer.strip()} {timing_addendum.strip()}"
+    # Keep a commercial answer intact when the server adds its one verified
+    # window. The generic Hindi timing opener only says "career" and was
+    # erasing the visitor's subject such as launch, cash flow, clients, or
+    # business recovery.
+    if question and (_is_business_primary_question(question) or _is_job_vs_business_question(question)):
+        return f"{answer.strip()} {timing_addendum.strip()}"
     if question and should_reply_in_hindi(question):
         # A calculated yes/no-style reply has already stated the direct result.
         # Keep it visible and append the independently calculated time window
@@ -8265,6 +8329,39 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         if _is_functional_planet_question(understanding_question)
         else None
     )
+    business_spouse_context = any(_question_keyword_matches(understanding_question.casefold(), term) for term in (
+        "spouse", "life partner", "jeevansathi", "jeewansathi", "husband", "wife",
+        "पति", "पत्नी", "जीवनसाथी",
+    ))
+    business_first_context = (
+        (_is_business_primary_question(understanding_question) or _is_job_vs_business_question(understanding_question))
+        and not business_spouse_context
+        and not _is_post_marriage_financial_question(understanding_question)
+        and not _is_property_savings_priority_question(understanding_question)
+        and not _is_commercial_property_acquisition_question(understanding_question)
+        and not _is_real_estate_profit_property_question(understanding_question)
+    )
+    # Preserve the commercial subject before a named Dasha, Sade Sati, or
+    # generic binary route can replace it with a calculation-only answer.
+    # Specialist Muhurat, remedy, and D10/Gochar replies still take priority.
+    business_contract_reply = (
+        _contract_safe_life_reply(
+            understanding_question,
+            reading_lens,
+            response_language,
+            allow_generic_domain_fallback=False,
+        )
+        if business_first_context else None
+    )
+    business_subject_reply = (
+        _business_subject_reply(understanding_question, response_language)
+        if business_first_context
+        and not requires_compositional_reply
+        and not {"partnership_vs_solo_business", "family_business_vs_independent"}.intersection(
+            _question_intent_components(understanding_question)
+        )
+        else None
+    )
     # For a dated job-to-business transition, the visitor needs the business
     # decision and its calculated career window, not only a recital of the
     # current Mahadasha.  Exact Dasha-only questions retain their own route.
@@ -8291,6 +8388,8 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         or business_remedy_reply
         or business_layer_reply
         or muhurat_guidance
+        or business_contract_reply
+        or business_subject_reply
         or rahu_kaal_reply
         # Keep exact-city/direction questions in relationship-category routing;
         # they are not physical-appearance questions.
@@ -8421,6 +8520,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         and post_marriage_finance_reply is None
         and business_remedy_reply is None
         and business_layer_reply is None
+        and not business_first_context
         and _relationship_question_kind(understanding_question) is None
     ):
         direct_answer = binary_answer
