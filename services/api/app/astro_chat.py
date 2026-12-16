@@ -3149,15 +3149,15 @@ def _is_education_first_question(question: str) -> bool:
         return False
     text = _normalise_question_for_understanding(question).casefold()
     academic_context = (
-        "stream", "subject", "academic", "degree", "major", "course", "college", "university",
-        "school", "exam", "board", "competitive", "entrance", "admission", "application",
+        "stream", "subject", "subjects", "academic", "degree", "major", "course", "college", "university",
+        "school", "exam", "exams", "exam stress", "board", "competitive", "entrance", "admission", "application",
         "scholarship", "student", "study", "higher studies", "master", "mba", "phd", "research",
         "certification", "certificate", "online learning", "backlog", "drop year", "education loan",
         "memory", "concentration", "focus", "revision", "syllabus", "d24", "siddhamsha",
         "ca", "bba", "mba", "mbbs", "llb", "mtech", "b.ed", "bed", "specialise", "specialize",
         "science, commerce", "commerce, or arts", "academic potential", "study abroad", "foreign university",
         "online course", "online learning", "skill development", "upskill", "upskilling",
-        "internship", "portfolio", "training", "diploma", "graduation", "semester", "marks", "grades",
+        "internship", "portfolio", "training", "diploma", "graduation", "semester", "marks", "grades", "natural strength",
         "topper", "gold medal", "practical", "viva",
         "पढ़ाई", "शिक्षा", "परीक्षा", "प्रवेश", "आवेदन", "छात्रवृत्ति", "विषय", "डिग्री",
         "कॉलेज", "विश्वविद्यालय", "उच्च शिक्षा", "स्नातकोत्तर", "एकाग्रता", "स्मरण", "पाठ्यक्रम",
@@ -3263,11 +3263,11 @@ def _education_subject_reply(question: str, response_language: str) -> str | Non
     has_business = any(_question_keyword_matches(text, marker) for marker in ("business", "startup", "venture", "व्यवसाय", "बिजनेस"))
     has_child = any(_question_keyword_matches(text, marker) for marker in ("child", "children", "bachcha", "bache", "बच्च", "संतान"))
     has_stress = any(_question_keyword_matches(text, marker) for marker in (
-        "memory", "forget", "concentration", "focus", "distraction", "stress", "anxiety", "exam hall",
+        "memory", "forget", "concentration", "focus", "distraction", "stress", "anxiety", "exam hall", "emotional calm", "mental calm",
         "याद", "स्मरण", "एकाग्र", "ध्यान", "तनाव", "भूल",
     ))
     has_exam = any(_question_keyword_matches(text, marker) for marker in (
-        "exam", "board", "competitive", "entrance", "neet", "jee", "upsc", "gate", "cat", "ca", "net", "ctet", "परीक्षा",
+        "exam", "exams", "final exam", "final exams", "board", "competitive", "entrance", "neet", "jee", "upsc", "gate", "cat", "ca", "net", "ctet", "परीक्षा",
     ))
     has_higher = any(_question_keyword_matches(text, marker) for marker in (
         "master", "mba", "phd", "higher studies", "postgraduate", "research", "mtech", "उच्च शिक्षा", "मास्टर्स", "पीएचडी",
@@ -9205,7 +9205,11 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     # The calculated Dasha reply already carries its Mahadasha, Antardasha,
     # and next-period dates.  A domain-level event window would be unrelated
     # and can only make a correct timeline look contradictory.
-    if dasha_reply is not None and not _is_personal_marriage_context(understanding_question):
+    if (
+        dasha_reply is not None
+        and education_layer_reply is None
+        and not _is_personal_marriage_context(understanding_question)
+    ):
         timing_addendum = ""
     # A multi-domain reading or decision does not implicitly ask for one
     # domain's date window. Keep timing only when the visitor actually asks

@@ -3072,6 +3072,18 @@ def test_education_suite_field_adjustment_and_three_way_questions_stay_academic(
     assert priority_reply is not None and "education" in priority_reply and "job" in priority_reply and "business" in priority_reply
 
 
+def test_education_plural_subjects_and_exams_keep_direct_academic_routes():
+    subjects_question = "Kaunse subjects meri natural strength hain jinmein main aasani se top kar sakta hoon?"
+    gochar_question = "Kya 2027 ke final exams ke liye mere grah aur gochar supportive hain?"
+    emotional_calm_question = "My Mercury is strong, yet my Moon is afflicted—how can I balance intellect with emotional calm during exams?"
+
+    assert astro_chat._is_education_first_question(subjects_question)
+    assert astro_chat._is_education_first_question(gochar_question)
+    assert astro_chat._education_technical_layer_reply(gochar_question, "Hindi (Devanagari only)") is not None
+    stress_reply = astro_chat._education_subject_reply(emotional_calm_question, "English")
+    assert stress_reply is not None and "Study" in stress_reply and "examination" in stress_reply
+
+
 def test_business_context_beats_dasha_saturn_and_house_keyword_drift():
     job_house_question = "My 6th house is stronger than my 7th house—does that mean I should stick to a job?"
     dasha_question = "Meri current Dasha job ke liye zyada supportive hai ya naye business ke liye?"
