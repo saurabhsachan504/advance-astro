@@ -8982,6 +8982,10 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         and not _is_life_partner_appearance_question(understanding_question)
         and not _is_future_partner_relationship_guidance_question(understanding_question)
         and _relationship_question_kind(understanding_question) is None
+        # An explicit Gochar/D10 business request has already produced its
+        # specialist answer above.  Do not replace it here with the generic
+        # binary career-timing response.
+        and business_layer_reply is None
     ):
         immediate_job_change = _immediate_job_change_reply(understanding_question, timing)
         if immediate_job_change is not None:
