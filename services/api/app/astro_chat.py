@@ -924,7 +924,8 @@ def _question_intent_components(question: str) -> tuple[str, ...]:
         "study ke baad", "padhai ke baad", "education ke baad", "after study", "after education",
         "after studying", "after completing my studies", "after completing studies", "after graduation",
         "after foreign study", "after foreign studies", "after my foreign study", "after studying abroad",
-        "foreign study ke baad", "videsh me padhai ke baad", "post-study", "post study", "padhai puri", "study complete",
+        "foreign study ke baad", "videsh me padhai ke baad", "post-study", "post study", "post-study work",
+        "post study work", "work permit", "padhai puri", "study complete",
     ))
     if has_foreign and has_study and has_job and has_study_to_work_sequence:
         components.append("foreign_study_to_job")
@@ -2260,6 +2261,11 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
         ))
     ):
         return "wealth"
+    # Degree/stream/exam decisions can naturally contain career, business, or
+    # salary vocabulary. Their primary subject remains education unless the
+    # visitor is actually asking about operating an education business.
+    if _is_education_first_question(question):
+        return "education"
     if (
         (_is_business_primary_question(question) or _is_job_vs_business_question(question))
         and not spouse_context
@@ -3135,6 +3141,159 @@ def _is_education_business_question(question: str) -> bool:
     text = question.casefold()
     has_education_business = any(_question_keyword_matches(text, term) for term in ("education institute", "coaching", "school", "academy", "institute"))
     return has_education_business and any(_question_keyword_matches(text, term) for term in ("kholna", "open", "business", "startup", "व्यवसाय", "खोलना"))
+
+
+def _is_education_first_question(question: str) -> bool:
+    """Keep an academic decision ahead of incidental career/business words."""
+    if not _is_education_primary_question(question) or _is_education_business_question(question):
+        return False
+    text = _normalise_question_for_understanding(question).casefold()
+    academic_context = (
+        "stream", "subject", "academic", "degree", "major", "course", "college", "university",
+        "school", "exam", "board", "competitive", "entrance", "admission", "application",
+        "scholarship", "student", "study", "higher studies", "master", "mba", "phd", "research",
+        "certification", "certificate", "online learning", "backlog", "drop year", "education loan",
+        "memory", "concentration", "focus", "revision", "syllabus", "d24", "siddhamsha",
+        "पढ़ाई", "शिक्षा", "परीक्षा", "प्रवेश", "आवेदन", "छात्रवृत्ति", "विषय", "डिग्री",
+        "कॉलेज", "विश्वविद्यालय", "उच्च शिक्षा", "स्नातकोत्तर", "एकाग्रता", "स्मरण", "पाठ्यक्रम",
+    )
+    return any(_question_keyword_matches(text, marker) for marker in academic_context)
+
+
+def _education_technical_layer_reply(question: str, response_language: str) -> str | None:
+    """Preserve explicit D24/D10/Gochar education analysis requests."""
+    if not _is_education_first_question(question):
+        return None
+    layers = set(_requested_analysis_layers(question))
+    requested = layers.intersection({"D24 Siddhamsha", "D10 Dashamsa", "Gochar"})
+    if not requested:
+        return None
+    hindi = response_language.startswith("Hindi")
+    parts: list[str] = []
+    if "D24 Siddhamsha" in requested:
+        parts.append(
+            "उत्तर: शिक्षा के संदर्भ में सिद्धांश (D24) कुंडली को जन्म-कुंडली और चल रही दशा के साथ पढ़ा जाता है; यह सीखने की शैली, अध्ययन-अनुशासन और अकादमिक तैयारी का सहायक संकेत है, निश्चित परिणाम नहीं।"
+            if hindi else
+            "For education, the D24 Siddhamsha chart is read with the birth chart and active dasha; it is supporting evidence for learning style, study discipline, and academic preparation, not a fixed result."
+        )
+    if "D10 Dashamsa" in requested:
+        parts.append(
+            "D10 दशांश को डिग्री और आगे के करियर के संबंध में सहायक संदर्भ की तरह देखा जाता है; शिक्षा, कौशल और वास्तविक अवसरों को साथ में रखना जरूरी है।"
+            if hindi else
+            "The D10 Dashamsa chart is a supporting layer for how a degree may connect with later career direction; skills, academic work, and real opportunities still matter."
+        )
+    if "Gochar" in requested:
+        parts.append(
+            "वर्तमान गोचर को परीक्षा, प्रवेश या अध्ययन-समय के संदर्भ में चल रही दशा के साथ देखना उपयोगी है; अकेला गोचर चयन या परिणाम की गारंटी नहीं देता।"
+            if hindi else
+            "The current Gochar/transit is a supporting layer for examination, admission, and study timing when read with the active dasha; it cannot by itself guarantee selection or results."
+        )
+    return " ".join(parts)
+
+
+def _education_remedy_boundary_reply(question: str, response_language: str) -> str | None:
+    """Keep study-remedy and Saraswati requests practical and non-prescriptive."""
+    if not _is_education_first_question(question):
+        return None
+    text = _normalise_question_for_understanding(question).casefold()
+    remedy_markers = (
+        "remedy", "upay", "mantra", "gemstone", "rudraksha", "ritual", "puja", "saraswati",
+        "vastu", "yantra", "fast", "donation", "उपाय", "मंत्र", "रत्न", "पूजा", "सरस्वती", "वास्तु",
+    )
+    if not any(_question_keyword_matches(text, marker) for marker in remedy_markers):
+        return None
+    if response_language.startswith("Hindi"):
+        return (
+            "उत्तर: पढ़ाई, परीक्षा या एकाग्रता के लिए मैं मंत्र, रत्न, पूजा, वास्तु या किसी उपाय को निश्चित सफलता की गारंटी के रूप में नहीं बताता। "
+            "अध्ययन-योजना, पर्याप्त आराम, नियमित पुनरावृत्ति और जरूरत पड़ने पर शिक्षक या काउंसलर की सहायता को प्राथमिकता दें।"
+        )
+    return (
+        "For study, examinations, or concentration, I cannot prescribe a mantra, gemstone, ritual, Vastu practice, or remedy as a guaranteed result. "
+        "Prioritise a realistic study plan, rest, regular revision, and support from a teacher or counsellor when needed."
+    )
+
+
+def _education_subject_reply(question: str, response_language: str) -> str | None:
+    """Answer ordinary education questions without career/business-route drift."""
+    if not _is_education_first_question(question):
+        return None
+    text = _normalise_question_for_understanding(question).casefold()
+    hindi = response_language.startswith("Hindi")
+    has_abroad = any(_question_keyword_matches(text, marker) for marker in ("foreign", "abroad", "overseas", "videsh", "विदेश"))
+    has_job = any(_question_keyword_matches(text, marker) for marker in ("job", "career", "work permit", "employment", "नौकरी", "करियर"))
+    has_child = any(_question_keyword_matches(text, marker) for marker in ("child", "children", "bachcha", "bache", "बच्च", "संतान"))
+    has_stress = any(_question_keyword_matches(text, marker) for marker in (
+        "memory", "forget", "concentration", "focus", "distraction", "stress", "anxiety", "exam hall",
+        "याद", "स्मरण", "एकाग्र", "ध्यान", "तनाव", "भूल",
+    ))
+    has_exam = any(_question_keyword_matches(text, marker) for marker in (
+        "exam", "board", "competitive", "entrance", "neet", "jee", "upsc", "gate", "cat", "ca", "net", "ctet", "परीक्षा",
+    ))
+    has_higher = any(_question_keyword_matches(text, marker) for marker in (
+        "master", "mba", "phd", "higher studies", "postgraduate", "research", "mtech", "उच्च शिक्षा", "मास्टर्स", "पीएचडी",
+    ))
+    has_break = any(_question_keyword_matches(text, marker) for marker in (
+        "backlog", "drop", "gap", "break", "delay", "failed", "reappear", "back", "बैकलॉग", "ड्रॉप", "देरी",
+    ))
+    has_skill = any(_question_keyword_matches(text, marker) for marker in (
+        "certification", "certificate", "online course", "online learning", "skill", "coding", "language course", "इंटर्नशिप", "कौशल", "सर्टिफिकेट",
+    ))
+    has_loan = any(_question_keyword_matches(text, marker) for marker in ("loan", "debt", "borrow", "education loan", "ऋण", "कर्ज"))
+
+    if has_abroad and has_job:
+        return (
+            "उत्तर: विदेश में पढ़ाई के लिए पाठ्यक्रम, आवेदन और वित्तीय योजना को पहले मजबूत रखें; बाद की नौकरी या वर्क-परमिट को निश्चित नहीं माना जा सकता। "
+            "डिग्री के साथ कौशल, इंटर्नशिप और करियर-तैयारी जोड़ने से शिक्षा से रोजगार की दिशा अधिक व्यावहारिक रह सकती है।"
+            if hindi else
+            "For study abroad, strengthen the course choice, applications, and financial plan first; a later job or work permit cannot be guaranteed. Connecting the degree with skills, internships, and career preparation makes the education-to-employment path more practical."
+        )
+    if has_loan:
+        return (
+            "उत्तर: शिक्षा के लिए ऋण को केवल कुंडली के आधार पर सुरक्षित या आसान नहीं कहा जा सकता। फीस, ब्याज, रहने का खर्च, छात्रवृत्ति और संभावित आय को लिखित बजट में देखकर ही पढ़ाई का निर्णय लें।"
+            if hindi else
+            "An education loan cannot be called safe or easy on the basis of a chart alone. Compare fees, interest, living costs, scholarships, and likely income in a written budget before choosing the study path."
+        )
+    if has_child:
+        return (
+            "उत्तर: बच्चे की शिक्षा और अकादमिक प्रगति के लिए नियमित पढ़ाई, उसकी वास्तविक रुचि, अभ्यास और सहयोगी मार्गदर्शन पर ध्यान देना सबसे उपयोगी रहेगा; अनावश्यक दबाव से बचें।"
+            if hindi else
+            "For a child's education and academic progress, focus on regular study habits, genuine interests, practice, and supportive guidance rather than unnecessary pressure."
+        )
+    if has_stress:
+        return (
+            "उत्तर: पढ़ाई और परीक्षा के दबाव में एकाग्रता या याददाश्त प्रभावित हो सकती है; छोटे अध्ययन-खंड, नियमित पुनरावृत्ति, पर्याप्त नींद और शिक्षक/काउंसलर की सहायता को प्राथमिकता दें।"
+            if hindi else
+            "Study and examination pressure can affect concentration or recall; use shorter study blocks, regular revision, adequate sleep, and support from a teacher or counsellor when needed."
+        )
+    if has_break:
+        return (
+            "उत्तर: पढ़ाई में ब्रेक, बैकलॉग या देरी को अंतिम असफलता न मानें। विषयों को छोटे लक्ष्यों में बाँटकर, समयबद्ध पुनरावृत्ति और सही अकादमिक सहायता के साथ पूरा करना अधिक संतुलित रहेगा।"
+            if hindi else
+            "Do not treat an education break, backlog, or delay as a final failure. Break the syllabus into smaller goals, use timed revision, and seek the right academic support to complete the course steadily."
+        )
+    if has_higher:
+        return (
+            "उत्तर: उच्च शिक्षा के लिए विषय, प्रवेश-तैयारी, आवेदन और लागत को साथ में देखना अधिक संतुलित रहेगा। ऐसा मास्टर्स, एमबीए या शोध-पथ चुनें जो आपकी रुचि, कौशल और आगे के करियर-विकल्पों से स्पष्ट रूप से जुड़ता हो।"
+            if hindi else
+            "For higher education, consider the subject, admission preparation, applications, and cost together. Choose a master's, MBA, or research path that clearly connects with your interests, skills, and later career options."
+        )
+    if has_exam:
+        return (
+            "उत्तर: परीक्षा और चयन की तैयारी में नियमित अभ्यास, पिछले प्रश्न-पत्र, समय-प्रबंधन और कमजोर विषयों की पुनरावृत्ति को प्राथमिकता दें। कुंडली को सहायक संकेत की तरह देखें, परिणाम की गारंटी की तरह नहीं।"
+            if hindi else
+            "For examinations and selection, prioritise regular practice, past papers, time management, and revision of weaker subjects. Treat chart guidance as supportive context, not a guarantee of results."
+        )
+    if has_skill:
+        return (
+            "उत्तर: शिक्षा के साथ ऐसा कौशल या प्रमाणपत्र चुनें जो आपकी रुचि, वर्तमान स्तर और आगे की भूमिका से जुड़ता हो। एक समय में सीमित, पूरा किया जा सकने वाला कोर्स चुनकर प्रोजेक्ट या पोर्टफोलियो बनाना अधिक उपयोगी रहेगा।"
+            if hindi else
+            "Alongside education, choose a skill or certification that fits your interests, present level, and next role. A limited course you can complete, followed by a project or portfolio, is more useful than collecting many unfinished courses."
+        )
+    return (
+        "उत्तर: शिक्षा और अकादमिक दिशा के लिए विषय को अपनी रुचि, क्षमता, प्रवेश-शर्तों और आगे के करियर-विकल्पों के साथ मिलाकर चुनना अधिक संतुलित रहेगा। नियमित अध्ययन और व्यावहारिक अनुभव से प्रगति मजबूत होगी।"
+        if hindi else
+        "For education and academic direction, choose a subject by combining your interests, aptitude, entry requirements, and later career options. Consistent study and practical experience will strengthen progress."
+    )
 
 
 def _is_pet_companion_question(question: str) -> bool:
@@ -7939,6 +8098,7 @@ def _format_consultation_reply(
         _is_admission_career_timing_question(question)
         or _is_property_savings_priority_question(question)
         or _is_business_primary_question(question)
+        or _is_education_first_question(question)
     )
     if (
         question
@@ -8165,7 +8325,9 @@ def _with_timing_addendum(answer: str, timing_addendum: str, question: str = "")
     # period; the generic Hindi timing branch below would otherwise flatten it
     # to an ordinary timing opener.
     if question and _requested_analysis_layers(question) and (
-        _is_personal_marriage_context(question) or _is_business_primary_question(question)
+        _is_personal_marriage_context(question)
+        or _is_business_primary_question(question)
+        or _is_education_first_question(question)
     ):
         return f"{answer.strip()} {timing_addendum.strip()}"
     # Keep a commercial answer intact when the server adds its one verified
@@ -8633,8 +8795,10 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         "spouse", "life partner", "jeevansathi", "jeewansathi", "husband", "wife",
         "पति", "पत्नी", "जीवनसाथी",
     ))
+    education_first_context = _is_education_first_question(understanding_question)
     business_first_context = (
         (_is_business_primary_question(understanding_question) or _is_job_vs_business_question(understanding_question))
+        and not education_first_context
         and (not business_spouse_context or _is_job_vs_business_question(understanding_question))
         and not _is_post_marriage_financial_question(understanding_question)
         and not _is_property_savings_priority_question(understanding_question)
@@ -8689,6 +8853,9 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     )
     post_marriage_finance_reply = _post_marriage_financial_relationship_reply(understanding_question, response_language)
     relationship_layer_reply = _relationship_technical_layer_reply(understanding_question, response_language)
+    education_remedy_reply = _education_remedy_boundary_reply(understanding_question, response_language)
+    education_layer_reply = _education_technical_layer_reply(understanding_question, response_language)
+    education_subject_reply = _education_subject_reply(understanding_question, response_language)
     business_remedy_reply = _business_remedy_boundary_reply(understanding_question, response_language)
     business_layer_reply = _business_technical_layer_reply(understanding_question, response_language)
     business_partnership_structure_reply = _business_partnership_structure_reply(
@@ -8709,6 +8876,9 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         or marriage_boundary_reply
         or post_marriage_finance_reply
         or relationship_layer_reply
+        or education_remedy_reply
+        or education_layer_reply
+        or education_subject_reply
         or business_remedy_reply
         or business_layer_reply
         or business_partnership_structure_reply
@@ -8791,6 +8961,12 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         direct_answer = post_marriage_finance_reply
     elif relationship_layer_reply is not None:
         direct_answer = relationship_layer_reply
+    elif education_remedy_reply is not None:
+        direct_answer = education_remedy_reply
+    elif education_layer_reply is not None:
+        direct_answer = education_layer_reply
+    elif education_subject_reply is not None:
+        direct_answer = education_subject_reply
     elif business_remedy_reply is not None:
         direct_answer = business_remedy_reply
     elif business_layer_reply is not None:
@@ -8870,6 +9046,9 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         and not _is_life_partner_appearance_question(understanding_question)
         and not _is_future_partner_relationship_guidance_question(understanding_question)
         and relationship_layer_reply is None
+        and education_remedy_reply is None
+        and education_layer_reply is None
+        and not education_first_context
         and post_marriage_finance_reply is None
         and business_remedy_reply is None
         and business_layer_reply is None
@@ -8982,6 +9161,9 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         and not _is_life_partner_appearance_question(understanding_question)
         and not _is_future_partner_relationship_guidance_question(understanding_question)
         and _relationship_question_kind(understanding_question) is None
+        and education_remedy_reply is None
+        and education_layer_reply is None
+        and not education_first_context
         # An explicit Gochar/D10 business request has already produced its
         # specialist answer above.  Do not replace it here with the generic
         # binary career-timing response.

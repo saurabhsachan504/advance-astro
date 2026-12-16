@@ -3031,6 +3031,29 @@ def test_business_timing_does_not_flatten_explicit_specialist_or_transition_requ
     assert generic is not None and "business and career" in generic
 
 
+def test_education_specialist_routes_keep_academic_subject_and_requested_layers():
+    stream_question = "Between CA, finance, and business management (BBA/MBA), which field aligns with my planets?"
+    technical_question = "Looking at my Siddhamsha (D24) and Dashamsa (D10), will my chosen degree directly lead to my career?"
+    gochar_question = "Kya 2027 ke final exams ke liye mere grah aur gochar supportive hain?"
+    abroad_question = "If I take a large bank loan to study abroad, will my post-study work permit and job cover it easily?"
+    remedy_question = "Which Saraswati mantra or gemstone should I use for examination success?"
+
+    assert astro_chat._is_education_first_question(stream_question)
+    assert astro_chat._reading_domain(stream_question, ()) == "education"
+    stream_reply = astro_chat._education_subject_reply(stream_question, "English")
+    technical_reply = astro_chat._education_technical_layer_reply(technical_question, "English")
+    gochar_reply = astro_chat._education_technical_layer_reply(gochar_question, "Hindi (Devanagari only)")
+    abroad_reply = astro_chat._education_subject_reply(abroad_question, "English")
+    remedy_reply = astro_chat._education_remedy_boundary_reply(remedy_question, "English")
+
+    assert stream_reply is not None and "education" in stream_reply
+    assert technical_reply is not None and "D24 Siddhamsha" in technical_reply and "D10 Dashamsa" in technical_reply
+    assert gochar_reply is not None and "गोचर" in gochar_reply
+    assert "foreign_study_to_job" in astro_chat._question_intent_components(abroad_question)
+    assert abroad_reply is not None and "study" in abroad_reply and "job" in abroad_reply
+    assert remedy_reply is not None and "cannot prescribe" in remedy_reply
+
+
 def test_business_context_beats_dasha_saturn_and_house_keyword_drift():
     job_house_question = "My 6th house is stronger than my 7th house—does that mean I should stick to a job?"
     dasha_question = "Meri current Dasha job ke liye zyada supportive hai ya naye business ke liye?"
