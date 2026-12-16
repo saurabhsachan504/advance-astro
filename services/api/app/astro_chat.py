@@ -2212,6 +2212,16 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
         "spouse", "life partner", "jeevansathi", "jeewansathi", "husband", "wife",
         "पति", "पत्नी", "जीवनसाथी",
     ))
+    # A shared family discussion about inheritance or finances is primarily a
+    # family-coordination question, even though it necessarily contains money
+    # words.  Preserve that subject before the personal-wealth guard.
+    if _is_family_financial_decision_question(question):
+        return "family"
+    # Migration is the subject of an overseas-business, work-permit, or
+    # study-to-work question.  Do this before the broad business markers can
+    # incorrectly turn an overseas decision into a generic career reply.
+    if _is_foreign_priority_question(question):
+        return "foreign"
     # Personal-finance subjects can naturally contain business words (capital,
     # trading, or investing), but the visitor is asking about money exposure
     # rather than operating a company.  Resolve these narrow, explicit signals
