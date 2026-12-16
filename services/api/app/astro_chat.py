@@ -3159,11 +3159,19 @@ def _is_education_first_question(question: str) -> bool:
         "online course", "online learning", "skill development", "upskill", "upskilling",
         "internship", "portfolio", "training", "diploma", "graduation", "semester", "marks", "grades", "natural strength",
         "topper", "gold medal", "practical", "viva", "padhai", "padhna", "padhne", "pariksha",
-        "question paper", "question-paper", "exam paper",
+        "question paper", "question-paper", "exam paper", "examination", "examination hall",
         "पढ़ाई", "शिक्षा", "परीक्षा", "प्रवेश", "आवेदन", "छात्रवृत्ति", "विषय", "डिग्री",
         "कॉलेज", "विश्वविद्यालय", "उच्च शिक्षा", "स्नातकोत्तर", "एकाग्रता", "स्मरण", "पाठ्यक्रम",
     )
     if any(_question_keyword_matches(text, marker) for marker in academic_context):
+        return True
+    # School-stream questions in Hindi often name only the three options,
+    # without using an English academic marker such as "stream" or
+    # "subject". Treat this bounded three-way comparison as education.
+    school_streams = ("विज्ञान", "वाणिज्य", "कला")
+    if sum(1 for stream in school_streams if stream in text) >= 2 and any(
+        marker in text for marker in ("दसवीं", "बारहवीं", "स्ट्रीम", "कौन सी", "कौनसा")
+    ):
         return True
     # Named disciplines can occur in both an education question and an
     # ordinary job/business question.  Require an academic-choice operator
@@ -3255,14 +3263,17 @@ def _education_technical_layer_reply(question: str, response_language: str) -> s
 
 def _education_remedy_boundary_reply(question: str, response_language: str) -> str | None:
     """Keep study-remedy and Saraswati requests practical and non-prescriptive."""
-    if not _is_education_first_question(question):
-        return None
     text = _normalise_question_for_understanding(question).casefold()
     remedy_markers = (
         "remedy", "upay", "mantra", "gemstone", "rudraksha", "ritual", "puja", "saraswati",
         "vastu", "yantra", "fast", "donation", "उपाय", "मंत्र", "रत्न", "पूजा", "सरस्वती", "वास्तु",
     )
-    if not any(_question_keyword_matches(text, marker) for marker in remedy_markers):
+    remedy_markers = (*remedy_markers, "donate", "daan", "दान")
+    asks_remedy = any(_question_keyword_matches(text, marker) for marker in remedy_markers)
+    fifth_house_remedy = asks_remedy and any(marker in text for marker in (
+        "pancham bhav", "fifth house", "5th house", "पंचम भाव",
+    ))
+    if not asks_remedy or not (_is_education_first_question(question) or fifth_house_remedy):
         return None
     if response_language.startswith("Hindi"):
         return (
@@ -9152,7 +9163,18 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     calculation_summary = ""
     fingerprint = chart_fingerprint(request)
     prior_evidence = evidence_by_domain(load_evidence(request.profile_reference, fingerprint))
-    timing = _timing_windows(understanding_question, chart_context, advanced_cross_check)
+    # A foreign-admission question asks for the academic application window,
+    # even when transit or relocation words make the broad domain classifier
+    # prefer foreign travel. Calculate its timing with the admission lens from
+    # the first pass so the server always has one verified window to render.
+    timing_question = understanding_question
+    if (
+        _is_education_first_question(understanding_question)
+        and _question_intent(understanding_question) == "timing"
+        and any(marker in understanding_question.casefold() for marker in ("admission", "application", "apply", "प्रवेश", "आवेदन"))
+    ):
+        timing_question = "When should I apply for admission?"
+    timing = _timing_windows(timing_question, chart_context, advanced_cross_check)
     if timing and str(timing.get("domain")) == "children and family growth" and life_context["children_require_marriage_first"]:
         # Use the exact default marriage horizon for the anchor. The child
         # query needs a longer horizon to locate a 12-18 month follow-up, but

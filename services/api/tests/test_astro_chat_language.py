@@ -3159,6 +3159,19 @@ def test_business_cash_debt_and_remedy_questions_keep_their_specific_safe_subjec
     assert remedy_reply is not None and "रत्न" in remedy_reply
 
 
+def test_education_hindi_stream_exam_hall_and_fifth_house_remedy_stay_safe():
+    stream_question = "दसवीं के बाद मेरी कुंडली के अनुसार विज्ञान, वाणिज्य या कला में से कौन सी स्ट्रीम सबसे उपयुक्त है?"
+    exam_hall_question = "Why do I forget answers inside the examination hall even after preparing well?"
+    donation_question = "पंचम भाव को मजबूत करने के लिए बुधवार या गुरुवार को किन वस्तुओं का दान करना शुभ रहता है?"
+
+    assert astro_chat._is_education_first_question(stream_question)
+    assert astro_chat._reading_domain(stream_question, ()) == "education"
+    exam_reply = astro_chat._education_subject_reply(exam_hall_question, "English")
+    assert exam_reply is not None and "Study and examination pressure" in exam_reply
+    remedy_reply = astro_chat._education_remedy_boundary_reply(donation_question, "Hindi (Devanagari only)")
+    assert remedy_reply is not None and "निश्चित सफलता" in remedy_reply
+
+
 def test_education_hinglish_subject_gochar_and_exam_anxiety_keep_academic_subject():
     subject_comparison = "Maths/Tech aur Biology/Medical mein se mera Mangal aur Budh kisko zyada support karta hai?"
     gochar_question = "Shani ke gochar ki wajah se meri padhai slow ho gayi hai - ye phase kab tak theek hoga?"
