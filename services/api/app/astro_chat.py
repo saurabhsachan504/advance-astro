@@ -2221,6 +2221,10 @@ def _reading_domain(question: str, topics: tuple[str, ...]) -> str | None:
         and not _is_real_estate_profit_property_question(question)
         and not _is_wealth_business_decision(question)
         and not _is_forex_question(question)
+        and not _is_explicit_wealth_question(question)
+        and not any(_question_keyword_matches(lowered, term) for term in (
+            "dhan bhav", "labh bhav", "धन भाव", "लाभ भाव",
+        ))
     ):
         return "career"
     # ``entrepreneurial yoga`` is about business aptitude, not physical yoga
@@ -2701,9 +2705,9 @@ def _is_business_primary_question(question: str) -> bool:
         "brand authority", "market share", "staff", "manager", "business model", "side project",
         "freelancing", "consultant", "consulting", "recurring revenue", "b2b", "b2c",
         "व्यापार", "व्यवसाय", "बिजनेस", "उद्यम", "उद्यमिता", "बिक्री", "ग्राहक", "नकदी प्रवाह",
-        "लाभ", "निवेशक", "फ्रैंचाइज़", "प्रतियोगी", "सह-संस्थापक", "दुकान", "कार्यालय",
+        "निवेशक", "फ्रैंचाइज़", "प्रतियोगी", "सह-संस्थापक", "दुकान", "कार्यालय",
         "व्यावसायिक", "व्ावसायिक", "अनुबंध", "किरायेनामा", "कार्यशील पूंजी", "ब्रांड",
-        "बाज़ार", "आयात-निर्यात", "उधार", "भुगतान अटक", "क्लाइंट",
+        "बाज़ार", "आयात-निर्यात", "उधार", "भुगतान अटक", "क्लाइंट", "टेंडर", "कॉर्पोरेट", "कॉन्ट्रैक्ट",
     )
     if any(_question_keyword_matches(text, term) for term in markers):
         return True
@@ -8344,6 +8348,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         and not _is_real_estate_profit_property_question(understanding_question)
         and not _is_wealth_business_decision(understanding_question)
         and not _is_forex_question(understanding_question)
+        and not _is_explicit_wealth_question(understanding_question)
     )
     # Preserve the commercial subject before a named Dasha, Sade Sati, or
     # generic binary route can replace it with a calculation-only answer.
