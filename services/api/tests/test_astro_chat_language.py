@@ -1968,6 +1968,33 @@ def test_core_marriage_writer_contract_preserves_every_live_question_clause():
     assert "missing_clause:career_support" not in complete
 
 
+def test_core_writer_uses_compact_context_and_a_larger_complete_reply_budget():
+    settings = Settings(
+        llm_context_window_tokens=10_000,
+        llm_max_output_tokens=360,
+        grounded_answer_generator_core_max_tokens=520,
+    )
+    user_context = {
+        "question": "Will marriage and two-city jobs remain manageable?",
+        "response_language": "English",
+        "profile_life_context": {"redundant": "x" * 20_000},
+        "calculated_chart_facts": {"question_scoped_domain_evidence": [{"domain": "relationships"}]},
+        "grounded_answer_contract": {"explicit_subquestions": ["Address both work and relationship adjustment."]},
+        "answer_blueprint": {
+            "generation_mode": "grounded_consultation",
+            "gemini_style_core_domain": "marriage",
+            "intent": "reading",
+        },
+    }
+    messages = _fit_messages_to_context(user_context, [], [], settings)
+    user_message = next(message["content"] for message in messages if message["role"] == "user")
+
+    assert messages[0]["content"] == astro_chat.CORE_GROUNDED_SYSTEM_PROMPT
+    assert "profile_life_context" not in user_message
+    assert any("ACTIVE CORE CONSULTATION OVERRIDE" in message["content"] for message in messages)
+    assert _completion_max_tokens(messages, settings) == 520
+
+
 def test_grounded_validator_allows_only_positions_present_in_scoped_evidence():
     context = {
         "answer_blueprint": {"question_domain": "education"},
