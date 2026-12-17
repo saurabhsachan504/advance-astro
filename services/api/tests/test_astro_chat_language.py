@@ -1930,6 +1930,43 @@ def test_three_core_domains_allow_novel_grounded_questions_and_require_chart_fac
     assert not rendered.startswith("उत्तर:")
 
 
+def test_core_marriage_writer_contract_preserves_every_live_question_clause():
+    question = (
+        "Shaadi ke baad mera partner apni job ya business continue karega ya family life ko priority dega, "
+        "aur mere career decisions mein uska kitna support milega?"
+    )
+    tasks = astro_chat._core_domain_subquestion_contract(question, "marriage")
+    assert any("work orientation" in task for task in tasks)
+
+    context = {
+        "answer_blueprint": {
+            "generation_mode": "grounded_consultation",
+            "gemini_style_core_domain": "marriage",
+        },
+        "grounded_answer_contract": {"explicit_subquestions": tasks},
+    }
+    instruction = astro_chat._core_grounded_writer_instruction(context)
+    assert "Ignore any earlier Compact Answer Mode" in instruction
+    assert "work orientation" in instruction
+
+    incomplete = astro_chat._answer_validation_issues(
+        "The seventh-house lord Saturn indicates a practical approach.",
+        question,
+        "English",
+        expected_domain="relationships",
+    )
+    assert "missing_clause:partner_work" in incomplete
+    complete = astro_chat._answer_validation_issues(
+        "Your partner's job or business orientation needs open discussion, and career support grows through shared communication. "
+        "The seventh-house lord Saturn and Mercury mahadasha indicate a practical approach.",
+        question,
+        "English",
+        expected_domain="relationships",
+    )
+    assert "missing_clause:partner_work" not in complete
+    assert "missing_clause:career_support" not in complete
+
+
 def test_grounded_validator_allows_only_positions_present_in_scoped_evidence():
     context = {
         "answer_blueprint": {"question_domain": "education"},

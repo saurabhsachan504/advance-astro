@@ -42,6 +42,10 @@ class Settings(BaseSettings):
     # recognised its exact wording. The same calculation, safety, and output
     # validation gates still apply.
     grounded_answer_generator_core_domains_enabled: bool = True
+    # Hindi consultations use substantially more model tokens than similarly
+    # sized English prose. Reserve enough output room for a complete
+    # multi-part answer rather than ending after the first clause.
+    grounded_answer_generator_core_max_tokens: int = Field(default=520, ge=160, le=800)
     # Keep requests below the configured local model's context window.  These
     # settings are intentionally explicit because the self-hosted model is
     # currently configured with a 10k-token maximum context.

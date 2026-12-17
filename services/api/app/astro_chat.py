@@ -3610,6 +3610,54 @@ def _grounded_core_domain(question: str) -> str | None:
     return None
 
 
+def _core_domain_subquestion_contract(question: str, core_domain: str | None) -> list[str]:
+    """Extract visitor-facing clauses for the first natural-answer rollout.
+
+    This is not an astrology inference layer. It records the ordinary-language
+    parts already present in a question, so the writer cannot answer only the
+    first keyword it recognises. Exact placements and conclusions still come
+    exclusively from the calculated evidence package.
+    """
+    text = _normalise_question_for_understanding(question).casefold()
+    tasks: list[str] = []
+
+    if core_domain == "marriage":
+        if any(term in text for term in ("shift", "relocat", "dusre shehar", "distance", "work-pressure", "work pressure")):
+            tasks.append("Address relationship adjustment after relocation, including communication or workload strain.")
+        if any(term in text for term in ("family planning", "children", "child", "bachcha", "santaan")):
+            tasks.append("Address the stated career-versus-family priority without making medical or fertility claims.")
+        if any(term in text for term in ("job", "business", "career", "work")) and any(term in text for term in ("partner", "spouse", "life partner", "shaadi ke baad", "marriage")):
+            tasks.append("Address the partner's work orientation and the practical support available for the visitor's career; do not promise an exact job or income.")
+        if any(term in text for term in ("property", "home", "house", "ghar", "joint naam", "joint name", "co-owner")):
+            tasks.append("Address shared-property potential cautiously and state that ownership, loan, and title decisions need practical and legal verification.")
+        if any(term in text for term in ("wealthy", "wealth", "high-status", "high status", "middle-class", "middle class", "rich", "background")):
+            tasks.append("Do not claim a future partner's exact wealth or social status; answer only with broad, cautious compatibility and financial-responsibility context.")
+        if any(term in text for term in ("past relationship", "previous relationship", "serious past", "ex ", "ex-")):
+            tasks.append("Do not claim knowledge of another person's private past; explain that trust and transparency determine any real relationship impact.")
+        if any(term in text for term in ("lifestyle", "aadat", "habit", "routine", "adjust")):
+            tasks.append("Address the likely shared-routine or lifestyle adjustment after marriage in a practical, non-deterministic way.")
+
+    if core_domain == "business":
+        if _is_job_vs_business_question(question):
+            tasks.append("Compare employment and business directly, then state a cautious priority.")
+        if any(term in text for term in ("solo", "partnership", "co-founder", "partner")):
+            tasks.append("Address solo versus partnership and mention written roles, capital, profit sharing, and exit terms where relevant.")
+        if any(term in text for term in ("sector", "industry", "niche", "field", "model")):
+            tasks.append("Name a sector only if the verified chart evidence supports it; otherwise give a cautious decision framework.")
+
+    if core_domain == "education":
+        if any(term in text for term in ("subject", "stream", "course", "degree", "college", "research")):
+            tasks.append("Address the stated academic choice before discussing its later career effect.")
+        if any(term in text for term in ("exam", "admission", "interview", "selection")):
+            tasks.append("Address preparation and the chart indication without guaranteeing a result or selection.")
+        if any(term in text for term in ("abroad", "foreign", "visa", "overseas")):
+            tasks.append("Address study-abroad planning separately from later work, visa, or income expectations.")
+
+    if not tasks:
+        tasks.append("Answer every explicit clause, option, and consequence in the visitor's question in the same order.")
+    return list(dict.fromkeys(tasks))[:4]
+
+
 def _is_career_field_change_question(question: str) -> bool:
     text = question.casefold()
     if not any(term in text for term in ("field change", "apni field", "career change", "field badal", "field switch")):
@@ -8861,6 +8909,7 @@ def _grounded_answer_contract(
     relation = str(intent_analysis.get("relation") or semantic_plan.get("relation") or "single_subject")
     timing_requested = question_form == "timing" or _question_intent(question) == "timing"
     hindi = response_language.startswith("Hindi")
+    core_domain = _grounded_core_domain(question)
     return {
         "version": "grounded-answer-generator-v1",
         "response_language": "Hindi (Devanagari only)" if hindi else "English",
@@ -8868,6 +8917,7 @@ def _grounded_answer_contract(
         "relation": relation,
         "must_address_domains_in_order": domains,
         "must_resolve_intent_components": list(semantic_plan.get("components") or []),
+        "explicit_subquestions": _core_domain_subquestion_contract(question, core_domain),
         "direct_opening": requirements.get("opening", "direct_subject_answer"),
         "answer_each_clause_in_order": bool(requirements.get("answer_each_clause_in_order")),
         "timing_policy": (
@@ -8889,6 +8939,36 @@ def _grounded_answer_contract(
             "and never convert a broad planet symbol into an invented yoga, sector, or guarantee."
         ),
     }
+
+
+def _core_grounded_writer_instruction(user_context: dict[str, Any]) -> str:
+    """Return a short final system instruction for a core-domain consultation.
+
+    The global policy intentionally contains legacy deterministic guidance for
+    every supported astrology route. A small, late system message prevents
+    that compact-template policy from flattening the three domains that are
+    actively using the natural grounded writer.
+    """
+    blueprint = user_context.get("answer_blueprint")
+    contract = user_context.get("grounded_answer_contract")
+    if not isinstance(blueprint, dict) or not isinstance(contract, dict):
+        return ""
+    core_domain = blueprint.get("gemini_style_core_domain")
+    if blueprint.get("generation_mode") != "grounded_consultation" or core_domain not in {
+        "marriage", "business", "education",
+    }:
+        return ""
+    tasks = contract.get("explicit_subquestions")
+    tasks = tasks if isinstance(tasks, list) else []
+    checklist = " | ".join(str(task) for task in tasks[:4]) or "Answer every explicit clause in order."
+    return (
+        "ACTIVE CORE CONSULTATION OVERRIDE: Ignore any earlier Compact Answer Mode for this response. "
+        "Write only one complete, natural 3-5 sentence consultation in the requested language; do not start with 'उत्तर:' or 'Answer:', "
+        "do not use Markdown, and do not stop mid-sentence. Lead with a direct cautious conclusion, then use only 2-3 supplied verified chart factors. "
+        "You must cover this visitor checklist in order: "
+        f"{checklist} "
+        "Do not repeat a chart fact, invent a placement/date/yoga, claim another person's private history, or guarantee an outcome."
+    )
 
 
 def _use_grounded_answer_generator(
@@ -9003,9 +9083,15 @@ def _bounded_references(references: list[dict[str, Any]], count: int, characters
     ]
 
 
-def _context_budget(settings: Settings) -> tuple[int, int]:
+def _context_budget(settings: Settings, *, core_consultation: bool = False) -> tuple[int, int]:
     context_window = settings.llm_context_window_tokens
-    output_tokens = settings.llm_max_output_tokens
+    output_tokens = (
+        max(
+            settings.llm_max_output_tokens,
+            getattr(settings, "grounded_answer_generator_core_max_tokens", settings.llm_max_output_tokens),
+        )
+        if core_consultation else settings.llm_max_output_tokens
+    )
     prompt_limit = context_window - output_tokens - settings.llm_context_safety_tokens
     return max(512, prompt_limit), output_tokens
 
@@ -9023,7 +9109,12 @@ def _fit_messages_to_context(
     request consistently, rather than treating particular QA reference IDs as
     a special case.
     """
-    prompt_limit, _ = _context_budget(settings)
+    blueprint = user_context.get("answer_blueprint")
+    core_consultation = isinstance(blueprint, dict) and (
+        blueprint.get("generation_mode") == "grounded_consultation"
+        and blueprint.get("gemini_style_core_domain") in {"marriage", "business", "education"}
+    )
+    prompt_limit, _ = _context_budget(settings, core_consultation=core_consultation)
     levels = (
         (8, 1_400, 4, 1_800, "full"),
         (4, 800, 2, 900, "reduced_history_and_rag"),
@@ -9047,6 +9138,12 @@ def _fit_messages_to_context(
                 + json.dumps(compact_context, ensure_ascii=False, separators=(",", ":")),
             },
         ]
+        core_instruction = _core_grounded_writer_instruction(compact_context)
+        if core_instruction:
+            # Keep this immediately before generation: smaller local models
+            # follow the request-specific contract more reliably than a long
+            # global policy containing older deterministic routes.
+            messages.append({"role": "system", "content": core_instruction})
         last_messages = messages
         estimated_tokens = _estimate_prompt_tokens(messages)
         if estimated_tokens <= prompt_limit:
@@ -9074,9 +9171,18 @@ def _completion_max_tokens(messages: list[dict[str, str]], settings: Settings) -
     """Use the configured response length while retaining a hard context margin."""
     estimated_input = _estimate_prompt_tokens(messages)
     available = settings.llm_context_window_tokens - estimated_input - settings.llm_context_safety_tokens
+    core_consultation = any(
+        '"gemini_style_core_domain"' in str(message.get("content") or "")
+        and '"generation_mode":"grounded_consultation"' in str(message.get("content") or "")
+        for message in messages
+    )
+    preferred_output = (
+        getattr(settings, "grounded_answer_generator_core_max_tokens", settings.llm_max_output_tokens)
+        if core_consultation else settings.llm_max_output_tokens
+    )
     # A short consultation needs enough room for a complete paragraph. The
     # message fitter keeps this floor available for ordinary requests.
-    return max(128, min(settings.llm_max_output_tokens, available))
+    return max(128, min(preferred_output, available))
 
 
 async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> tuple[list[dict[str, str]], list[str], str, str, str, str]:
@@ -10161,6 +10267,49 @@ def _contains_any_answer_signal(text: str, terms: tuple[str, ...]) -> bool:
     return any(term.casefold() in lowered for term in terms)
 
 
+def _core_missing_clause_issues(question: str, body: str) -> list[str]:
+    """Catch a model answer that silently drops a core marriage clause.
+
+    The checks are intentionally about visible visitor subjects, not a claimed
+    astrological conclusion. They only request one regeneration; the supplied
+    facts remain the source of any actual interpretation.
+    """
+    if _grounded_core_domain(question) != "marriage":
+        return []
+    text = _normalise_question_for_understanding(question).casefold()
+    issues: list[str] = []
+    has = lambda terms: _contains_any_answer_signal(body, terms)
+    partner_terms = ("partner", "spouse", "life partner", "जीवनसाथी", "साथी")
+    work_terms = ("job", "business", "career", "work", "नौकरी", "व्यवसाय", "करियर", "काम")
+
+    if any(term in text for term in ("shift", "relocat", "dusre shehar", "distance", "work-pressure", "work pressure")):
+        if not has(("shift", "relocat", "distance", "city", "दूरी", "स्थान", "शहर")):
+            issues.append("missing_clause:relocation")
+        if not has(("communication", "adjust", "routine", "workload", "संवाद", "तालमेल", "दिनचर्या", "काम")):
+            issues.append("missing_clause:relationship_adjustment")
+    if any(term in text for term in ("family planning", "children", "child", "bachcha", "santaan")):
+        if not (has(("career", "work", "job", "करियर", "काम", "नौकरी")) and has(("family", "child", "children", "परिवार", "बच्च", "संतान"))):
+            issues.append("missing_clause:career_family_priority")
+    if any(term in text for term in ("job", "business", "career", "work")) and any(term in text for term in partner_terms):
+        if not has(work_terms):
+            issues.append("missing_clause:partner_work")
+        if any(term in text for term in ("support", "sahyog", "सहयोग")) and not has(("support", "cooperat", "सहयोग", "समर्थन", "तालमेल")):
+            issues.append("missing_clause:career_support")
+    if any(term in text for term in ("property", "home", "house", "ghar", "joint naam", "joint name", "co-owner")):
+        if not has(("property", "home", "house", "ownership", "loan", "legal", "संपत्ति", "घर", "मालिकाना", "कानूनी")):
+            issues.append("missing_clause:shared_property")
+    if any(term in text for term in ("wealthy", "wealth", "high-status", "high status", "middle-class", "middle class", "rich", "background")):
+        if not has(("cannot", "not certain", "cannot determine", "नहीं", "निश्चित", "गारंटी")):
+            issues.append("missing_boundary:partner_financial_background")
+    if any(term in text for term in ("past relationship", "previous relationship", "serious past", "ex ", "ex-")):
+        if not has(("cannot", "private", "not possible", "नहीं", "निश्चित", "निजी")):
+            issues.append("missing_boundary:partner_private_history")
+    if any(term in text for term in ("lifestyle", "aadat", "habit", "routine", "adjust")):
+        if not has(("lifestyle", "habit", "routine", "adjust", "जीवनशैली", "आदत", "दिनचर्या", "तालमेल")):
+            issues.append("missing_clause:lifestyle_adjustment")
+    return list(dict.fromkeys(issues))
+
+
 def _answer_validation_issues(
     answer: str,
     question: str,
@@ -10247,6 +10396,7 @@ def _answer_validation_issues(
         body, _CORE_GENERATED_CHART_FACTOR_SIGNALS,
     ):
         issues.append("missing_verified_chart_factor")
+    issues.extend(_core_missing_clause_issues(question, body))
 
     # These comparisons are commonly flattened by a prose model. Keep both
     # visitor options visible; if it omits either, the deterministic fallback
