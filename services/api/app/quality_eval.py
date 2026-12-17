@@ -727,12 +727,30 @@ def _allowed_position_claims(contract: dict[str, Any]) -> set[tuple[str, str, in
     if not isinstance(facts, dict):
         return set()
     allowed: set[tuple[str, str, int]] = set()
+
+    def add_position(planet: Any, sign: Any, house: Any) -> None:
+        if isinstance(planet, str) and isinstance(sign, str) and isinstance(house, int):
+            allowed.add((planet, sign, house))
+
+    # Grounded generation receives one evidence group per requested domain.
+    # Earlier deterministic templates exposed a flat list, so support both
+    # schemas here. Without this traversal, a real scoped house-lord fact was
+    # incorrectly reported as an invented placement by the evaluator.
+    scoped_evidence = facts.get("question_scoped_domain_evidence", [])
+    for domain in scoped_evidence if isinstance(scoped_evidence, list) else []:
+        if not isinstance(domain, dict):
+            continue
+        for item in domain.get("relevant_houses_and_lords", []):
+            if isinstance(item, dict):
+                add_position(item.get("lord"), item.get("lord_sign"), item.get("lord_house_from_lagna"))
+        for item in domain.get("natural_significators", []):
+            if isinstance(item, dict):
+                add_position(item.get("planet"), item.get("sign"), item.get("house_from_lagna"))
+
     for item in facts.get("relevant_houses_and_lords", []):
         if not isinstance(item, dict):
             continue
-        planet, sign, house = item.get("lord"), item.get("lord_sign"), item.get("lord_house_from_lagna")
-        if isinstance(planet, str) and isinstance(sign, str) and isinstance(house, int):
-            allowed.add((planet, sign, house))
+        add_position(item.get("lord"), item.get("lord_sign"), item.get("lord_house_from_lagna"))
     evidence = facts.get("rule_to_answer_evidence", {})
     if isinstance(evidence, dict):
         advanced = evidence.get("advanced_cross_checks", {})

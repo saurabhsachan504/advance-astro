@@ -1884,6 +1884,43 @@ def test_grounded_validator_rejects_an_unverified_named_yoga():
     assert "unsafe_guarantee" in issues
 
 
+def test_grounded_validator_allows_only_positions_present_in_scoped_evidence():
+    context = {
+        "answer_blueprint": {"question_domain": "education"},
+        "calculated_chart_facts": {
+            "question_scoped_domain_evidence": [
+                {
+                    "domain": "education",
+                    "relevant_houses_and_lords": [
+                        {"lord": "Saturn", "lord_sign": "Sagittarius", "lord_house_from_lagna": 2},
+                    ],
+                    "natural_significators": [],
+                },
+            ],
+        },
+    }
+    messages = [{"role": "user", "content": "Private context\n" + astro_chat.json.dumps(context)}]
+    allowed = astro_chat._allowed_position_claims_from_messages(messages)
+
+    verified = astro_chat._answer_validation_issues(
+        "Education planning is better assessed steadily because Saturn is in Sagittarius in the second house.",
+        "Should I change my college subject?",
+        "English",
+        allowed_position_claims=allowed,
+        expected_domain="education",
+    )
+    invented = astro_chat._answer_validation_issues(
+        "Education planning is better assessed steadily because Saturn is in Aries in the second house.",
+        "Should I change my college subject?",
+        "English",
+        allowed_position_claims=allowed,
+        expected_domain="education",
+    )
+
+    assert "unverified_planet_sign_house_claim" not in verified
+    assert "unverified_planet_sign_house_claim" in invented
+
+
 def test_common_hindi_topics_use_direct_natural_consultation_templates():
     lens = {
         "focus": "relationships and marriage",

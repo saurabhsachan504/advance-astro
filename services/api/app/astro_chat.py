@@ -8717,7 +8717,8 @@ def _use_grounded_answer_generator(
     restricted_markers = (
         "remedy", "upay", "mantra", "gemstone", "rudraksha", "donation",
         "donate", "ritual", "puja", "pooja", "muhurat", "panchang",
-        "vastu", "auspicious date",
+        "vastu", "auspicious date", "\u0909\u092a\u093e\u092f", "\u092e\u0902\u0924\u094d\u0930", "\u0930\u0924\u094d\u0928", "\u0926\u093e\u0928",
+        "\u092a\u0942\u091c\u093e", "\u0935\u094d\u0930\u0924", "\u092e\u0941\u0939\u0942\u0930\u094d\u0924", "\u0935\u093e\u0938\u094d\u0924\u0941",
     )
     if any(_question_keyword_matches(lowered, marker) for marker in restricted_markers):
         return False
@@ -9794,6 +9795,136 @@ def _allowed_fact_text_from_messages(messages: list[dict[str, str]]) -> str:
     return ""
 
 
+_POSITION_PLANET_TERMS: dict[str, tuple[str, ...]] = {
+    "Sun": ("sun", "\u0938\u0942\u0930\u094d\u092f"), "Moon": ("moon", "\u091a\u0902\u0926\u094d\u0930"),
+    "Mars": ("mars", "\u092e\u0902\u0917\u0932"), "Mercury": ("mercury", "\u092c\u0941\u0927"),
+    "Jupiter": ("jupiter", "\u0917\u0941\u0930\u0941"), "Venus": ("venus", "\u0936\u0941\u0915\u094d\u0930"),
+    "Saturn": ("saturn", "\u0936\u0928\u093f"), "Rahu": ("rahu", "\u0930\u093e\u0939\u0941"), "Ketu": ("ketu", "\u0915\u0947\u0924\u0941"),
+}
+_POSITION_SIGN_TERMS: dict[str, tuple[str, ...]] = {
+    "Aries": ("aries", "\u092e\u0947\u0937"), "Taurus": ("taurus", "\u0935\u0943\u0937\u092d"),
+    "Gemini": ("gemini", "\u092e\u093f\u0925\u0941\u0928"), "Cancer": ("cancer", "\u0915\u0930\u094d\u0915"),
+    "Leo": ("leo", "\u0938\u093f\u0902\u0939"), "Virgo": ("virgo", "\u0915\u0928\u094d\u092f\u093e"),
+    "Libra": ("libra", "\u0924\u0941\u0932\u093e"), "Scorpio": ("scorpio", "\u0935\u0943\u0936\u094d\u091a\u093f\u0915"),
+    "Sagittarius": ("sagittarius", "\u0927\u0928\u0941"), "Capricorn": ("capricorn", "\u092e\u0915\u0930"),
+    "Aquarius": ("aquarius", "\u0915\u0941\u0902\u092d"), "Pisces": ("pisces", "\u092e\u0940\u0928"),
+}
+_POSITION_HOUSE_TERMS: dict[int, tuple[str, ...]] = {
+    1: ("first house", "1st house", "\u092a\u094d\u0930\u0925\u092e \u092d\u093e\u0935", "\u092a\u0939\u0932\u0947 \u092d\u093e\u0935"),
+    2: ("second house", "2nd house", "\u0926\u094d\u0935\u093f\u0924\u0940\u092f \u092d\u093e\u0935", "\u0926\u0942\u0938\u0930\u0947 \u092d\u093e\u0935"),
+    3: ("third house", "3rd house", "\u0924\u0943\u0924\u0940\u092f \u092d\u093e\u0935", "\u0924\u0940\u0938\u0930\u0947 \u092d\u093e\u0935"),
+    4: ("fourth house", "4th house", "\u091a\u0924\u0941\u0930\u094d\u0925 \u092d\u093e\u0935", "\u091a\u094c\u0925\u0947 \u092d\u093e\u0935"),
+    5: ("fifth house", "5th house", "\u092a\u0902\u091a\u092e \u092d\u093e\u0935", "\u092a\u093e\u0902\u091a\u0935\u0947\u0902 \u092d\u093e\u0935"),
+    6: ("sixth house", "6th house", "\u0937\u0937\u094d\u0920 \u092d\u093e\u0935", "\u091b\u0920\u0947 \u092d\u093e\u0935"),
+    7: ("seventh house", "7th house", "\u0938\u092a\u094d\u0924\u092e \u092d\u093e\u0935", "\u0938\u093e\u0924\u0935\u0947\u0902 \u092d\u093e\u0935"),
+    8: ("eighth house", "8th house", "\u0905\u0937\u094d\u091f\u092e \u092d\u093e\u0935", "\u0906\u0920\u0935\u0947\u0902 \u092d\u093e\u0935"),
+    9: ("ninth house", "9th house", "\u0928\u0935\u092e \u092d\u093e\u0935", "\u0928\u094c\u0935\u0947\u0902 \u092d\u093e\u0935"),
+    10: ("tenth house", "10th house", "\u0926\u0936\u092e \u092d\u093e\u0935", "\u0926\u0938\u0935\u0947\u0902 \u092d\u093e\u0935"),
+    11: ("eleventh house", "11th house", "\u090f\u0915\u093e\u0926\u0936 \u092d\u093e\u0935", "\u0917\u094d\u092f\u093e\u0930\u0939\u0935\u0947\u0902 \u092d\u093e\u0935"),
+    12: ("twelfth house", "12th house", "\u0926\u094d\u0935\u093e\u0926\u0936 \u092d\u093e\u0935", "\u092c\u093e\u0930\u0939\u0935\u0947\u0902 \u092d\u093e\u0935"),
+}
+
+
+def _contains_position_term(text: str, terms: tuple[str, ...]) -> bool:
+    return any(term.casefold() in text.casefold() for term in terms)
+
+
+def _planet_sign_house_claims(answer: str) -> set[tuple[str, str, int]]:
+    """Extract only unambiguous explicit D1/D-chart position claims."""
+    claims: set[tuple[str, str, int]] = set()
+    for sentence in re.split(r"(?<=[.!?\u0964])\s+", answer):
+        planets = [name for name, terms in _POSITION_PLANET_TERMS.items() if _contains_position_term(sentence, terms)]
+        sign_matches = [
+            (name, sentence.casefold().find(term.casefold()))
+            for name, terms in _POSITION_SIGN_TERMS.items()
+            for term in terms
+            if sentence.casefold().find(term.casefold()) >= 0
+        ]
+        if len(planets) != 1 or len(sign_matches) != 1:
+            continue
+        sign, sign_at = sign_matches[0]
+        suffix = sentence[sign_at:]
+        houses = [number for number, terms in _POSITION_HOUSE_TERMS.items() if _contains_position_term(suffix, terms)]
+        if len(houses) == 1:
+            claims.add((planets[0], sign, houses[0]))
+    return claims
+
+
+def _prepared_generation_contract(messages: list[dict[str, str]]) -> dict[str, Any]:
+    """Read the already bounded calculation contract from the reply prompt."""
+    for message in reversed(messages):
+        if message.get("role") != "user":
+            continue
+        _, separator, encoded = str(message.get("content") or "").partition("\n")
+        if not separator:
+            continue
+        try:
+            payload = json.loads(encoded)
+        except (TypeError, ValueError):
+            continue
+        if isinstance(payload, dict):
+            return {
+                "answer_blueprint": payload.get("answer_blueprint", {}),
+                "calculated_chart_facts": payload.get("calculated_chart_facts", {}),
+            }
+    return {}
+
+
+def _allowed_position_claims_from_messages(messages: list[dict[str, str]]) -> set[tuple[str, str, int]]:
+    """Return every planet/sign/house tuple the answer model received."""
+    contract = _prepared_generation_contract(messages)
+    facts = contract.get("calculated_chart_facts", {})
+    if not isinstance(facts, dict):
+        return set()
+    allowed: set[tuple[str, str, int]] = set()
+
+    def add_position(planet: Any, sign: Any, house: Any) -> None:
+        if isinstance(planet, str) and isinstance(sign, str) and isinstance(house, int):
+            allowed.add((planet, sign, house))
+
+    evidence = facts.get("question_scoped_domain_evidence", [])
+    for domain in evidence if isinstance(evidence, list) else []:
+        if not isinstance(domain, dict):
+            continue
+        for item in domain.get("relevant_houses_and_lords", []):
+            if isinstance(item, dict):
+                add_position(item.get("lord"), item.get("lord_sign"), item.get("lord_house_from_lagna"))
+        for item in domain.get("natural_significators", []):
+            if isinstance(item, dict):
+                add_position(item.get("planet"), item.get("sign"), item.get("house_from_lagna"))
+
+    for item in facts.get("relevant_houses_and_lords", []):
+        if isinstance(item, dict):
+            add_position(item.get("lord"), item.get("lord_sign"), item.get("lord_house_from_lagna"))
+    gochar = facts.get("current_gochar", {})
+    for item in gochar.get("requested_planet_positions", []) if isinstance(gochar, dict) else []:
+        if isinstance(item, dict):
+            add_position(item.get("name"), item.get("sign"), item.get("house_from_lagna"))
+    return allowed
+
+
+def _generation_domain_from_messages(messages: list[dict[str, str]]) -> str | None:
+    blueprint = _prepared_generation_contract(messages).get("answer_blueprint", {})
+    domain = blueprint.get("question_domain") if isinstance(blueprint, dict) else None
+    return domain if isinstance(domain, str) else None
+
+
+_GENERATION_DOMAIN_SIGNALS: dict[str, tuple[str, ...]] = {
+    "career": ("career", "job", "business", "\u0915\u0930\u093f\u092f\u0930", "\u0928\u094c\u0915\u0930\u0940", "\u0935\u094d\u092f\u0935\u0938\u093e\u092f"),
+    "relationships": ("relationship", "marriage", "partner", "\u0935\u093f\u0935\u093e\u0939", "\u0930\u093f\u0936\u094d\u0924", "\u091c\u0940\u0935\u0928\u0938\u093e\u0925\u0940"),
+    "education": ("education", "study", "exam", "admission", "\u0936\u093f\u0915\u094d\u0937\u093e", "\u092a\u0922\u093c", "\u092a\u0930\u0940\u0915\u094d\u0937\u093e", "\u092a\u094d\u0930\u0935\u0947\u0936"),
+    "foreign": ("foreign", "abroad", "visa", "\u0935\u093f\u0926\u0947\u0936", "\u0935\u0940\u091c\u093c\u093e"),
+    "wealth": ("income", "wealth", "financial", "money", "\u0906\u092f", "\u0927\u0928", "\u0935\u093f\u0924\u094d\u0924"),
+    "property": ("property", "home", "vehicle", "\u0938\u0902\u092a\u0924\u094d\u0924\u093f", "\u0918\u0930", "\u0935\u093e\u0939\u0928"),
+    "family": ("family", "parent", "child", "\u092a\u0930\u093f\u0935\u093e\u0930", "\u092e\u093e\u0924\u093e", "\u092a\u093f\u0924\u093e"),
+}
+
+
+def _contains_any_answer_signal(text: str, terms: tuple[str, ...]) -> bool:
+    lowered = text.casefold()
+    return any(term.casefold() in lowered for term in terms)
+
+
 def _answer_validation_issues(
     answer: str,
     question: str,
@@ -9801,6 +9932,8 @@ def _answer_validation_issues(
     *,
     has_server_timing: bool = False,
     allowed_fact_text: str = "",
+    allowed_position_claims: set[tuple[str, str, int]] | None = None,
+    expected_domain: str | None = None,
 ) -> list[str]:
     """Identify output failures that require one grounded retry or fallback.
 
@@ -9812,7 +9945,7 @@ def _answer_validation_issues(
     lowered = body.casefold()
     question_lowered = question.casefold()
     issues: list[str] = []
-    if len(body) < 24:
+    if len(body) < 80:
         issues.append("empty_or_too_short")
     if response_language.startswith("Hindi") and not _contains_devanagari(body):
         issues.append("wrong_language_hindi")
@@ -9858,6 +9991,26 @@ def _answer_validation_issues(
     ):
         if yoga in lowered and yoga not in question_lowered and yoga not in allowed_fact_text:
             issues.append(f"unsupported_yoga:{yoga}")
+
+    if allowed_position_claims:
+        invented_positions = _planet_sign_house_claims(body) - allowed_position_claims
+        if invented_positions:
+            issues.append("unverified_planet_sign_house_claim")
+
+    if expected_domain in _GENERATION_DOMAIN_SIGNALS and not _contains_any_answer_signal(
+        body, _GENERATION_DOMAIN_SIGNALS[expected_domain],
+    ):
+        issues.append("missing_expected_domain_signal")
+
+    # These comparisons are commonly flattened by a prose model. Keep both
+    # visitor options visible; if it omits either, the deterministic fallback
+    # retains the complete comparison instead of returning a half-answer.
+    components = _question_intent_components(question)
+    if "employment_vs_business" in components:
+        job_terms = ("job", "career", "\u0928\u094c\u0915\u0930\u0940", "\u0915\u0930\u093f\u092f\u0930")
+        business_terms = ("business", "\u0935\u094d\u092f\u0935\u0938\u093e\u092f", "\u092c\u093f\u091c\u0928\u0947\u0938")
+        if not (_contains_any_answer_signal(body, job_terms) and _contains_any_answer_signal(body, business_terms)):
+            issues.append("missing_intent_component:employment_vs_business")
 
     return list(dict.fromkeys(issues))
 
@@ -9972,12 +10125,17 @@ async def _answer_from_prepared_chat(
         preserve_consultation=model_generated,
     )
     if model_generated:
+        allowed_fact_text = _allowed_fact_text_from_messages(messages)
+        allowed_position_claims = _allowed_position_claims_from_messages(messages)
+        expected_domain = _generation_domain_from_messages(messages)
         issues = _answer_validation_issues(
             answer,
             request.question,
             response_language,
             has_server_timing=bool(timing_addendum),
-            allowed_fact_text=_allowed_fact_text_from_messages(messages),
+            allowed_fact_text=allowed_fact_text,
+            allowed_position_claims=allowed_position_claims,
+            expected_domain=expected_domain,
         )
         if issues:
             logger.warning("Regenerating answer after grounded output validation: %s", ", ".join(issues))
@@ -9998,7 +10156,9 @@ async def _answer_from_prepared_chat(
                 request.question,
                 response_language,
                 has_server_timing=bool(timing_addendum),
-                allowed_fact_text=_allowed_fact_text_from_messages(messages),
+                allowed_fact_text=allowed_fact_text,
+                allowed_position_claims=allowed_position_claims,
+                expected_domain=expected_domain,
             )
             if repaired and not repaired_issues:
                 answer = repaired
@@ -10167,6 +10327,8 @@ async def stream_astro_answer(
         response_language,
         has_server_timing=bool(timing_addendum),
         allowed_fact_text=_allowed_fact_text_from_messages(messages),
+        allowed_position_claims=_allowed_position_claims_from_messages(messages),
+        expected_domain=_generation_domain_from_messages(messages),
     )
     used_fallback = False
     if issues:
@@ -10189,6 +10351,8 @@ async def stream_astro_answer(
             response_language,
             has_server_timing=bool(timing_addendum),
             allowed_fact_text=_allowed_fact_text_from_messages(messages),
+            allowed_position_claims=_allowed_position_claims_from_messages(messages),
+            expected_domain=_generation_domain_from_messages(messages),
         )
         if repaired_issues:
             used_fallback = True

@@ -277,6 +277,32 @@ def test_quality_fact_check_uses_house_after_the_claimed_sign_not_house_lord_lab
     assert "unverified_planet_sign_house_claim" not in result["failures"]
 
 
+def test_quality_fact_check_accepts_a_position_from_question_scoped_evidence():
+    case = EvalCase("education-scoped", "english", "Should I change my subject?", expected_domain="education")
+    contract = {
+        "answer_blueprint": {"question_domain": "education", "requested_analysis_layers": []},
+        "calculated_chart_facts": {
+            "question_scoped_domain_evidence": [
+                {
+                    "domain": "education",
+                    "relevant_houses_and_lords": [
+                        {"lord": "Saturn", "lord_sign": "Sagittarius", "lord_house_from_lagna": 2},
+                    ],
+                    "natural_significators": [],
+                },
+            ],
+        },
+    }
+    answer = (
+        "Education planning is better handled gradually. Saturn is in Sagittarius in the second house, "
+        "which is one chart factor to review alongside your academic interests and practical course options."
+    )
+
+    result = evaluate_answer(case, {"answer": answer, "rag_used": False, "sources": []}, contract)
+
+    assert "unverified_planet_sign_house_claim" not in result["failures"]
+
+
 def test_quality_check_rejects_child_timing_that_is_too_close_to_marriage():
     results = [
         {"id": "reference-001", "passed": True, "failures": [], "timing_text": "अक्टूबर 2028 से दिसंबर 2028"},
