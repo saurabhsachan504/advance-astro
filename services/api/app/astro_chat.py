@@ -3279,6 +3279,13 @@ def _is_academic_interview_merit_question(question: str) -> bool:
 
 def _is_education_first_question(question: str) -> bool:
     """Keep an academic decision ahead of incidental career/business words."""
+    # Words such as "focus", "job", or "planning" also occur in ordinary
+    # marriage questions (for example, choosing savings versus family planning
+    # after a partner's relocation).  A clear personal-marriage signal must
+    # retain that primary subject before the broad academic keyword catalogue
+    # can interpret "focus" as concentration or exam stress.
+    if _is_personal_marriage_context(question):
+        return False
     if _is_education_business_question(question):
         return False
     if _is_competitive_exam_question(question):

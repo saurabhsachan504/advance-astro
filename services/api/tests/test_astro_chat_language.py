@@ -66,6 +66,20 @@ def test_typo_normaliser_preserves_foreign_study_to_job_sequence_for_direct_repl
     assert answer is not None and answer.startswith("Complete the foreign-study phase")
 
 
+def test_marriage_relocation_and_savings_question_is_not_misrouted_as_study_focus():
+    question = (
+        "Shaadi ke baad agar partner ki job ke liye baar-baar city change karni pade, "
+        "to kya relationship mein stability rahegi? Aur pehle savings/ghar par focus "
+        "karna better hoga ya family planning par?"
+    )
+
+    assert astro_chat._is_personal_marriage_context(question)
+    assert not astro_chat._is_education_first_question(question)
+    assert astro_chat._reading_domain(question, ()) == "relationships"
+    assert astro_chat._education_subject_reply(question, "Hindi (Devanagari only)") is None
+    assert astro_chat._grounded_core_domain(question) == "marriage"
+
+
 def test_muhurat_question_requests_location_and_date_range_in_both_languages():
     hindi = _muhurat_finder_guidance("Griha pravesh ka shubh muhurat bataye", "Hindi (Hinglish)")
     english = _muhurat_finder_guidance("Please find an auspicious date for a vehicle purchase", "English")
