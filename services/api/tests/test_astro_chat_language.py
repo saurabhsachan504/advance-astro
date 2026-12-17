@@ -127,6 +127,93 @@ def test_post_marriage_relocation_priority_keeps_a_complete_fallback_not_finance
     assert "सप्तम भाव" in answer and "चतुर्थ भाव" in answer
 
 
+def test_core_writer_brief_preserves_original_question_and_only_scoped_fact_candidates():
+    raw_question = "Meri marrige ke baad partner ki job ke saath city change ho to relation stable rahega?"
+    normalised_question = astro_chat._normalise_question_for_understanding(raw_question)
+    context = {
+        "question": raw_question,
+        "normalised_question_for_understanding": normalised_question,
+        "response_language": "Hindi (Devanagari only)",
+        "grounded_answer_contract": {
+            "explicit_subquestions": ["Address relocation and relationship stability."],
+        },
+        "calculated_chart_facts": {
+            "question_scoped_domain_evidence": [
+                {
+                    "domain": "relationships",
+                    "relevant_houses_and_lords": [
+                        {"house_from_lagna": 7, "lord": "Saturn", "lord_sign": "Taurus", "lord_house_from_lagna": 10},
+                    ],
+                    "natural_significators": [],
+                },
+            ],
+            "active_timing": {"lord": "Mercury", "antardasha_lord": "Jupiter"},
+        },
+    }
+
+    brief = astro_chat._core_consultation_writer_brief(context)
+
+    assert brief["original_question"] == raw_question
+    assert brief["normalised_question"] == normalised_question
+    assert brief["answer_clauses_in_order"] == ["Address relocation and relationship stability."]
+    assert any("Saturn is the relationships house-7 lord" in fact for fact in brief["verified_fact_candidates"])
+    assert any("Mercury Mahadasha and Jupiter Antardasha" in fact for fact in brief["verified_fact_candidates"])
+
+
+def test_intent_planner_receives_original_question_alongside_safe_normalisation():
+    raw_question = "Meri marrige love ya arranged hogi aur jeewansathi kha milga?"
+    normalised_question = astro_chat._normalise_question_for_understanding(raw_question)
+
+    messages = astro_chat._intent_planner_messages(
+        normalised_question,
+        [],
+        original_question=raw_question,
+    )
+    payload = astro_chat.json.loads(messages[-1]["content"])
+
+    assert payload["latest_question"] == raw_question
+    assert payload["normalised_question_for_reference"] == normalised_question
+
+
+def test_core_validator_keeps_business_and_education_clauses_visible():
+    business_question = "Should I choose a job or launch a solo business in a technology sector?"
+    business_incomplete = astro_chat._answer_validation_issues(
+        "Mercury in the tenth house supports a practical approach.",
+        business_question,
+        "English",
+        expected_domain="career",
+    )
+    business_complete = astro_chat._answer_validation_issues(
+        "A job can remain the stable base while an independent solo business is tested gradually in a technology sector. "
+        "Mercury in the tenth house supports a practical approach.",
+        business_question,
+        "English",
+        expected_domain="career",
+    )
+    education_question = "Should I choose a research degree abroad, and how should I prepare for admission?"
+    education_incomplete = astro_chat._answer_validation_issues(
+        "Jupiter in the ninth house supports a thoughtful path.",
+        education_question,
+        "English",
+        expected_domain="education",
+    )
+    education_complete = astro_chat._answer_validation_issues(
+        "A research degree abroad can be considered after matching the course and admission preparation to your long-term study goals. "
+        "Jupiter in the ninth house supports a thoughtful education path.",
+        education_question,
+        "English",
+    )
+
+    assert "missing_clause:employment_option" in business_incomplete
+    assert "missing_clause:business_structure" in business_incomplete
+    assert "missing_clause:business_direction" in business_incomplete
+    assert not any(issue.startswith("missing_clause:") for issue in business_complete)
+    assert "missing_clause:academic_choice" in education_incomplete
+    assert "missing_clause:foreign_study" in education_incomplete
+    assert "missing_clause:academic_outcome_context" in education_incomplete
+    assert not any(issue.startswith("missing_clause:") for issue in education_complete)
+
+
 def test_muhurat_question_requests_location_and_date_range_in_both_languages():
     hindi = _muhurat_finder_guidance("Griha pravesh ka shubh muhurat bataye", "Hindi (Hinglish)")
     english = _muhurat_finder_guidance("Please find an auspicious date for a vehicle purchase", "English")
