@@ -3015,6 +3015,54 @@ def test_llm_intent_planner_validates_json_and_preserves_secondary_domains():
     assert merged["requires_compositional_reply"] is True
 
 
+def test_core_intent_planner_keeps_post_marriage_relocation_as_relationship_primary():
+    question = (
+        "Shaadi ke baad agar partner ki job ke liye baar-baar city change karni pade, "
+        "to kya relationship mein stability rahegi? Aur pehle savings/ghar par focus "
+        "karna better hoga ya family planning par?"
+    )
+    raw = '''{
+      "language":"Hinglish",
+      "primary_domain":"relationships",
+      "domains":["relationships","career","property","wealth","children"],
+      "question_form":"priority",
+      "relation":"priority",
+      "options":["savings/home","family planning"],
+      "subquestions":["effect of repeated city changes on relationship stability","priority between financial base/home and family planning"],
+      "timing_needed":false,
+      "needs_dasha":true,
+      "needs_transit":false,
+      "followup_reference":"none",
+      "safety_level":"normal",
+      "confidence":0.93
+    }'''
+
+    plan = astro_chat._validated_llm_intent_plan(raw, question)
+    merged = astro_chat._merge_llm_intent_plan(
+        {
+            "primary_domain": "property",
+            "supporting_domains": ["wealth"],
+            "all_domains": ["property", "wealth"],
+            "intent": "reading",
+            "components": [],
+            "relation": "priority",
+            "requires_compositional_reply": True,
+        },
+        plan,
+    )
+    contract = astro_chat._grounded_answer_contract(
+        question, "Hindi (Devanagari only)", merged, {"answer_requirements": {}},
+    )
+
+    assert plan is not None
+    assert plan["primary_domain"] == "relationships"
+    assert len(plan["subquestions"]) == 2
+    assert merged["primary_domain"] == "relationships"
+    assert merged["planner_primary_applied"] is True
+    assert astro_chat._relationship_question_kind(question) == "married_life"
+    assert any("financial base/home" in item for item in contract["explicit_subquestions"])
+
+
 def test_llm_intent_planner_fails_closed_for_invalid_schema_or_string_booleans():
     invalid = '''{
       "domains":["career"], "question_form":"reading", "relation":"none",

@@ -1258,10 +1258,12 @@ the supplied recent conversation to understand meaning.
 Schema:
 {
   "language":"Hindi|Hinglish|English",
+  "primary_domain":"career|relationships|children|wealth|education|foreign|property|family|health|legal|remedies",
   "domains":["career|relationships|children|wealth|education|foreign|property|family|health|legal|remedies"],
   "question_form":"reading|timing|comparison|priority|guidance|explanation",
   "relation":"comparison|priority|sequence|combined|none",
   "options":["short option copied from the visitor wording"],
+  "subquestions":["one short, answerable clause from the visitor question, in original order"],
   "timing_needed":true,
   "needs_dasha":true,
   "needs_transit":false,
@@ -1270,8 +1272,12 @@ Schema:
   "confidence":0.0
 }
 
-Rules: retain every genuinely asked domain, including secondary consequences such as savings,
-family duties, health, or relocation. Mark timing_needed only when the visitor asks when, dates,
+Rules: choose exactly one primary_domain: the visitor's main life area, not an incidental noun.
+For marriage or post-marriage questions about relocation, a partner's job, property, savings, or
+family planning, keep relationships as primary when the visitor asks about the relationship or
+shared priority. Retain every genuinely asked domain, including secondary consequences such as savings,
+family duties, health, or relocation. Fill subquestions with every explicit request in the visitor's
+order; do not add an answer or an astrological interpretation. Mark timing_needed only when the visitor asks when, dates,
 a period, current/next dasha, transit, or an auspicious time. Do not classify ordinary vehicle or
 property budgeting as Muhurta. If uncertain, return fewer domains and lower confidence."""
     compact_history = [
@@ -1324,6 +1330,9 @@ def _validated_llm_intent_plan(raw: str, question: str) -> dict[str, Any] | None
         if isinstance(domain, str) and domain in _READING_DOMAINS
     ]
     domains = list(dict.fromkeys(domains))[:5]
+    planner_primary = str(payload.get("primary_domain") or "").casefold()
+    if planner_primary not in _READING_DOMAINS:
+        planner_primary = domains[0] if domains else ""
     form = str(payload.get("question_form") or "").casefold()
     relation = str(payload.get("relation") or "none").casefold()
     followup = str(payload.get("followup_reference") or "none").casefold()
@@ -1341,6 +1350,12 @@ def _validated_llm_intent_plan(raw: str, question: str) -> dict[str, Any] | None
         for item in raw_options
         if isinstance(item, str) and item.strip()
     ][:4] if isinstance(raw_options, list) else []
+    raw_subquestions = payload.get("subquestions", [])
+    subquestions = [
+        re.sub(r"\s+", " ", item).strip()[:180]
+        for item in raw_subquestions
+        if isinstance(item, str) and item.strip()
+    ][:6] if isinstance(raw_subquestions, list) else []
     confidence = payload.get("confidence")
     confidence = float(confidence) if isinstance(confidence, (int, float)) else 0.0
     if confidence != confidence or confidence in {float("inf"), float("-inf")}:
@@ -1348,10 +1363,12 @@ def _validated_llm_intent_plan(raw: str, question: str) -> dict[str, Any] | None
     confidence = max(0.0, min(1.0, confidence))
     return {
         "language": str(payload.get("language") or "unknown")[:24],
+        "primary_domain": planner_primary or None,
         "domains": domains,
         "question_form": form,
         "relation": relation,
         "options": options,
+        "subquestions": subquestions,
         "timing_needed": bool(payload.get("timing_needed")),
         "needs_dasha": bool(payload.get("needs_dasha")),
         "needs_transit": bool(payload.get("needs_transit")),
@@ -1375,6 +1392,25 @@ def _merge_llm_intent_plan(
     confidence = float(llm_plan.get("confidence") or 0.0)
     primary = merged.get("primary_domain")
     planner_domains = [item for item in llm_plan.get("domains", []) if item in _READING_DOMAINS] if confidence >= 0.55 else []
+    planner_primary = llm_plan.get("primary_domain") if confidence >= 0.70 else None
+    question = str(llm_plan.get("question") or "")
+    core_domain = _grounded_core_domain(question) if question else None
+    core_primary = {
+        "marriage": "relationships",
+        "business": "career",
+        "education": "education",
+    }.get(core_domain or "")
+    # In the three natural-consultation domains, let a confident planner
+    # resolve an incidental-keyword collision. For example, a post-marriage
+    # relocation question can include city, home, savings, work, and family,
+    # while its actual primary subject is relationship stability.
+    if core_primary and confidence >= 0.70 and core_primary in planner_domains:
+        primary = core_primary
+        merged["primary_domain"] = primary
+        merged["planner_primary_applied"] = True
+    elif planner_primary in _READING_DOMAINS and primary is None:
+        primary = planner_primary
+        merged["primary_domain"] = primary
     if primary is None and planner_domains and confidence >= 0.55:
         primary = planner_domains[0]
         merged["primary_domain"] = primary
@@ -1383,7 +1419,7 @@ def _merge_llm_intent_plan(
     if not isinstance(original_domains, list):
         original_domains = [primary, *(merged.get("supporting_domains") or [])]
     all_domains = list(dict.fromkeys(
-        [item for item in [primary, *original_domains, *planner_domains] if item in _READING_DOMAINS]
+        [item for item in [primary, *planner_domains, *original_domains] if item in _READING_DOMAINS]
     ))
     merged["all_domains"] = all_domains
     merged["supporting_domains"] = [item for item in all_domains if item != primary][:4]
@@ -4004,6 +4040,18 @@ def _relationship_question_kind(question: str) -> str | None:
         _question_keyword_matches(text, term) for term in relationship_specific_terms
     ):
         return None
+    # "City change" after marriage describes a relocation and its effect on
+    # the relationship; it is not a request to predict a future partner's
+    # city, direction, or address. This guard has to precede the broad city
+    # detector below because the same word appears in both intents.
+    post_marriage_relocation = any(_question_keyword_matches(text, term) for term in (
+        "city change", "city changes", "different cities", "alag cities",
+        "long-distance", "long distance", "baar-baar city", "relocate", "relocation",
+    )) and any(_question_keyword_matches(text, term) for term in (
+        "after marriage", "shaadi ke baad", "shadi ke baad", "married", "partner", "spouse",
+    ))
+    if post_marriage_relocation:
+        return "married_life"
     if any(_question_keyword_matches(text, term) for term in (
         "direction", "city", "shehar", "kahan se", "which city", "where will", "किस दिशा", "किस शहर", "कहाँ से",
     )):
@@ -8964,6 +9012,18 @@ def _grounded_answer_contract(
     timing_requested = question_form == "timing" or _question_intent(question) == "timing"
     hindi = response_language.startswith("Hindi")
     core_domain = _grounded_core_domain(question)
+    planner_payload = semantic_plan.get("llm_intent_plan")
+    planner_payload = planner_payload if isinstance(planner_payload, dict) else {}
+    planner_subquestions = planner_payload.get("subquestions")
+    planner_subquestions = [
+        str(item).strip()[:180]
+        for item in planner_subquestions
+        if isinstance(item, str) and item.strip()
+    ][:6] if isinstance(planner_subquestions, list) else []
+    explicit_subquestions = list(dict.fromkeys([
+        *_core_domain_subquestion_contract(question, core_domain),
+        *planner_subquestions,
+    ]))[:6]
     return {
         "version": "grounded-answer-generator-v1",
         "response_language": "Hindi (Devanagari only)" if hindi else "English",
@@ -8971,7 +9031,13 @@ def _grounded_answer_contract(
         "relation": relation,
         "must_address_domains_in_order": domains,
         "must_resolve_intent_components": list(semantic_plan.get("components") or []),
-        "explicit_subquestions": _core_domain_subquestion_contract(question, core_domain),
+        "explicit_subquestions": explicit_subquestions,
+        "planner_understanding": {
+            "primary_domain": planner_payload.get("primary_domain"),
+            "domains": planner_payload.get("domains", []),
+            "subquestions": planner_subquestions,
+            "confidence": planner_payload.get("confidence"),
+        } if planner_payload else {},
         "direct_opening": requirements.get("opening", "direct_subject_answer"),
         "answer_each_clause_in_order": bool(requirements.get("answer_each_clause_in_order")),
         "timing_policy": (
@@ -9492,6 +9558,16 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     )
     work_remedy_reply = _work_remedy_boundary_reply(understanding_question, response_language)
     rahu_kaal_reply = await _rahu_kaal_reply(request, response_language, history)
+    relationship_category_reply = _relationship_category_reply(understanding_question, response_language)
+    if (
+        _grounded_core_domain(understanding_question) == "marriage"
+        and requires_compositional_reply
+    ):
+        # A multi-clause marriage question must reach the structured planner
+        # and grounded writer. A one-keyword category template (for example
+        # partner location because the sentence mentions a city) is retained
+        # only as a fallback for single-subject questions.
+        relationship_category_reply = None
     direct_answer = (
         functional_planet_reply
         or contextual_followup
@@ -9519,7 +9595,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
             None if business_first_context
             else _saturn_cycle_reply(understanding_question, chart_context, response_language)
         )
-        or _relationship_category_reply(understanding_question, response_language)
+        or relationship_category_reply
         or (
             _life_partner_appearance_boundary_reply(response_language)
             if _is_life_partner_appearance_question(understanding_question)
