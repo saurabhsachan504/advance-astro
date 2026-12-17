@@ -1837,6 +1837,53 @@ def test_consultation_style_is_part_of_the_model_contract():
     assert "exact calculation time only when" in SYSTEM_PROMPT
 
 
+def test_grounded_generator_uses_chart_evidence_but_keeps_safety_boundaries_deterministic():
+    context = {
+        "calculated_chart_facts": {
+            "question_scoped_domain_evidence": [
+                {
+                    "domain": "career",
+                    "relevant_houses_and_lords": [{"house_from_lagna": 10, "lord": "Mercury"}],
+                    "natural_significators": [{"planet": "Mercury", "house_from_lagna": 10}],
+                },
+            ],
+        },
+    }
+    settings = Settings(grounded_answer_generator_enabled=True)
+
+    assert "MASTER GROUNDED ANSWER GENERATOR" in SYSTEM_PROMPT
+    assert astro_chat._use_grounded_answer_generator(
+        settings,
+        "Should I leave my job for a startup in 2027?",
+        "A calculated fallback answer.",
+        context,
+    )
+    assert not astro_chat._use_grounded_answer_generator(
+        settings,
+        "Will my surgery be successful?",
+        "A calculated safety boundary.",
+        context,
+    )
+    assert not astro_chat._use_grounded_answer_generator(
+        settings,
+        "Which gemstone should I wear for business?",
+        "A calculated remedy boundary.",
+        context,
+    )
+
+
+def test_grounded_validator_rejects_an_unverified_named_yoga():
+    issues = astro_chat._answer_validation_issues(
+        "Your Bhadra Yoga guarantees business success.",
+        "Will my business grow?",
+        "English",
+        allowed_fact_text="mercury in the tenth house",
+    )
+
+    assert "unsupported_yoga:bhadra yoga" in issues
+    assert "unsafe_guarantee" in issues
+
+
 def test_common_hindi_topics_use_direct_natural_consultation_templates():
     lens = {
         "focus": "relationships and marriage",

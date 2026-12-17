@@ -30,6 +30,13 @@ class Settings(BaseSettings):
     # deterministic astrology calculation or safety routing when unavailable.
     llm_intent_planner_enabled: bool = True
     llm_intent_planner_max_tokens: int = Field(default=360, ge=128, le=800)
+    # Normal personal astrology questions can use the local model as the
+    # primary writer only after calculation and evidence scoping.  Safety,
+    # remedy, medical, legal, and exact-calculation routes stay deterministic.
+    # Turning this off is an immediate operational rollback to the calculated
+    # response templates without affecting the planner or chart calculator.
+    grounded_answer_generator_enabled: bool = True
+    grounded_answer_generator_max_chart_facts: int = Field(default=3, ge=1, le=3)
     # Keep requests below the configured local model's context window.  These
     # settings are intentionally explicit because the self-hosted model is
     # currently configured with a 10k-token maximum context.

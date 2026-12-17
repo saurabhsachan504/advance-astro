@@ -200,6 +200,37 @@ calculated facts, never replace them with generic transit language, and never in
 from the context.
 """
 
+# This is intentionally appended after the legacy consultation guidance.  It
+# resolves the old compact-template versus natural-consultation ambiguity only
+# for requests that the server explicitly marks as grounded generation.  The
+# server has already calculated and scoped the chart facts at this point.
+SYSTEM_PROMPT += """
+
+MASTER GROUNDED ANSWER GENERATOR — HIGHEST PRIORITY WHEN
+answer_blueprint.generation_mode IS "grounded_consultation":
+- Answer the visitor's exact decision or question in the first sentence. Then
+  explain it with two or three distinct verified facts from
+  question_scoped_domain_evidence and active_vimshottari_period, but use fewer
+  facts when the supplied evidence is sparse.
+- A verified house/lord placement, a relevant significator placement, and the
+  active Mahadasha/Antardasha are valid chart factors. A yoga, strength,
+  aspect, dignity, cancellation, exact sector, or exact outcome is valid only
+  when it is explicitly supplied in calculated_chart_facts or
+  rule_to_answer_evidence.
+- For a business or career choice, give a clear priority and, only when the
+  verified facts support it, name two to four suitable work or business
+  directions. Do not turn a generic Mercury/Jupiter reference into invented
+  sector certainty.
+- For timing, explain the active period cautiously but never write a date,
+  month, or year. The server alone adds the verified month/year window.
+- Write three to five connected sentences in the requested language. Avoid
+  generic filler such as "work hard" or "make a clear plan" unless it is
+  tied to the actual chart factor and the visitor's stated decision.
+- Never invent a placement, yoga, dasha date, transit, source, diagnosis,
+  remedy, or guarantee. If the evidence cannot support a precise conclusion,
+  say so plainly and give the strongest cautious conclusion the facts allow.
+"""
+
 
 _HINDI_MARKERS = frozenset(
     {
@@ -8130,6 +8161,7 @@ def _format_consultation_reply(
     calculation_summary: str = "",
     has_server_timing: bool = False,
     question: str = "",
+    preserve_consultation: bool = False,
 ) -> str:
     """Keep the reply focused and reserve every timing statement for the server marker."""
     body = answer.replace("[[ANSWER]]", "").replace("[[/ANSWER]]", "").strip()
@@ -8198,6 +8230,7 @@ def _format_consultation_reply(
     )
     if (
         question
+        and not preserve_consultation
         and not preserve_composed_timing
         and _response_language(question) == "English"
         and _question_intent(question) == "timing"
@@ -8286,6 +8319,21 @@ def _format_consultation_reply(
             and not any(token in sentence.casefold() for token in generic_timing)
         ]
     body = " ".join(sentences).strip()
+    # Grounded-generation mode has already passed through the same language,
+    # timing, unsupported-claim, remedy, and referral filters above. Preserve
+    # its complete consultation paragraph rather than reducing Hindi output to
+    # its first sentence, which was appropriate only for legacy templates.
+    if preserve_consultation and body:
+        if _contains_devanagari(body):
+            body = re.sub(r"^(?:\u0909\u0924\u094d\u0924\u0930\s*:\s*)", "", body).strip()
+            opening = "\u0909\u0924\u094d\u0924\u0930: \u0906\u092a\u0915\u0940 \u0915\u0941\u0902\u0921\u0932\u0940 \u0914\u0930 \u0917\u094d\u0930\u0939-\u0926\u0936\u093e \u0915\u0947 \u0905\u0928\u0941\u0938\u093e\u0930,"
+            body = re.sub(
+                r"^\u0906\u092a\u0915\u0940 \u0915\u0941\u0902\u0921\u0932\u0940 \u0914\u0930 \u0917\u094d\u0930\u0939-\u0926\u0936\u093e \u0915\u0947 \u0905\u0928\u0941\u0938\u093e\u0930,?\s*",
+                "",
+                body,
+            )
+            body = f"{opening} {body}".strip()
+        return f"{calculation_summary}\n\n{body}".strip() if calculation_summary else body
     if body and _contains_devanagari(body):
         preserve_safety_context = question_domain in {"legal", "remedies"} or _needs_medical_boundary(question)
         if preserve_safety_context:
@@ -8623,7 +8671,70 @@ def _grounded_answer_contract(
             "Return one concise natural paragraph: direct conclusion first, then only the relevant explanation and practical context. "
             "Do not restate the question, reveal internal processing, or omit a named option, consequence, or comparison side."
         ),
+        "grounded_consultation_policy": (
+            "When generation_mode is grounded_consultation, write three to five connected sentences. "
+            "Use two or three distinct verified chart factors when available, lead with the answer, "
+            "and never convert a broad planet symbol into an invented yoga, sector, or guarantee."
+        ),
     }
+
+
+def _use_grounded_answer_generator(
+    settings: Settings,
+    question: str,
+    direct_answer: str | None,
+    grounded_context: dict[str, Any],
+) -> bool:
+    """Choose the model writer only for ordinary, evidence-rich consultations.
+
+    Deterministic templates remain the fail-closed route for safety boundaries
+    and exact calculators.  For normal life questions this lets the local LLM
+    explain the *real scoped chart facts* instead of flattening every request
+    to the same one-line template.  The template is still retained as the
+    retry/failure fallback.
+    """
+    if not settings.grounded_answer_generator_enabled or not str(direct_answer or "").strip():
+        return False
+    if _requested_analysis_layers(question):
+        return False
+    if (
+        _needs_medical_boundary(question)
+        or _is_pregnancy_medical_outcome_question(question)
+        or _is_legal_subject_question(question)
+        or _is_high_stakes_financial_question(question)
+        or _asks_visa_guarantee(question)
+        or _is_life_partner_appearance_question(question)
+        or _asks_saturn_cycle(question)
+        or _asks_daily_rahu_kaal(question)
+        or _asks_rahu_dasha_timeline(question)
+        or _is_exact_dasha_dates_question(question)
+    ):
+        return False
+
+    lowered = question.casefold()
+    # This product deliberately does not prescribe rituals, donations, or
+    # gemstones. Keep those refusal/boundary messages deterministic.
+    restricted_markers = (
+        "remedy", "upay", "mantra", "gemstone", "rudraksha", "donation",
+        "donate", "ritual", "puja", "pooja", "muhurat", "panchang",
+        "vastu", "auspicious date",
+    )
+    if any(_question_keyword_matches(lowered, marker) for marker in restricted_markers):
+        return False
+
+    evidence = grounded_context.get("calculated_chart_facts", {}).get(
+        "question_scoped_domain_evidence", [],
+    )
+    if not isinstance(evidence, list):
+        return False
+    # A grounded consultation needs at least one actual house/lord or
+    # significator fact. Otherwise a polished model answer would necessarily
+    # rely on generic prose, which is exactly what this layer is meant to stop.
+    return any(
+        isinstance(item, dict)
+        and (item.get("relevant_houses_and_lords") or item.get("natural_significators"))
+        for item in evidence
+    )
 
 
 def _estimate_prompt_tokens(messages: list[dict[str, str]]) -> int:
@@ -9317,6 +9428,17 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         direct_answer = education_layer_reply
     elif education_subject_reply is not None:
         direct_answer = education_subject_reply
+    # Keep the best deterministic answer as the recovery path even when the
+    # model is allowed to write the richer consultation.  This assignment is
+    # intentionally late: binary, education, and specialist routes above may
+    # have refined the first template selected earlier in preparation.
+    fallback_answer = direct_answer or fallback_answer
+    use_grounded_generator = _use_grounded_answer_generator(
+        settings,
+        understanding_question,
+        direct_answer,
+        grounded_context,
+    )
     lowered_question = understanding_question.casefold()
     business_decision_question = any(keyword in lowered_question for keyword in ("business", "vyapar", "व्यापार", "बिजनेस"))
     save_evidence(
@@ -9326,6 +9448,8 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         _ledger_evidence(question_domain, life_context, reading_lens, advanced_cross_check, timing),
     )
     answer_blueprint = {
+        "generation_mode": "grounded_consultation" if use_grounded_generator else "deterministic_or_boundary",
+        "verified_chart_fact_limit": settings.grounded_answer_generator_max_chart_facts,
         "intent": semantic_plan.get("intent", _question_intent(understanding_question)),
         "intent_components": list(_question_intent_components(understanding_question)),
         "question_domain": question_domain,
@@ -9340,7 +9464,11 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
             if timing and intent_analysis.get("question_form") == "timing" else
             ["one natural consultation paragraph", "no extra paragraph or unrelated life area"]
         ),
-        "style": "Return one natural Pandit ji-style paragraph only. Use one or two relevant supplied chart facts naturally; the server renders its calculated timing sentence as a separate highlighted paragraph.",
+        "style": (
+            "Return a grounded natural consultation paragraph. Lead with the exact answer, then use two or three relevant "
+            "supplied chart facts naturally when generation_mode is grounded_consultation; the server renders its calculated "
+            "timing sentence as a separate highlighted paragraph."
+        ),
         "rule_to_answer_contract": "Use only observed items in rule_to_answer_evidence. Use at most two as supporting facts, preserve their limitations, and do not name a yoga/dosha unless the visitor explicitly asks about it.",
         "consultation_guardrails": [
             "Use a warm, plain-language consultation voice without asserting unseen facts.",
@@ -9424,14 +9552,19 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     ))
     # This narrow answer path is computed from verified chart context rather
     # than generated prose, so it does not need retrieved editorial sources.
-    if direct_answer and not _requested_analysis_layers(understanding_question) and not has_external_classical_reference:
+    if (
+        direct_answer
+        and not use_grounded_generator
+        and not _requested_analysis_layers(understanding_question)
+        and not has_external_classical_reference
+    ):
         sources = []
     return (
         messages,
         sources,
         timing_addendum,
         calculation_summary,
-        direct_answer or "",
+        "" if use_grounded_generator else (direct_answer or ""),
         fallback_answer,
     )
 
@@ -9698,6 +9831,7 @@ def _answer_validation_issues(
     if any(token in lowered for token in (
         "guaranteed approval", "guarantee visa", "will definitely recover",
         "will surely recover", "will win the case", "guaranteed outcome",
+        "100% guaranteed", "certain success", "sure success", "guarantees business success",
     )):
         issues.append("unsafe_guarantee")
     if _needs_medical_boundary(question) and any(token in lowered for token in (
@@ -9713,6 +9847,17 @@ def _answer_validation_issues(
     for planet in ("sun", "moon", "mars", "mercury", "jupiter", "venus", "saturn", "rahu", "ketu"):
         if re.search(rf"\b{planet}\b", lowered) and planet not in question_lowered and planet not in allowed_fact_text:
             issues.append(f"unsupported_calculated_fact:{planet}")
+
+    # Named yogas are chart calculations, not generic descriptions.  They are
+    # especially easy for a general model to invent after seeing a planet or a
+    # house in the prompt, so reject them unless the rule engine explicitly
+    # supplied that exact pattern or the visitor asked about it by name.
+    for yoga in (
+        "bhadra yoga", "gajakesari", "raja yoga", "rajyog", "dhan yoga",
+        "vipreet raj", "panch mahapurush", "neecha bhanga", "kemadruma",
+    ):
+        if yoga in lowered and yoga not in question_lowered and yoga not in allowed_fact_text:
+            issues.append(f"unsupported_yoga:{yoga}")
 
     return list(dict.fromkeys(issues))
 
@@ -9754,6 +9899,7 @@ def _prepare_generated_answer(
         calculation_summary,
         bool(timing_addendum),
         question,
+        preserve_consultation=True,
     )
 
 
@@ -9818,7 +9964,13 @@ async def _answer_from_prepared_chat(
             retry = ""
         answer = retry if not _contains_devanagari(retry) else _english_fallback()
     answer = _clean_chat_markdown(answer)
-    answer = _format_consultation_reply(answer, calculation_summary, bool(timing_addendum), request.question)
+    answer = _format_consultation_reply(
+        answer,
+        calculation_summary,
+        bool(timing_addendum),
+        request.question,
+        preserve_consultation=model_generated,
+    )
     if model_generated:
         issues = _answer_validation_issues(
             answer,
@@ -10007,6 +10159,7 @@ async def stream_astro_answer(
         calculation_summary,
         bool(timing_addendum),
         question,
+        preserve_consultation=True,
     )
     issues = _answer_validation_issues(
         replacement,
