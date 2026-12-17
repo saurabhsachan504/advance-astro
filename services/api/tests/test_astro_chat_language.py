@@ -175,6 +175,39 @@ def test_intent_planner_receives_original_question_alongside_safe_normalisation(
     assert payload["normalised_question_for_reference"] == normalised_question
 
 
+def test_confident_core_planner_makes_multiple_same_domain_clauses_authoritative():
+    question = "Shaadi ke baad partner ki job continue hogi, aur mere career ko support milega?"
+    plan = astro_chat._validated_llm_intent_plan(
+        '''{
+          "language":"Hinglish", "primary_domain":"relationships", "domains":["relationships"],
+          "question_form":"comparison", "relation":"combined",
+          "options":["partner work","career support"],
+          "subquestions":["partner work orientation","support for the visitor career"],
+          "timing_needed":false, "needs_dasha":true, "needs_transit":false,
+          "followup_reference":"none", "safety_level":"normal", "confidence":0.91
+        }''',
+        question,
+    )
+    merged = astro_chat._merge_llm_intent_plan(
+        {
+            "primary_domain": "relationships",
+            "supporting_domains": [],
+            "all_domains": ["relationships"],
+            "intent": "reading",
+            "components": [],
+            "relation": None,
+            "requires_compositional_reply": False,
+        },
+        plan,
+    )
+    contract = astro_chat._grounded_answer_contract(question, "Hindi (Devanagari only)", merged, {})
+
+    assert merged["core_planner_authoritative"] is True
+    assert merged["requires_compositional_reply"] is True
+    assert contract["planner_understanding"]["options"] == ["partner work", "career support"]
+    assert contract["planner_understanding"]["authoritative_for_core"] is True
+
+
 def test_core_validator_keeps_business_and_education_clauses_visible():
     business_question = "Should I choose a job or launch a solo business in a technology sector?"
     business_incomplete = astro_chat._answer_validation_issues(

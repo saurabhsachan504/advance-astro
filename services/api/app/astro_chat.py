@@ -266,7 +266,9 @@ original_question is the visitor's wording that you must answer; its
 normalised_question is only a typo-repair aid and must never replace, quote, or
 be mentioned to the visitor. Follow the brief's clauses in order. Treat its
 verified_fact_candidates as the easiest facts to use, not as facts that all
-must be repeated.
+must be repeated. When stated_options is non-empty, name both sides of the
+visitor's comparison and give a direct cautious preference; never replace it
+with a generic topic summary.
 
 Use the visitor's requested language: Hindi/Hinglish questions need clear
 Devanagari Hindi; English questions need natural English. Write one complete,
@@ -1453,6 +1455,17 @@ def _merge_llm_intent_plan(
         merged["intent"] = planner_form
     if len(all_domains) > 1 and (merged.get("relation") not in {None, "none"} or confidence >= 0.70):
         merged["requires_compositional_reply"] = True
+    # A confident core-domain plan with two or more explicit clauses is a
+    # composition even if all clauses happen to belong to one broad domain.
+    # For example, a marriage question can ask about a partner's work and the
+    # visitor's career support without mentioning a second taxonomy domain.
+    # Treating it as a one-keyword question lets an old category template
+    # flatten the latter clause.
+    if core_primary and confidence >= 0.70 and planner_primary == core_primary:
+        subquestions = llm_plan.get("subquestions")
+        if isinstance(subquestions, list) and len([item for item in subquestions if isinstance(item, str) and item.strip()]) > 1:
+            merged["requires_compositional_reply"] = True
+        merged["core_planner_authoritative"] = True
     merged["llm_intent_plan_used"] = True
     merged["llm_intent_plan"] = llm_plan
     return merged
@@ -9131,6 +9144,12 @@ def _grounded_answer_contract(
         *_core_domain_subquestion_contract(question, core_domain),
         *planner_subquestions,
     ]))[:6]
+    planner_options = planner_payload.get("options")
+    planner_options = [
+        str(item).strip()[:120]
+        for item in planner_options
+        if isinstance(item, str) and item.strip()
+    ][:4] if isinstance(planner_options, list) else []
     return {
         "version": "grounded-answer-generator-v1",
         "response_language": "Hindi (Devanagari only)" if hindi else "English",
@@ -9142,8 +9161,10 @@ def _grounded_answer_contract(
         "planner_understanding": {
             "primary_domain": planner_payload.get("primary_domain"),
             "domains": planner_payload.get("domains", []),
+            "options": planner_options,
             "subquestions": planner_subquestions,
             "confidence": planner_payload.get("confidence"),
+            "authoritative_for_core": bool(semantic_plan.get("core_planner_authoritative")),
         } if planner_payload else {},
         "direct_opening": requirements.get("opening", "direct_subject_answer"),
         "answer_each_clause_in_order": bool(requirements.get("answer_each_clause_in_order")),
@@ -9188,12 +9209,22 @@ def _core_grounded_writer_instruction(user_context: dict[str, Any]) -> str:
     tasks = contract.get("explicit_subquestions")
     tasks = tasks if isinstance(tasks, list) else []
     checklist = " | ".join(str(task) for task in tasks[:4]) or "Answer every explicit clause in order."
+    planner = contract.get("planner_understanding")
+    planner = planner if isinstance(planner, dict) else {}
+    options = planner.get("options")
+    options = [str(item).strip() for item in options if isinstance(item, str) and item.strip()] if isinstance(options, list) else []
+    options_instruction = (
+        " Name each stated option and give a clear cautious preference: "
+        + " versus ".join(options[:4]) + "."
+        if len(options) >= 2 else ""
+    )
     return (
         "ACTIVE CORE CONSULTATION OVERRIDE: Ignore any earlier Compact Answer Mode for this response. "
         "Write only one complete, natural 3-5 sentence consultation in the requested language; do not start with 'उत्तर:' or 'Answer:', "
         "do not use Markdown, and do not stop mid-sentence. Lead with a direct cautious conclusion, then use only 2-3 supplied verified chart factors. "
         "You must cover this visitor checklist in order: "
         f"{checklist} "
+        f"{options_instruction} "
         "Do not repeat a chart fact, invent a placement/date/yoga, claim another person's private history, or guarantee an outcome."
     )
 
@@ -9349,6 +9380,7 @@ def _core_generation_context(user_context: dict[str, Any]) -> dict[str, Any]:
                 "generation_mode", "gemini_style_core_domain", "intent",
                 "intent_components", "question_domain", "answer_shape",
                 "requested_analysis_layers", "verified_chart_fact_limit",
+                "core_planner_authoritative",
             )
             if key in blueprint
         },
@@ -9376,6 +9408,14 @@ def _core_consultation_writer_brief(user_context: dict[str, Any]) -> dict[str, A
         for item in clauses
         if isinstance(item, str) and item.strip()
     ][:6] if isinstance(clauses, list) else []
+    planner = contract.get("planner_understanding")
+    planner = planner if isinstance(planner, dict) else {}
+    options = planner.get("options")
+    options = [
+        str(item).strip()[:120]
+        for item in options
+        if isinstance(item, str) and item.strip()
+    ][:4] if isinstance(options, list) else []
 
     candidates: list[str] = []
     evidence = facts.get("question_scoped_domain_evidence")
@@ -9425,6 +9465,8 @@ def _core_consultation_writer_brief(user_context: dict[str, Any]) -> dict[str, A
         "normalised_question": str(user_context.get("normalised_question_for_understanding") or ""),
         "answer_language": str(user_context.get("response_language") or "English"),
         "answer_clauses_in_order": clauses or ["Answer the visitor's explicit request directly."],
+        "stated_options": options,
+        "planner_is_authoritative_for_core": bool(planner.get("authoritative_for_core")),
         "verified_fact_candidates": list(dict.fromkeys(candidates))[:6],
         "writing_rule": (
             "Give the direct conclusion first. Answer every clause before adding practical context. "
@@ -10143,6 +10185,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         "intent_components": list(_question_intent_components(understanding_question)),
         "question_domain": question_domain,
         "semantic_plan": semantic_plan,
+        "core_planner_authoritative": bool(semantic_plan.get("core_planner_authoritative")),
         "llm_intent_plan": llm_intent_plan,
         "intent_analysis": intent_analysis,
         "requested_analysis_layers": list(_requested_analysis_layers(understanding_question)),
