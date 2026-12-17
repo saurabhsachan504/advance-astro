@@ -3305,6 +3305,28 @@ def test_education_hindi_disciplines_plural_gemstones_and_timing_keep_specialist
     assert _clean_chat_markdown("**Current** *study* [notes](https://example.com)") == "Current study notes"
 
 
+def test_education_retry_choice_plural_gemstones_and_foreign_admission_timing_stay_scoped():
+    retry_question = "दो प्रयासों में असफलता के बाद क्या मुझे एक और प्रयास करना चाहिए या निजी क्षेत्र की नौकरी चुन लेनी चाहिए?"
+    gemstone_question = "Kaunse aise gemstones hain jo students ko bilkul nahi pehanne chahiye warna focus kharab ho sakta hai?"
+    timing_question = "Between my current Rahu/Jupiter transit and upcoming Antardasha, when are my foreign admission chances highest?"
+
+    assert astro_chat._is_exam_retry_vs_private_job_question(retry_question)
+    assert astro_chat._is_education_first_question(retry_question)
+    retry_reply = astro_chat._education_subject_reply(retry_question, "Hindi (Devanagari only)")
+    assert retry_reply is not None and "परीक्षा" in retry_reply and "निजी क्षेत्र" in retry_reply
+    assert not astro_chat._use_grounded_answer_generator(
+        SimpleNamespace(grounded_answer_generator_enabled=True),
+        gemstone_question,
+        "A safe education boundary.",
+        {"calculated_chart_facts": {"question_scoped_domain_evidence": [{"relevant_houses_and_lords": [{"house_from_lagna": 5}]}]}},
+    )
+    assert astro_chat._with_timing_addendum(
+        "The current Gochar/transit is a supporting layer.",
+        "Based on the calculated dasha period, April 2027 to June 2027 is a supportive period for admission preparation.",
+        timing_question,
+    ).endswith("admission preparation.")
+
+
 def test_business_suite_tradeoffs_keep_business_intent_before_generic_finance_or_property():
     sector = "क्या मेडिकल स्टोर, फार्मा या स्वास्थ्य सेवा से जुड़ा व्यापार मेरे लिए लाभकारी होगा?"
     foreign_sequence = "Kya pehle videsh mein job karke network aur capital banana mere Indian business ke liye zyada sahi rahega?"

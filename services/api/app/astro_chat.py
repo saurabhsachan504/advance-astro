@@ -3200,11 +3200,31 @@ def _is_competitive_exam_question(question: str) -> bool:
     return has_competition and has_exam_house and not has_non_academic_context
 
 
+def _is_exam_retry_vs_private_job_question(question: str) -> bool:
+    """Recognise a failed-exam retry choice even when "exam" is omitted.
+
+    Candidates commonly describe an attempt count and failure, then compare a
+    final attempt with a private-sector job.  Treating this as only career
+    loses the exam decision that is the actual subject of the question.
+    """
+    text = _normalise_question_for_understanding(question).casefold()
+    has_retry = any(_question_keyword_matches(text, marker) for marker in (
+        "another attempt", "one more attempt", "retry", "reappear", "attempt again",
+        "एक और प्रयास", "फिर से प्रयास", "दो प्रयास", "तीन प्रयास", "असफलता", "असफल",
+    ))
+    has_private_job = any(_question_keyword_matches(text, marker) for marker in (
+        "private job", "private sector", "निजी नौकरी", "निजी क्षेत्र की नौकरी",
+    ))
+    return has_retry and has_private_job
+
+
 def _is_education_first_question(question: str) -> bool:
     """Keep an academic decision ahead of incidental career/business words."""
     if _is_education_business_question(question):
         return False
     if _is_competitive_exam_question(question):
+        return True
+    if _is_exam_retry_vs_private_job_question(question):
         return True
     text = _normalise_question_for_understanding(question).casefold()
     academic_context = (
@@ -3411,6 +3431,12 @@ def _education_subject_reply(question: str, response_language: str) -> str | Non
         "homesick", "homesickness", "adjustment", "settling in", "settle abroad", "घर की याद", "समायोजन",
     ))
 
+    if _is_exam_retry_vs_private_job_question(question):
+        return (
+            "उत्तर: परीक्षा का एक और प्रयास तभी चुनें जब आपकी तैयारी, पिछली कमियों को सुधारने की योजना और समय-सीमा स्पष्ट हो; केवल असफलता के बाद बिना नई रणनीति के प्रयास दोहराना उचित नहीं है। निजी क्षेत्र की नौकरी चुनना भी व्यावहारिक विकल्प हो सकता है, विशेषकर यदि आय, अनुभव और परीक्षा की तैयारी को साथ में संतुलित रखा जा सके।"
+            if hindi else
+            "Choose one more examination attempt only when your preparation, a plan to correct earlier gaps, and a clear time limit are in place; repeating an attempt without a new strategy is not enough. A private-sector job can also be a practical option, especially if it lets you balance income, experience, and exam preparation."
+        )
     if _is_job_study_business_choice(question):
         return (
             "उत्तर: अभी उच्च शिक्षा या कौशल-विकास को पहली प्राथमिकता देना अधिक संतुलित रहेगा, क्योंकि इससे आगे की नौकरी के विकल्प मजबूत हो सकते हैं। साइड व्यवसाय को छोटे और नियंत्रित स्तर पर ही रखें, जब तक समय, बचत और जोखिम-सहन क्षमता स्पष्ट न हो; शिक्षा, नौकरी और व्यवसाय को चरणबद्ध रखें।"
@@ -8201,8 +8227,6 @@ def _education_timing_fallback_from_active_period(
     period = chart_context.get("current_vimshottari_period") or {}
     start_raw = period.get("antardasha_start") or period.get("start")
     end_raw = period.get("antardasha_end") or period.get("end")
-    if not start_raw or not end_raw:
-        return ""
     try:
         start = datetime.fromisoformat(str(start_raw))
         end = datetime.fromisoformat(str(end_raw))
@@ -8215,8 +8239,33 @@ def _education_timing_fallback_from_active_period(
         end = end.replace(tzinfo=anchor.tzinfo)
     window_start = max(start, anchor)
     window_end = min(end, anchor + timedelta(days=730))
+    # In the rare boundary case where the active Antardasha has just ended,
+    # use the first already-calculated upcoming Antardasha rather than
+    # returning a Gochar-only explanation to a direct admission-timing query.
     if window_end < window_start:
-        return ""
+        upcoming = chart_context.get("next_24_month_antardashas") or []
+        verified = next(
+            (
+                item for item in upcoming
+                if isinstance(item, dict) and item.get("start") and item.get("end")
+            ),
+            None,
+        )
+        if not verified:
+            return ""
+        try:
+            start = datetime.fromisoformat(str(verified["start"]))
+            end = datetime.fromisoformat(str(verified["end"]))
+        except (TypeError, ValueError):
+            return ""
+        if start.tzinfo is None:
+            start = start.replace(tzinfo=anchor.tzinfo)
+        if end.tzinfo is None:
+            end = end.replace(tzinfo=anchor.tzinfo)
+        window_start = max(start, anchor)
+        window_end = min(end, anchor + timedelta(days=730))
+        if window_end < window_start:
+            return ""
     hindi = response_language.startswith("Hindi")
     window = _format_timing_window(window_start.isoformat(), window_end.isoformat(), hindi)
     if hindi:
@@ -8816,7 +8865,7 @@ def _use_grounded_answer_generator(
     # This product deliberately does not prescribe rituals, donations, or
     # gemstones. Keep those refusal/boundary messages deterministic.
     restricted_markers = (
-        "remedy", "upay", "mantra", "gemstone", "rudraksha", "donation",
+        "remedy", "remedies", "upay", "mantra", "mantras", "gemstone", "gemstones", "rudraksha", "donation", "donations",
         "donate", "ritual", "puja", "pooja", "muhurat", "panchang",
         "vastu", "auspicious date", "\u0909\u092a\u093e\u092f", "\u092e\u0902\u0924\u094d\u0930", "\u0930\u0924\u094d\u0928", "\u0926\u093e\u0928",
         "\u092a\u0942\u091c\u093e", "\u0935\u094d\u0930\u0924", "\u092e\u0941\u0939\u0942\u0930\u094d\u0924", "\u0935\u093e\u0938\u094d\u0924\u0941",
