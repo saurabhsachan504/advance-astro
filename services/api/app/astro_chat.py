@@ -229,6 +229,25 @@ answer_blueprint.generation_mode IS "grounded_consultation":
 - Never invent a placement, yoga, dasha date, transit, source, diagnosis,
   remedy, or guarantee. If the evidence cannot support a precise conclusion,
   say so plainly and give the strongest cautious conclusion the facts allow.
+
+THREE-DOMAIN NATURAL CONSULTATION MODE — HIGHEST PRIORITY WHEN
+answer_blueprint.gemini_style_core_domain IS "marriage", "business", OR
+"education":
+- This question may use unfamiliar or informal wording. Resolve the visitor's
+  meaning, every explicit sub-question, comparison, and consequence; do not
+  fall back to a generic topic summary just because no fixed template matches.
+- Write a direct, warm, natural consultation in three to five connected
+  sentences. Do not start with "उत्तर:", "Answer:", or an internal-process
+  phrase. Start with the conclusion in the visitor's requested language.
+- Use two or three distinct supplied chart factors when they are available:
+  the relevant house/lord, a relevant significator, and the active dasha.
+  Never repeat the same chart fact or say "according to your chart" twice.
+- For a multi-part question, answer the parts in the visitor's order. For a
+  decision or comparison, give a clear cautious preference before explaining
+  it. For timing, let the server add the only month/year window.
+- Do not make a claim about a spouse's exact appearance, another person's
+  private intent, a guaranteed selection, profit, reunion, or outcome. State
+  the chart indication and its limitation plainly instead.
 """
 
 
@@ -3572,6 +3591,23 @@ def _is_personal_marriage_context(question: str) -> bool:
     )):
         return False
     return _is_relationship_subject_question(question)
+
+
+def _grounded_core_domain(question: str) -> str | None:
+    """Return the first three domains using the natural grounded writer.
+
+    These routes deliberately use question meaning rather than an exact
+    template match.  That lets a new or typo-heavy marriage, business, or
+    education question reach the scoped-facts writer while all other domains
+    keep their established rollout path.
+    """
+    if _is_personal_marriage_context(question):
+        return "marriage"
+    if _is_business_primary_question(question):
+        return "business"
+    if _is_education_first_question(question):
+        return "education"
+    return None
 
 
 def _is_career_field_change_question(question: str) -> bool:
@@ -8499,12 +8535,14 @@ def _format_consultation_reply(
     if preserve_consultation and body:
         if _contains_devanagari(body):
             body = re.sub(r"^(?:\u0909\u0924\u094d\u0924\u0930\s*:\s*)", "", body).strip()
-            opening = "\u0909\u0924\u094d\u0924\u0930: \u0906\u092a\u0915\u0940 \u0915\u0941\u0902\u0921\u0932\u0940 \u0914\u0930 \u0917\u094d\u0930\u0939-\u0926\u0936\u093e \u0915\u0947 \u0905\u0928\u0941\u0938\u093e\u0930,"
+            opening = "\u0906\u092a\u0915\u0940 \u0915\u0941\u0902\u0921\u0932\u0940 \u0914\u0930 \u0917\u094d\u0930\u0939-\u0926\u0936\u093e \u0915\u0947 \u0905\u0928\u0941\u0938\u093e\u0930,"
             body = re.sub(
                 r"^\u0906\u092a\u0915\u0940 \u0915\u0941\u0902\u0921\u0932\u0940 \u0914\u0930 \u0917\u094d\u0930\u0939-\u0926\u0936\u093e \u0915\u0947 \u0905\u0928\u0941\u0938\u093e\u0930,?\s*",
                 "",
                 body,
             )
+            # Natural generated consultations do not use the legacy
+            # visitor-label prefix ("उत्तर:").
             body = f"{opening} {body}".strip()
         return f"{calculation_summary}\n\n{body}".strip() if calculation_summary else body
     if body and _contains_devanagari(body):
@@ -8867,7 +8905,16 @@ def _use_grounded_answer_generator(
     to the same one-line template.  The template is still retained as the
     retry/failure fallback.
     """
-    if not settings.grounded_answer_generator_enabled or not str(direct_answer or "").strip():
+    if not settings.grounded_answer_generator_enabled:
+        return False
+    core_domain = _grounded_core_domain(question)
+    # For the three focused rollout domains, a new question should not be
+    # forced into a legacy keyword template before the grounded writer gets a
+    # chance to resolve it. Other domains still require an established
+    # deterministic fallback during the staged rollout.
+    if not str(direct_answer or "").strip() and not (
+        getattr(settings, "grounded_answer_generator_core_domains_enabled", True) and core_domain
+    ):
         return False
     if _requested_analysis_layers(question):
         return False
@@ -9623,8 +9670,14 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         question_domain,
         _ledger_evidence(question_domain, life_context, reading_lens, advanced_cross_check, timing),
     )
+    grounded_core_domain = (
+        _grounded_core_domain(understanding_question)
+        if getattr(settings, "grounded_answer_generator_core_domains_enabled", True)
+        else None
+    )
     answer_blueprint = {
         "generation_mode": "grounded_consultation" if use_grounded_generator else "deterministic_or_boundary",
+        "gemini_style_core_domain": grounded_core_domain if use_grounded_generator else None,
         "verified_chart_fact_limit": settings.grounded_answer_generator_max_chart_facts,
         "intent": semantic_plan.get("intent", _question_intent(understanding_question)),
         "intent_components": list(_question_intent_components(understanding_question)),
@@ -10095,6 +10148,14 @@ _GENERATION_DOMAIN_SIGNALS: dict[str, tuple[str, ...]] = {
 }
 
 
+_CORE_GENERATED_CHART_FACTOR_SIGNALS = (
+    " house", " lord", "mahadasha", "antardasha", "dasha of",
+    " भाव", "स्वामी", "महादशा", "अंतरदशा",
+    "sun", "moon", "mars", "mercury", "jupiter", "venus", "saturn", "rahu", "ketu",
+    "सूर्य", "चंद्र", "मंगल", "बुध", "गुरु", "शुक्र", "शनि", "राहु", "केतु",
+)
+
+
 def _contains_any_answer_signal(text: str, terms: tuple[str, ...]) -> bool:
     lowered = text.casefold()
     return any(term.casefold() in lowered for term in terms)
@@ -10176,6 +10237,16 @@ def _answer_validation_issues(
         body, _GENERATION_DOMAIN_SIGNALS[expected_domain],
     ):
         issues.append("missing_expected_domain_signal")
+
+    # In the three initial natural-consultation domains, a polished generic
+    # paragraph is still a failure: it must connect the conclusion to at
+    # least one verified house/lord, planet, or active Mahadasha/Antardasha.
+    # This guard runs only on model-generated prose; deterministic safety
+    # boundaries and calculators are kept outside this validator.
+    if _grounded_core_domain(question) and not _contains_any_answer_signal(
+        body, _CORE_GENERATED_CHART_FACTOR_SIGNALS,
+    ):
+        issues.append("missing_verified_chart_factor")
 
     # These comparisons are commonly flattened by a prose model. Keep both
     # visitor options visible; if it omits either, the deterministic fallback

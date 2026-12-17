@@ -37,6 +37,11 @@ class Settings(BaseSettings):
     # response templates without affecting the planner or chart calculator.
     grounded_answer_generator_enabled: bool = True
     grounded_answer_generator_max_chart_facts: int = Field(default=3, ge=1, le=3)
+    # Marriage, business, and education are the first domains in which a
+    # novel question may use the grounded writer even if no legacy template
+    # recognised its exact wording. The same calculation, safety, and output
+    # validation gates still apply.
+    grounded_answer_generator_core_domains_enabled: bool = True
     # Keep requests below the configured local model's context window.  These
     # settings are intentionally explicit because the self-hosted model is
     # currently configured with a 10k-token maximum context.

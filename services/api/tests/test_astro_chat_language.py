@@ -1884,6 +1884,52 @@ def test_grounded_validator_rejects_an_unverified_named_yoga():
     assert "unsafe_guarantee" in issues
 
 
+def test_three_core_domains_allow_novel_grounded_questions_and_require_chart_factors():
+    context = {
+        "calculated_chart_facts": {
+            "question_scoped_domain_evidence": [
+                {"relevant_houses_and_lords": [{"house_from_lagna": 7, "lord": "Saturn"}]},
+            ],
+        },
+    }
+    settings = Settings(
+        grounded_answer_generator_enabled=True,
+        grounded_answer_generator_core_domains_enabled=True,
+    )
+
+    assert astro_chat._use_grounded_answer_generator(
+        settings,
+        "Will a new business model in an unfamiliar niche suit me?",
+        "",
+        context,
+    )
+    assert astro_chat._use_grounded_answer_generator(
+        settings,
+        "Can a research-oriented course suit me?",
+        "",
+        context,
+    )
+    assert not astro_chat._use_grounded_answer_generator(
+        settings,
+        "Will my health routine improve?",
+        "",
+        context,
+    )
+    assert "missing_verified_chart_factor" in astro_chat._answer_validation_issues(
+        "Your business direction looks balanced when you move gradually.",
+        "Will my business model work?",
+        "English",
+        expected_domain="career",
+    )
+    rendered = astro_chat._format_consultation_reply(
+        "उत्तर: आपकी कुंडली और ग्रह-दशा के अनुसार, विवाह के लिए स्थिर संकेत बनते हैं। सप्तम भाव के स्वामी शनि व्यावहारिकता दिखाते हैं।",
+        question="Meri shadi kaisi rahegi?",
+        preserve_consultation=True,
+    )
+    assert rendered.startswith("आपकी कुंडली और ग्रह-दशा के अनुसार,")
+    assert not rendered.startswith("उत्तर:")
+
+
 def test_grounded_validator_allows_only_positions_present_in_scoped_evidence():
     context = {
         "answer_blueprint": {"question_domain": "education"},
