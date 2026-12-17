@@ -3308,12 +3308,19 @@ def test_education_hindi_disciplines_plural_gemstones_and_timing_keep_specialist
 def test_education_retry_choice_plural_gemstones_and_foreign_admission_timing_stay_scoped():
     retry_question = "दो प्रयासों में असफलता के बाद क्या मुझे एक और प्रयास करना चाहिए या निजी क्षेत्र की नौकरी चुन लेनी चाहिए?"
     gemstone_question = "Kaunse aise gemstones hain jo students ko bilkul nahi pehanne chahiye warna focus kharab ho sakta hai?"
+    pukhraj_question = "क्या पन्ना या पुखराज धारण करने से प्रतियोगी परीक्षा में सफलता की संभावना बढ़ेगी?"
+    merit_question = "क्या मेरे आगामी साक्षात्कार (इंटरव्यू) और अंतिम मेरिट सूची में चयन होने की संभावना है?"
     timing_question = "Between my current Rahu/Jupiter transit and upcoming Antardasha, when are my foreign admission chances highest?"
 
     assert astro_chat._is_exam_retry_vs_private_job_question(retry_question)
     assert astro_chat._is_education_first_question(retry_question)
     retry_reply = astro_chat._education_subject_reply(retry_question, "Hindi (Devanagari only)")
     assert retry_reply is not None and "परीक्षा" in retry_reply and "निजी क्षेत्र" in retry_reply
+    assert astro_chat._is_academic_interview_merit_question(merit_question)
+    assert astro_chat._is_education_first_question(merit_question)
+    assert astro_chat._education_subject_reply(merit_question, "Hindi (Devanagari only)") is not None
+    pukhraj_reply = astro_chat._education_remedy_boundary_reply(pukhraj_question, "Hindi (Devanagari only)")
+    assert pukhraj_reply is not None and "निश्चित सफलता" in pukhraj_reply
     assert not astro_chat._use_grounded_answer_generator(
         SimpleNamespace(grounded_answer_generator_enabled=True),
         gemstone_question,

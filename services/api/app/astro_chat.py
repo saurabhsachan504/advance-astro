@@ -3218,6 +3218,21 @@ def _is_exam_retry_vs_private_job_question(question: str) -> bool:
     return has_retry and has_private_job
 
 
+def _is_academic_interview_merit_question(question: str) -> bool:
+    """Keep an interview plus merit-list selection question academic-first."""
+    text = _normalise_question_for_understanding(question).casefold()
+    has_interview = any(_question_keyword_matches(text, marker) for marker in (
+        "interview", "साक्षात्कार", "इंटरव्यू",
+    ))
+    has_selection = any(_question_keyword_matches(text, marker) for marker in (
+        "merit list", "final merit", "selection", "चयन", "मेरिट सूची", "अंतिम मेरिट",
+    ))
+    has_work_context = any(_question_keyword_matches(text, marker) for marker in (
+        "job interview", "job", "career", "naukri", "salary", "नौकरी", "करियर", "वेतन",
+    ))
+    return has_interview and has_selection and not has_work_context
+
+
 def _is_education_first_question(question: str) -> bool:
     """Keep an academic decision ahead of incidental career/business words."""
     if _is_education_business_question(question):
@@ -3225,6 +3240,8 @@ def _is_education_first_question(question: str) -> bool:
     if _is_competitive_exam_question(question):
         return True
     if _is_exam_retry_vs_private_job_question(question):
+        return True
+    if _is_academic_interview_merit_question(question):
         return True
     text = _normalise_question_for_understanding(question).casefold()
     academic_context = (
@@ -3375,10 +3392,10 @@ def _education_remedy_boundary_reply(question: str, response_language: str) -> s
     """Keep study-remedy and Saraswati requests practical and non-prescriptive."""
     text = _normalise_question_for_understanding(question).casefold()
     remedy_markers = (
-        "remedy", "remedies", "upay", "mantra", "mantras", "gemstone", "gemstones", "rudraksha", "ritual", "rituals", "puja", "pujas", "saraswati",
+        "remedy", "remedies", "upay", "mantra", "mantras", "gemstone", "gemstones", "ratna", "panna", "pukhraj", "emerald", "yellow sapphire", "rudraksha", "ritual", "rituals", "puja", "pujas", "saraswati",
         "vastu", "yantra", "fast", "donation", "उपाय", "मंत्र", "रत्न", "पूजा", "सरस्वती", "वास्तु",
     )
-    remedy_markers = (*remedy_markers, "donate", "daan", "दान")
+    remedy_markers = (*remedy_markers, "donate", "daan", "दान", "पन्ना", "पुखराज")
     asks_remedy = any(_question_keyword_matches(text, marker) for marker in remedy_markers)
     fifth_house_remedy = asks_remedy and any(marker in text for marker in (
         "pancham bhav", "fifth house", "5th house", "पंचम भाव",
@@ -3492,6 +3509,12 @@ def _education_subject_reply(question: str, response_language: str) -> str | Non
             "उत्तर: उच्च शिक्षा के लिए विषय, प्रवेश-तैयारी, आवेदन और लागत को साथ में देखना अधिक संतुलित रहेगा। ऐसा मास्टर्स, एमबीए या शोध-पथ चुनें जो आपकी रुचि, कौशल और आगे के करियर-विकल्पों से स्पष्ट रूप से जुड़ता हो।"
             if hindi else
             "For higher education, consider the subject, admission preparation, applications, and cost together. Choose a master's, MBA, or research path that clearly connects with your interests, skills, and later career options."
+        )
+    if _is_academic_interview_merit_question(question):
+        return (
+            "उत्तर: साक्षात्कार और अंतिम मेरिट-चयन के लिए तैयारी को लिखित परीक्षा/योग्यता, स्पष्ट उत्तर, दस्तावेज़ और अभ्यास के साथ जोड़ना सबसे उपयोगी रहेगा। कुंडली को केवल सहायक संकेत की तरह देखें; चयन की गारंटी नहीं दी जा सकती।"
+            if hindi else
+            "For an interview and final merit-list selection, combine your written-exam or eligibility preparation with clear answers, documents, and practice. Treat chart guidance only as supporting context; selection cannot be guaranteed."
         )
     if has_exam:
         return (
@@ -8592,6 +8615,7 @@ def _with_timing_addendum(answer: str, timing_addendum: str, question: str = "")
         or (
             _is_exact_dasha_dates_question(question)
             and not _is_business_transition_timing_question(question)
+            and not _is_education_timing_question(question)
         )
         or _asks_visa_guarantee(question)
     ) and not personal_marriage_timing:
@@ -8858,6 +8882,7 @@ def _use_grounded_answer_generator(
         or _asks_daily_rahu_kaal(question)
         or _asks_rahu_dasha_timeline(question)
         or _is_exact_dasha_dates_question(question)
+        or _is_academic_interview_merit_question(question)
     ):
         return False
 
@@ -8865,10 +8890,10 @@ def _use_grounded_answer_generator(
     # This product deliberately does not prescribe rituals, donations, or
     # gemstones. Keep those refusal/boundary messages deterministic.
     restricted_markers = (
-        "remedy", "remedies", "upay", "mantra", "mantras", "gemstone", "gemstones", "rudraksha", "donation", "donations",
+        "remedy", "remedies", "upay", "mantra", "mantras", "gemstone", "gemstones", "ratna", "panna", "pukhraj", "emerald", "yellow sapphire", "rudraksha", "donation", "donations",
         "donate", "ritual", "puja", "pooja", "muhurat", "panchang",
         "vastu", "auspicious date", "\u0909\u092a\u093e\u092f", "\u092e\u0902\u0924\u094d\u0930", "\u0930\u0924\u094d\u0928", "\u0926\u093e\u0928",
-        "\u092a\u0942\u091c\u093e", "\u0935\u094d\u0930\u0924", "\u092e\u0941\u0939\u0942\u0930\u094d\u0924", "\u0935\u093e\u0938\u094d\u0924\u0941",
+        "\u092a\u0942\u091c\u093e", "\u0935\u094d\u0930\u0924", "\u092e\u0941\u0939\u0942\u0930\u094d\u0924", "\u0935\u093e\u0938\u094d\u0924\u0941", "\u092a\u0928\u094d\u0928\u093e", "\u092a\u0941\u0916\u0930\u093e\u091c",
     )
     if any(_question_keyword_matches(lowered, marker) for marker in restricted_markers):
         return False
