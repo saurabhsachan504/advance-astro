@@ -3271,6 +3271,8 @@ def test_education_hinglish_subject_gochar_and_exam_anxiety_keep_academic_subjec
 
 def test_education_hindi_disciplines_plural_gemstones_and_timing_keep_specialist_subjects():
     discipline_question = "क्या मनोविज्ञान, शिक्षण या शोध (रिसर्च) का क्षेत्र मेरे बृहस्पति के अनुसार अनुकूल है?"
+    competition_question = "Kya mera 6th house tough competition mein jeet dilane ke liye strong hai?"
+    mantra_question = "Which Goddess Saraswati or Lord Ganesha mantra should students chant daily?"
     gemstone_question = "Kaunse aise gemstones hain jo students ko bilkul nahi pehanne chahiye warna focus kharab ho sakta hai?"
     timing_question = "Between my current Rahu/Jupiter transit and upcoming Antardasha, when are my foreign admission chances highest?"
 
@@ -3278,10 +3280,27 @@ def test_education_hindi_disciplines_plural_gemstones_and_timing_keep_specialist
     assert astro_chat._reading_domain(discipline_question, ()) == "education"
     discipline_reply = astro_chat._education_subject_reply(discipline_question, "Hindi (Devanagari only)")
     assert discipline_reply is not None and "शिक्षा" in discipline_reply
+    assert astro_chat._is_education_first_question(competition_question)
+    competition_reply = astro_chat._education_subject_reply(competition_question, "Hindi (Devanagari only)")
+    assert competition_reply is not None and "परीक्षा" in competition_reply
 
+    mantra_reply = astro_chat._education_remedy_boundary_reply(mantra_question, "English")
     remedy_reply = astro_chat._education_remedy_boundary_reply(gemstone_question, "Hindi (Devanagari only)")
+    assert mantra_reply is not None and "cannot prescribe" in mantra_reply
     assert remedy_reply is not None and "निश्चित सफलता" in remedy_reply
     assert astro_chat._is_education_timing_question(timing_question)
+
+    active_window = astro_chat._education_timing_fallback_from_active_period(
+        {
+            "current_vimshottari_period": {
+                "antardasha_start": "2027-01-01T00:00:00+05:30",
+                "antardasha_end": "2027-10-01T00:00:00+05:30",
+            },
+        },
+        "English",
+        now=datetime.fromisoformat("2027-02-01T00:00:00+05:30"),
+    )
+    assert "Based on the calculated active dasha period" in active_window and "2027" in active_window
 
     assert _clean_chat_markdown("**Current** *study* [notes](https://example.com)") == "Current study notes"
 

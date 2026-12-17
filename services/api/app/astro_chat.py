@@ -3178,10 +3178,34 @@ def _is_education_business_question(question: str) -> bool:
     return has_education_business and any(_question_keyword_matches(text, term) for term in ("kholna", "open", "business", "startup", "व्यवसाय", "खोलना"))
 
 
+def _is_competitive_exam_question(question: str) -> bool:
+    """Keep sixth-house competition questions in the academic lens when apt.
+
+    ``competition`` alone is ambiguous: it can mean a business rival.  A
+    sixth-house competitive-success question with no commercial, job, or legal
+    context is conventionally about an exam/selection attempt, so it should
+    not be captured by the business router.
+    """
+    text = _normalise_question_for_understanding(question).casefold()
+    has_competition = any(_question_keyword_matches(text, marker) for marker in (
+        "competition", "competitive", "selection", "rank", "merit", "प्रतियोगिता", "प्रतियोगी", "चयन", "रैंक", "मेरिट",
+    ))
+    has_exam_house = any(_question_keyword_matches(text, marker) for marker in (
+        "6th house", "sixth house", "shashth bhav", "षष्ठ भाव",
+    ))
+    has_non_academic_context = any(_question_keyword_matches(text, marker) for marker in (
+        "business", "client", "market", "sales", "job", "career", "court", "legal",
+        "व्यवसाय", "बिजनेस", "ग्राहक", "बाज़ार", "नौकरी", "करियर", "अदालत", "कानूनी",
+    ))
+    return has_competition and has_exam_house and not has_non_academic_context
+
+
 def _is_education_first_question(question: str) -> bool:
     """Keep an academic decision ahead of incidental career/business words."""
     if _is_education_business_question(question):
         return False
+    if _is_competitive_exam_question(question):
+        return True
     text = _normalise_question_for_understanding(question).casefold()
     academic_context = (
         "stream", "subject", "subjects", "academic", "degree", "major", "course", "college", "university",
@@ -3339,7 +3363,11 @@ def _education_remedy_boundary_reply(question: str, response_language: str) -> s
     fifth_house_remedy = asks_remedy and any(marker in text for marker in (
         "pancham bhav", "fifth house", "5th house", "पंचम भाव",
     ))
-    if not asks_remedy or not (_is_education_first_question(question) or fifth_house_remedy):
+    explicit_study_context = any(_question_keyword_matches(text, marker) for marker in (
+        "student", "students", "study", "exam", "examination", "focus", "concentration",
+        "पढ़ाई", "परीक्षा", "छात्र", "एकाग्रता",
+    ))
+    if not asks_remedy or not (_is_education_first_question(question) or fifth_house_remedy or explicit_study_context):
         return None
     if response_language.startswith("Hindi"):
         return (
@@ -3367,7 +3395,7 @@ def _education_subject_reply(question: str, response_language: str) -> str | Non
         "याद", "स्मरण", "एकाग्र", "ध्यान", "तनाव", "भूल",
     ))
     has_exam = any(_question_keyword_matches(text, marker) for marker in (
-        "exam", "exams", "final exam", "final exams", "board", "competitive", "entrance", "neet", "jee", "upsc", "gate", "cat", "ca", "net", "ctet", "परीक्षा",
+        "exam", "exams", "final exam", "final exams", "board", "competition", "competitive", "selection", "rank", "merit", "entrance", "neet", "jee", "upsc", "gate", "cat", "ca", "net", "ctet", "परीक्षा", "प्रतियोगिता", "चयन", "रैंक", "मेरिट",
     ))
     has_higher = any(_question_keyword_matches(text, marker) for marker in (
         "master", "mba", "phd", "higher studies", "postgraduate", "research", "mtech", "उच्च शिक्षा", "मास्टर्स", "पीएचडी",
@@ -8158,6 +8186,44 @@ def _timing_addendum(
     return f"Based on the calculated dasha period, a supportive window for {subject} is visible {window}."
 
 
+def _education_timing_fallback_from_active_period(
+    chart_context: dict[str, Any],
+    response_language: str,
+    *,
+    now: datetime | None = None,
+) -> str:
+    """Render one cautious academic-planning window when ranking has no candidate.
+
+    This uses only the already calculated active Antardasha and the configured
+    two-year horizon. It is deliberately a preparation/application window,
+    not an assertion that admission or selection will occur.
+    """
+    period = chart_context.get("current_vimshottari_period") or {}
+    start_raw = period.get("antardasha_start") or period.get("start")
+    end_raw = period.get("antardasha_end") or period.get("end")
+    if not start_raw or not end_raw:
+        return ""
+    try:
+        start = datetime.fromisoformat(str(start_raw))
+        end = datetime.fromisoformat(str(end_raw))
+    except (TypeError, ValueError):
+        return ""
+    anchor = now or datetime.now(start.tzinfo or ZoneInfo("Asia/Kolkata"))
+    if start.tzinfo is None:
+        start = start.replace(tzinfo=anchor.tzinfo)
+    if end.tzinfo is None:
+        end = end.replace(tzinfo=anchor.tzinfo)
+    window_start = max(start, anchor)
+    window_end = min(end, anchor + timedelta(days=730))
+    if window_end < window_start:
+        return ""
+    hindi = response_language.startswith("Hindi")
+    window = _format_timing_window(window_start.isoformat(), window_end.isoformat(), hindi)
+    if hindi:
+        return f"दशा के हिसाब से, {window} प्रवेश-तैयारी, आवेदन और आवश्यक दस्तावेज़ पूरे करने के लिए व्यापक समय-खंड है; चयन की गारंटी नहीं।"
+    return f"Based on the calculated active dasha period, {window} is a broad window for admission preparation, applications, and required documents; it does not guarantee selection."
+
+
 def _needs_safety_referral(question: str) -> bool:
     """Whether a question needs qualified-care or real-world safety wording.
 
@@ -9388,6 +9454,11 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
             education_timing,
             response_language,
             chart_context.get("current_gochar"),
+        )
+    if not timing_addendum and _is_education_timing_question(understanding_question):
+        timing_addendum = _education_timing_fallback_from_active_period(
+            chart_context,
+            response_language,
         )
     # The calculated Dasha reply already carries its Mahadasha, Antardasha,
     # and next-period dates.  A domain-level event window would be unrelated
