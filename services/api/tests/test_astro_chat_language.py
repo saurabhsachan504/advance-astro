@@ -1937,6 +1937,7 @@ def test_core_marriage_writer_contract_preserves_every_live_question_clause():
     )
     tasks = astro_chat._core_domain_subquestion_contract(question, "marriage")
     assert any("work orientation" in task for task in tasks)
+    assert not astro_chat._is_job_vs_business_question(question)
 
     context = {
         "answer_blueprint": {

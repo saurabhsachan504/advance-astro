@@ -5274,6 +5274,17 @@ def _is_job_vs_business_question(question: str) -> bool:
     contract and must not be flattened to generic career advice.
     """
     text = question.casefold()
+    # "Will my future spouse continue a job or business?" is a marriage
+    # question about the other person's work orientation, not the visitor's
+    # own employment-versus-business decision. Let the relationship planner
+    # keep both that clause and the requested support question intact.
+    if _is_personal_marriage_context(question) and any(
+        _question_keyword_matches(text, term) for term in (
+            "partner", "spouse", "life partner", "future partner", "future spouse",
+            "husband", "wife", "jeevansathi", "jeewansathi", "जीवनसाथी", "पति", "पत्नी",
+        )
+    ):
+        return False
     has_job = any(term in text for term in (
         "job", "naukri", "नौकरी", "employment", "employed", "working under",
         "work under", "under a boss", "boss", "service", "सेवा", "salaried", "salary",
