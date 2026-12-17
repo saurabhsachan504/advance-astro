@@ -550,8 +550,12 @@ def _clean_chat_markdown(text: str) -> str:
     """Return readable plain chat text if a model ignores the no-Markdown prompt."""
     # The UI deliberately renders replies as plain text. Remove formatting tokens
     # here as a final invariant instead of trusting every model completion.
-    cleaned = re.sub(r"(?<!\*)\*\*(.+?)\*\*", r"\1", text, flags=re.DOTALL)
-    cleaned = re.sub(r"(?<!_)__(.+?)__", r"\1", cleaned, flags=re.DOTALL)
+    cleaned = re.sub(r"\[([^\]\n]+)\]\([^\)\n]+\)", r"\1", text)
+    cleaned = re.sub(r"(?<!\*)\*{1,3}([^*\n]+?)\*{1,3}", r"\1", cleaned)
+    cleaned = re.sub(r"(?<!_)_{1,3}([^_\n]+?)_{1,3}", r"\1", cleaned)
+    # Remove an unmatched formatting marker too.  A partial local-model
+    # completion must never leave visible Markdown in the plain-text chat UI.
+    cleaned = cleaned.replace("**", "").replace("__", "")
     cleaned = cleaned.replace("`", "")
     lines: list[str] = []
     for raw_line in cleaned.replace("\r", "\n").splitlines():
@@ -3213,13 +3217,16 @@ def _is_education_first_question(question: str) -> bool:
         "architecture", "media studies", "data science", "cybersecurity", "digital marketing",
         "psychology", "counseling", "hotel management", "aviation", "hospitality", "foreign language",
         "ai", "python", "cloud computing", "machine learning", "data analytics", "bootcamp",
-        "communication skills", "public speaking", "creative skills", "high-income skill", "skill", "skills", "कौशल",
+        "communication skills", "public speaking", "creative skills", "high-income skill", "skill", "skills",
+        "मनोविज्ञान", "शिक्षण", "अध्यापन", "शोध", "रिसर्च", "पत्रकारिता", "फिल्म निर्माण",
+        "जनसंचार", "डिजाइन", "वास्तुकला", "विमानन", "आतिथ्य", "डेटा साइंस", "कौशल",
     )
     academic_choice = (
         "chart favor", "favour", "suit", "suited", "choose", "learn", "learning", "degree",
         "course", "studies", "study", "academic", "education", "certification", "certificate",
         "online", "self-learning", "natural talent", "talent", "practice", "specific", "expert",
-        "multiple", "which", "kaunsa", "kaunsi", "कौन सा", "सीख", "पढ़ाई", "शिक्षा", "पाठ्यक्रम", "प्रमाणपत्र",
+        "multiple", "which", "kaunsa", "kaunsi", "field", "anukul", "favorable", "favourable",
+        "कौन सा", "सीख", "पढ़ाई", "शिक्षा", "पाठ्यक्रम", "प्रमाणपत्र", "क्षेत्र", "अनुकूल",
     )
     if any(_question_keyword_matches(text, field) for field in named_disciplines) and any(
         _question_keyword_matches(text, marker) for marker in academic_choice
@@ -3254,6 +3261,34 @@ def _is_education_first_question(question: str) -> bool:
         "घर की याद", "समायोजन",
     ))
     return has_foreign and has_adjustment
+
+
+def _is_education_timing_question(question: str) -> bool:
+    """Recognise academic timing even when a Gochar/Dasha layer is also named.
+
+    A question such as "between my current transit and Antardasha, when are
+    admission chances highest?" must retain the specialist layer *and* receive
+    the one server-calculated admission window.  This is narrower than a
+    generic word search so descriptive D24/Gochar questions never get dates.
+    """
+    if not _is_education_first_question(question):
+        return False
+    text = _normalise_question_for_understanding(question).casefold()
+    direct_timing = any(_question_keyword_matches(text, marker) for marker in (
+        "when", "what month", "which month", "what year", "which year", "time window",
+        "kab", "kab tak", "kis mahine", "kis saal", "कब", "कब तक", "किस महीने", "किस साल",
+    ))
+    if direct_timing:
+        return True
+    has_window_request = any(_question_keyword_matches(text, marker) for marker in (
+        "highest", "strongest", "best window", "favorable period", "favourable period",
+        "sabse anukul", "sabse prabal", "सबसे अनुकूल", "सबसे प्रबल",
+    ))
+    has_timing_layer = any(_question_keyword_matches(text, marker) for marker in (
+        "dasha", "mahadasha", "antardasha", "gochar", "transit",
+        "दशा", "महादशा", "अंतरदशा", "गोचर",
+    ))
+    return has_window_request and has_timing_layer
 
 
 def _education_technical_layer_reply(question: str, response_language: str) -> str | None:
@@ -3296,7 +3331,7 @@ def _education_remedy_boundary_reply(question: str, response_language: str) -> s
     """Keep study-remedy and Saraswati requests practical and non-prescriptive."""
     text = _normalise_question_for_understanding(question).casefold()
     remedy_markers = (
-        "remedy", "upay", "mantra", "gemstone", "rudraksha", "ritual", "puja", "saraswati",
+        "remedy", "remedies", "upay", "mantra", "mantras", "gemstone", "gemstones", "rudraksha", "ritual", "rituals", "puja", "pujas", "saraswati",
         "vastu", "yantra", "fast", "donation", "उपाय", "मंत्र", "रत्न", "पूजा", "सरस्वती", "वास्तु",
     )
     remedy_markers = (*remedy_markers, "donate", "daan", "दान")
@@ -9281,8 +9316,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     # the first pass so the server always has one verified window to render.
     timing_question = understanding_question
     if (
-        _is_education_first_question(understanding_question)
-        and _question_intent(understanding_question) == "timing"
+        _is_education_timing_question(understanding_question)
         and any(marker in understanding_question.casefold() for marker in ("admission", "application", "apply", "प्रवेश", "आवेदन"))
     ):
         timing_question = "When should I apply for admission?"
@@ -9344,11 +9378,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     # When that mixed wording yields no first-pass window, compute the same
     # verified admission window rather than returning a layer-only Gochar or
     # Dasha explanation with no timing answer.
-    if (
-        not timing_addendum
-        and _is_education_first_question(understanding_question)
-        and _question_intent(understanding_question) == "timing"
-    ):
+    if not timing_addendum and _is_education_timing_question(understanding_question):
         education_timing = _rank_timing_windows_with_transits(
             _timing_windows("When should I apply for admission?", chart_context, advanced_cross_check),
             request,

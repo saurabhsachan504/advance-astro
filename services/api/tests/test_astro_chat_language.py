@@ -3269,6 +3269,23 @@ def test_education_hinglish_subject_gochar_and_exam_anxiety_keep_academic_subjec
     assert anxiety_reply is not None and "Study and examination pressure" in anxiety_reply
 
 
+def test_education_hindi_disciplines_plural_gemstones_and_timing_keep_specialist_subjects():
+    discipline_question = "क्या मनोविज्ञान, शिक्षण या शोध (रिसर्च) का क्षेत्र मेरे बृहस्पति के अनुसार अनुकूल है?"
+    gemstone_question = "Kaunse aise gemstones hain jo students ko bilkul nahi pehanne chahiye warna focus kharab ho sakta hai?"
+    timing_question = "Between my current Rahu/Jupiter transit and upcoming Antardasha, when are my foreign admission chances highest?"
+
+    assert astro_chat._is_education_first_question(discipline_question)
+    assert astro_chat._reading_domain(discipline_question, ()) == "education"
+    discipline_reply = astro_chat._education_subject_reply(discipline_question, "Hindi (Devanagari only)")
+    assert discipline_reply is not None and "शिक्षा" in discipline_reply
+
+    remedy_reply = astro_chat._education_remedy_boundary_reply(gemstone_question, "Hindi (Devanagari only)")
+    assert remedy_reply is not None and "निश्चित सफलता" in remedy_reply
+    assert astro_chat._is_education_timing_question(timing_question)
+
+    assert _clean_chat_markdown("**Current** *study* [notes](https://example.com)") == "Current study notes"
+
+
 def test_business_suite_tradeoffs_keep_business_intent_before_generic_finance_or_property():
     sector = "क्या मेडिकल स्टोर, फार्मा या स्वास्थ्य सेवा से जुड़ा व्यापार मेरे लिए लाभकारी होगा?"
     foreign_sequence = "Kya pehle videsh mein job karke network aur capital banana mere Indian business ke liye zyada sahi rahega?"
