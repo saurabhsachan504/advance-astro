@@ -80,6 +80,25 @@ def test_marriage_relocation_and_savings_question_is_not_misrouted_as_study_focu
     assert astro_chat._grounded_core_domain(question) == "marriage"
 
 
+def test_core_marriage_validator_requires_direct_relocation_and_priority_conclusions():
+    question = (
+        "Shaadi ke baad agar partner ki job ke liye baar-baar city change karni pade, "
+        "to kya relationship mein stability rahegi? Aur pehle savings/ghar par focus "
+        "karna better hoga ya family planning par?"
+    )
+    generic_answer = (
+        "आपके चार्ट में मंगल का प्रभाव चतुर्थ भाव से जुड़ा है। करियर और परिवार के बीच "
+        "प्राथमिकता तय करने के लिए जीवनसाथी के करियर और वित्तीय लक्ष्यों में संतुलन बनाना आवश्यक है। "
+        "संपत्ति के किसी बड़े निर्णय के लिए कानूनी दस्तावेजों की जांच करें।"
+    )
+
+    issues = astro_chat._core_missing_clause_issues(question, generic_answer)
+
+    assert "missing_clause:relocation" in issues
+    assert "missing_clause:relationship_stability" in issues
+    assert "missing_clause:home_savings_family_priority" in issues
+
+
 def test_muhurat_question_requests_location_and_date_range_in_both_languages():
     hindi = _muhurat_finder_guidance("Griha pravesh ka shubh muhurat bataye", "Hindi (Hinglish)")
     english = _muhurat_finder_guidance("Please find an auspicious date for a vehicle purchase", "English")

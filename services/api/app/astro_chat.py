@@ -3654,7 +3654,12 @@ def _core_domain_subquestion_contract(question: str, core_domain: str | None) ->
     tasks: list[str] = []
 
     if core_domain == "marriage":
-        if any(term in text for term in ("shift", "relocat", "dusre shehar", "distance", "work-pressure", "work pressure")):
+        relocation_markers = (
+            "shift", "relocat", "dusre shehar", "city change", "city changes",
+            "baar-baar city", "alag cities", "different cities", "long-distance",
+            "long distance", "distance", "work-pressure", "work pressure",
+        )
+        if any(term in text for term in relocation_markers):
             tasks.append("Address relationship adjustment after relocation, including communication or workload strain.")
         if any(term in text for term in ("family planning", "children", "child", "bachcha", "santaan")):
             tasks.append("Address the stated career-versus-family priority without making medical or fertility claims.")
@@ -3662,6 +3667,12 @@ def _core_domain_subquestion_contract(question: str, core_domain: str | None) ->
             tasks.append("Address the partner's work orientation and the practical support available for the visitor's career; do not promise an exact job or income.")
         if any(term in text for term in ("property", "home", "house", "ghar", "joint naam", "joint name", "co-owner")):
             tasks.append("Address shared-property potential cautiously and state that ownership, loan, and title decisions need practical and legal verification.")
+        if (
+            any(term in text for term in ("property", "home", "house", "ghar"))
+            and any(term in text for term in ("savings", "saving", "financial base", "financial", "bachat", "बचत"))
+            and any(term in text for term in ("family planning", "children", "child", "bachcha", "santaan"))
+        ):
+            tasks.append("Give a direct, staged priority between a financial base or home decision and family planning; do not make a medical or fertility claim.")
         if any(term in text for term in ("wealthy", "wealth", "high-status", "high status", "middle-class", "middle class", "rich", "background")):
             tasks.append("Do not claim a future partner's exact wealth or social status; answer only with broad, cautious compatibility and financial-responsibility context.")
         if any(term in text for term in ("past relationship", "previous relationship", "serious past", "ex ", "ex-")):
@@ -10364,11 +10375,18 @@ def _core_missing_clause_issues(question: str, body: str) -> list[str]:
     partner_terms = ("partner", "spouse", "life partner", "जीवनसाथी", "साथी")
     work_terms = ("job", "business", "career", "work", "नौकरी", "व्यवसाय", "करियर", "काम")
 
-    if any(term in text for term in ("shift", "relocat", "dusre shehar", "distance", "work-pressure", "work pressure")):
+    relocation_markers = (
+        "shift", "relocat", "dusre shehar", "city change", "city changes",
+        "baar-baar city", "alag cities", "different cities", "long-distance",
+        "long distance", "distance", "work-pressure", "work pressure",
+    )
+    if any(term in text for term in relocation_markers):
         if not has(("shift", "relocat", "distance", "city", "दूरी", "स्थान", "शहर")):
             issues.append("missing_clause:relocation")
         if not has(("communication", "adjust", "routine", "workload", "संवाद", "तालमेल", "दिनचर्या", "काम")):
             issues.append("missing_clause:relationship_adjustment")
+        if not has(("relationship", "marriage", "bond", "stabil", "रिश्त", "विवाह", "बंधन", "स्थिर")):
+            issues.append("missing_clause:relationship_stability")
     if any(term in text for term in ("family planning", "children", "child", "bachcha", "santaan")):
         if not (has(("career", "work", "job", "करियर", "काम", "नौकरी")) and has(("family", "child", "children", "परिवार", "बच्च", "संतान"))):
             issues.append("missing_clause:career_family_priority")
@@ -10380,6 +10398,17 @@ def _core_missing_clause_issues(question: str, body: str) -> list[str]:
     if any(term in text for term in ("property", "home", "house", "ghar", "joint naam", "joint name", "co-owner")):
         if not has(("property", "home", "house", "ownership", "loan", "legal", "संपत्ति", "घर", "मालिकाना", "कानूनी")):
             issues.append("missing_clause:shared_property")
+    if (
+        any(term in text for term in ("property", "home", "house", "ghar"))
+        and any(term in text for term in ("savings", "saving", "financial base", "financial", "bachat", "बचत"))
+        and any(term in text for term in ("family planning", "children", "child", "bachcha", "santaan"))
+    ):
+        has_direct_priority = has((
+            "prefer", "better", "first", "stage", "पहले", "प्राथमिकता दें",
+            "प्राथमिकता रखना", "प्राथमिकता रखें", "चरणबद्ध",
+        ))
+        if not has_direct_priority:
+            issues.append("missing_clause:home_savings_family_priority")
     if any(term in text for term in ("wealthy", "wealth", "high-status", "high status", "middle-class", "middle class", "rich", "background")):
         if not has(("cannot", "not certain", "cannot determine", "नहीं", "निश्चित", "गारंटी")):
             issues.append("missing_boundary:partner_financial_background")
@@ -10506,6 +10535,7 @@ async def _grounded_answer_retry(
             "content": (
                 "Regenerate the visitor answer only. The previous draft violated: "
                 f"{', '.join(issues)}. Follow grounded_answer_contract exactly. "
+                "Each missing_clause requires a direct answer or clear priority, not a generic mention of that subject. "
                 "Use only supplied calculated facts and bounded references; do not invent dates, personal planet facts, "
                 "guarantees, diagnoses, or outcomes. Return one concise paragraph in the requested language."
             ),
