@@ -3691,3 +3691,60 @@ def test_business_suite_tradeoffs_keep_business_intent_before_generic_finance_or
     capital_reply = astro_chat._business_financial_safety_reply(residual_capital, "Hindi (Devanagari only)")
     assert priority_reply is not None and "व्यवसाय" in priority_reply
     assert capital_reply is not None and "पूंजी" in capital_reply
+
+
+def test_live_core_question_fallbacks_keep_every_comparison_visible():
+    long_distance = (
+        "Agar shaadi ke baad hum dono alag cities mein career build karein, to relationship ko stable "
+        "rakhne ke liye sabse bada adjustment kya hoga? Aur 2-3 saal baad reunite hone ke chances zyada hain "
+        "ya long-distance continue rahega?"
+    )
+    exam_and_certificate = (
+        "Agar competitive exam aur professional certification ek saath prepare karun, to dono manage honge "
+        "ya ek ko priority deni chahiye?"
+    )
+    friend_partnership = (
+        "Mujhe ek friend ke saath startup shuru karna chahiye ya solo side business, aur partnership choose karun "
+        "to sabse bada financial risk kya hoga?"
+    )
+
+    assert astro_chat._is_post_marriage_long_distance_question(long_distance)
+    long_distance_reply = astro_chat._contract_safe_life_reply(long_distance, {}, "English")
+    assert long_distance_reply is not None
+    assert "reunite" in long_distance_reply and "cannot reliably" in long_distance_reply
+
+    education_reply = astro_chat._education_subject_reply(exam_and_certificate, "English")
+    assert education_reply is not None
+    assert "competitive exam" in education_reply and "certification" in education_reply
+
+    business_reply = astro_chat._contract_safe_life_reply(friend_partnership, {}, "English")
+    assert business_reply is not None
+    assert "friend" in business_reply and "financial risk" in business_reply
+
+
+def test_long_distance_marriage_writer_cannot_claim_a_fixed_reunion_outcome():
+    question = (
+        "Agar shaadi ke baad hum dono alag cities mein career build karein, to relationship stable rahega? "
+        "Aur 2-3 saal mein reunite honge ya long-distance continue rahega?"
+    )
+    unsupported = (
+        "Distance will be difficult, but long-distance is more likely to continue because Saturn rules your seventh house."
+    )
+    issues = astro_chat._core_missing_clause_issues(question, unsupported)
+    assert "missing_boundary:long_distance_outcome" in issues
+
+
+def test_core_writer_retries_when_exam_certificate_or_partnership_risk_is_dropped():
+    education_question = "Agar competitive exam aur professional certification ek saath prepare karun, to dono manage honge ya ek ko priority deni chahiye?"
+    business_question = "Mujhe friend ke saath partnership choose karni chahiye ya solo business, aur financial risk kya hoga?"
+
+    education_issues = astro_chat._core_missing_clause_issues(
+        education_question,
+        "Regular exam preparation and revision should be your priority.",
+    )
+    business_issues = astro_chat._core_missing_clause_issues(
+        business_question,
+        "A solo business can be more balanced than a partnership.",
+    )
+    assert "missing_clause:certification_priority" in education_issues
+    assert "missing_clause:partnership_financial_risk" in business_issues

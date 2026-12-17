@@ -2782,6 +2782,30 @@ def _is_post_marriage_relocation_priority_question(question: str) -> bool:
     return has_marriage and has_relocation and has_home_or_savings and has_family_planning
 
 
+def _is_post_marriage_long_distance_question(question: str) -> bool:
+    """Recognise a relationship-led long-distance question without assets.
+
+    These questions ask about the marriage first and career geography second.
+    They must not drift into the property or generic career routes simply
+    because a city or job is mentioned.
+    """
+    text = _normalise_question_for_understanding(question).casefold()
+    has_marriage = any(term in text for term in (
+        "shaadi ke baad", "shadi ke baad", "marriage ke baad", "after marriage",
+        "post marriage", "विवाह के बाद", "शादी के बाद",
+    ))
+    has_distance = any(_question_keyword_matches(text, term) for term in (
+        "long-distance", "long distance", "alag cities", "different cities", "different city",
+        "separate cities", "city change", "city changes", "distance", "relocate", "relocation",
+        "दूर-दूर", "अलग शहर", "लंबी दूरी", "स्थान परिवर्तन",
+    ))
+    has_relationship_outcome = any(_question_keyword_matches(text, term) for term in (
+        "relationship", "marriage", "bond", "stability", "stable", "pressure", "strain",
+        "reunite", "together", "continue", "रिश्ता", "विवाह", "स्थिर", "दबाव", "साथ",
+    ))
+    return has_marriage and has_distance and has_relationship_outcome
+
+
 def _is_wealth_business_decision(question: str) -> bool:
     """Treat capital decisions as finance, not a generic business prediction."""
     text = question.casefold()
@@ -3606,6 +3630,19 @@ def _education_subject_reply(question: str, response_language: str) -> str | Non
             "उत्तर: अभी उच्च शिक्षा या कौशल-विकास को पहली प्राथमिकता देना अधिक संतुलित रहेगा, क्योंकि इससे आगे की नौकरी के विकल्प मजबूत हो सकते हैं। साइड व्यवसाय को छोटे और नियंत्रित स्तर पर ही रखें, जब तक समय, बचत और जोखिम-सहन क्षमता स्पष्ट न हो; शिक्षा, नौकरी और व्यवसाय को चरणबद्ध रखें।"
             if hindi else
             "For now, higher education or skill-building is the more balanced first priority because it can strengthen later job options. Keep a side business small and controlled until time, savings, and risk capacity are clear; stage education, employment, and business rather than forcing all three at once."
+        )
+    # This is a real capacity comparison, not merely an exam-preparation
+    # question. Keep both tracks visible before the generic exam branch below
+    # can flatten "competitive exam + certification" into revision advice.
+    if has_exam and has_skill and any(_question_keyword_matches(text, marker) for marker in (
+        "saath", "together", "manage", "priority", "pehle", "or", "या", "साथ", "प्राथमिकता",
+    )):
+        return (
+            "उत्तर: यदि प्रतियोगी परीक्षा आपका निकटतम और मुख्य लक्ष्य है, तो उसे पहली प्राथमिकता दें और प्रमाणपत्र को केवल सीमित, तय घंटों वाले सहायक कौशल के रूप में रखें। "
+            "दोनों को समान भार देकर चलाना तभी उचित है जब परीक्षा का पाठ्यक्रम नियंत्रित हो, साप्ताहिक समय-सारिणी स्थिर हो और प्रमाणपत्र की समय-सीमा लचीली हो। "
+            "पहले परीक्षा के दैनिक लक्ष्य, पुनरावृत्ति और मॉक टेस्ट सुरक्षित करें; उसके बाद ही ऐसा छोटा प्रमाणपत्र जोड़ें जो उसी करियर दिशा में काम आए।"
+            if hindi else
+            "If the competitive exam is your nearer and primary goal, give it first priority and keep the certification as a supporting skill with fixed, limited hours. Running both at equal intensity is sensible only when the exam syllabus is controlled, your weekly schedule is stable, and the certificate deadline is flexible. Protect daily exam targets, revision, and mock tests first, then add only a small certification that supports the same career direction."
         )
     if has_foreign_adjustment:
         return (
@@ -6792,6 +6829,54 @@ def _marriage_relocation_priority_fallback(
     )
 
 
+def _marriage_long_distance_fallback(
+    question: str,
+    reading_lens: dict[str, Any],
+    response_language: str,
+) -> str | None:
+    """Retain both the relationship and reunification clauses on LLM fallback.
+
+    Natal chart factors can describe the relationship lens, but cannot
+    responsibly decide another employer's location or guarantee that a couple
+    will reunite by a particular horizon. The fallback therefore gives the
+    visitor a useful preference without turning geography into a prediction.
+    """
+    if not _is_post_marriage_long_distance_question(question):
+        return None
+
+    seventh = _hindi_house_position(reading_lens, 7)
+    fourth = _hindi_house_position(reading_lens, 4)
+    if response_language.startswith("Hindi"):
+        relationship_factor = (
+            f"सप्तम भाव के स्वामी {_hindi_position_text(seventh)}" if seventh
+            else "सप्तम भाव और उसके स्वामी"
+        )
+        home_factor = (
+            f"; चतुर्थ भाव के स्वामी {_hindi_position_text(fourth)}" if fourth else ""
+        )
+        return (
+            "अलग शहरों में काम करने का दौर रिश्ते को अपने-आप कमजोर नहीं करता, लेकिन सबसे बड़ा समायोजन समय, संवाद और मिलने की निश्चित योजना का रहेगा। "
+            f"आपकी कुंडली में {relationship_factor}{home_factor} को साथ पढ़ना चाहिए, और {_hindi_active_dasha(reading_lens)} धैर्य तथा स्पष्ट साझा निर्णयों की जरूरत दिखाती है। "
+            "दो–तीन साल में फिर एक शहर में रहना या लंबी दूरी जारी रहना केवल कुंडली से निश्चित नहीं कहा जा सकता, क्योंकि यह दोनों के करियर-विकल्प, आय और पारिवारिक जिम्मेदारियों पर भी निर्भर करेगा। "
+            "इसलिए पहले से पुनर्मिलन का लक्ष्य, यात्रा/संचार की दिनचर्या और किसकी नौकरी कब स्थान बदल सकती है—इन बातों पर लिखित या स्पष्ट सहमति बनाना अधिक संतुलित रहेगा।"
+        )
+
+    seventh_text = (
+        f"Your seventh-house lord is {seventh[0]} in {seventh[1]} in the {seventh[2]}th house"
+        if seventh else "Your seventh-house relationship factors"
+    )
+    fourth_text = (
+        f", and your fourth-house lord is {fourth[0]} in {fourth[1]} in the {fourth[2]}th house"
+        if fourth else ""
+    )
+    return (
+        "Working in different cities does not automatically weaken a marriage, but the largest adjustment is likely to be planned time, communication, and regular visits. "
+        f"{seventh_text}{fourth_text}, so relationship stability and living decisions should be considered together. "
+        "A chart cannot reliably decide whether you will reunite within two or three years or whether long-distance will continue, because that also depends on both careers, income, and family responsibilities. "
+        "Set a shared reunion goal and review job-location choices, travel, and routines together instead of treating distance as a fixed outcome."
+    )
+
+
 def _contract_safe_life_reply(
     question: str,
     reading_lens: dict[str, Any],
@@ -6830,12 +6915,19 @@ def _contract_safe_life_reply(
     if relocation_priority_reply is not None:
         return relocation_priority_reply
 
+    long_distance_reply = _marriage_long_distance_fallback(
+        question, reading_lens, response_language,
+    )
+    if long_distance_reply is not None:
+        return long_distance_reply
+
     if "partnership_vs_solo_business" in components:
         return (
-            "उत्तर: शुरुआत में स्वतंत्र और नियंत्रित व्यवसाय अधिक संतुलित रहेगा, क्योंकि निर्णय और जिम्मेदारियाँ आपके नियंत्रण में रहेंगी। "
-            "साझेदारी तभी चुनें जब भूमिका, पूंजी, लाभ-वितरण और बाहर निकलने की शर्तें लिखित रूप में पूरी तरह स्पष्ट हों।"
+            "उत्तर: दोस्त के साथ साझेदारी से पहले छोटे स्तर पर स्वतंत्र साइड बिजनेस शुरू करना अधिक संतुलित रहेगा, क्योंकि निर्णय, समय और खर्च आपके नियंत्रण में रहेंगे। "
+            "साझेदारी तभी चुनें जब दोनों की भूमिका, पूंजी, काम के घंटे, ग्राहक/बिक्री की जिम्मेदारी, लाभ-वितरण और बाहर निकलने की शर्तें लिखित रूप में स्पष्ट हों। "
+            "सबसे बड़ा वित्तीय जोखिम बिना तय योगदान या निकासी-नियम के खर्च, ऋण या नुकसान को लेकर मतभेद होना है; दोस्ती को व्यावसायिक अनुबंध का विकल्प न मानें।"
             if hindi else
-            "Starting independently on a manageable scale looks more balanced at first because decisions and responsibilities remain under your control. Choose a partnership only when roles, capital, profit-sharing, and exit terms are fully clear in writing."
+            "Starting a manageable solo side business independently is more balanced before entering a partnership with a friend, because decisions, time, and costs remain under your control. Choose partnership only when roles, capital, working time, sales responsibility, profit-sharing, and exit terms are explicit in writing. The main financial risk is disagreement over contributions, withdrawals, debt, or losses; friendship is not a substitute for a business agreement."
         )
     if "employment_vs_business" in components and _is_job_vs_business_question(question):
         return (
@@ -10701,12 +10793,28 @@ def _core_missing_clause_issues(question: str, body: str) -> list[str]:
         if any(term in text for term in ("solo", "partnership", "co-founder", "business partner", "साझेदारी", "अकेले")):
             if not has(("solo", "independent", "partnership", "partner", "स्वतंत्र", "अकेले", "साझेदारी")):
                 issues.append("missing_clause:business_structure")
+            if any(term in text for term in ("financial risk", "money risk", "financially risky", "वित्तीय जोखिम", "पैसे का जोखिम")) and not has((
+                "financial risk", "capital", "contribution", "debt", "loss", "cash flow",
+                "वित्तीय जोखिम", "पूंजी", "योगदान", "ऋण", "नुकसान", "नकदी",
+            )):
+                issues.append("missing_clause:partnership_financial_risk")
         if any(term in text for term in ("sector", "industry", "niche", "field", "business model", "क्षेत्र", "सेक्टर")):
             if not has(("sector", "industry", "niche", "field", "direction", "business model", "क्षेत्र", "सेक्टर", "दिशा")):
                 issues.append("missing_clause:business_direction")
         return list(dict.fromkeys(issues))
 
     if core_domain == "education":
+        has_exam = any(term in text for term in (
+            "exam", "competitive", "entrance", "selection", "परीक्षा", "प्रतियोगी", "चयन",
+        ))
+        has_certificate = any(term in text for term in (
+            "certification", "certificate", "professional course", "skill", "प्रमाणपत्र", "सर्टिफिकेट", "कौशल",
+        ))
+        if has_exam and has_certificate:
+            if not has(("exam", "competitive", "preparation", "परीक्षा", "प्रतियोगी", "तैयारी")):
+                issues.append("missing_clause:exam_priority")
+            if not has(("certification", "certificate", "skill", "course", "प्रमाणपत्र", "सर्टिफिकेट", "कौशल", "कोर्स")):
+                issues.append("missing_clause:certification_priority")
         if any(term in text for term in ("subject", "stream", "course", "degree", "college", "research", "विषय", "स्ट्रीम", "कोर्स", "डिग्री", "कॉलेज", "शोध")):
             if not has(("subject", "stream", "course", "degree", "college", "research", "विषय", "स्ट्रीम", "कोर्स", "डिग्री", "कॉलेज", "शोध")):
                 issues.append("missing_clause:academic_choice")
@@ -10738,6 +10846,15 @@ def _core_missing_clause_issues(question: str, body: str) -> list[str]:
             issues.append("missing_clause:relationship_adjustment")
         if not has(("relationship", "marriage", "bond", "stabil", "रिश्त", "विवाह", "बंधन", "स्थिर")):
             issues.append("missing_clause:relationship_stability")
+    if _is_post_marriage_long_distance_question(question):
+        # A natal chart can inform the relationship pattern, but it cannot
+        # establish an employer's future city or promise a reunion. Require
+        # the writer to answer that part with an explicit limitation rather
+        # than turning a probability phrase into a fixed life outcome.
+        if not has(("reunite", "together", "continue", "same city", "पुनर्मिलन", "एक शहर", "लंबी दूरी")):
+            issues.append("missing_clause:long_distance_outcome")
+        if not has(("cannot", "not certain", "depends", "not fixed", "निश्चित नहीं", "निर्भर", "गारंटी")):
+            issues.append("missing_boundary:long_distance_outcome")
     if any(term in text for term in ("family planning", "children", "child", "bachcha", "santaan")):
         if not (has(("career", "work", "job", "करियर", "काम", "नौकरी")) and has(("family", "child", "children", "परिवार", "बच्च", "संतान"))):
             issues.append("missing_clause:career_family_priority")
