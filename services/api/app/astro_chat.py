@@ -1018,7 +1018,7 @@ def _question_intent_components(question: str) -> tuple[str, ...]:
         "financial", "finance", "income", "paisa", "aamdani", "savings",
         "property", "asset", "wealth", "आर्थिक", "आय", "बचत", "पैसा", "संपत्ति", "लाभ",
     ))
-    if has_marriage_after and has_finance:
+    if has_marriage_after and has_finance and not _is_post_marriage_relocation_priority_question(question):
         components.append("post_marriage_finance")
 
     has_mnc = any(_question_keyword_matches(text, term) for term in ("mnc", "multinational"))
@@ -2720,6 +2720,32 @@ def _is_post_marriage_financial_question(question: str) -> bool:
     return has_marriage_context and has_financial_subject and (
         asks_binary_financial_outcome or has_inlaw_finance_context or has_compatibility_consequence
     )
+
+
+def _is_post_marriage_relocation_priority_question(question: str) -> bool:
+    """Recognise a shared-life decision that must not flatten to finance.
+
+    A visitor can mention savings and a home while really asking how repeated
+    relocation will affect the marriage and whether to stage family planning.
+    That is a relationship-led, multi-part decision—not a generic question
+    about post-marriage income.
+    """
+    text = _normalise_question_for_understanding(question).casefold()
+    has_marriage = any(term in text for term in (
+        "shaadi ke baad", "shadi ke baad", "marriage ke baad", "after marriage",
+        "post marriage", "विवाह के बाद", "शादी के बाद",
+    ))
+    has_relocation = any(_question_keyword_matches(text, term) for term in (
+        "city change", "city changes", "different cities", "alag cities", "baar-baar city",
+        "long-distance", "long distance", "relocate", "relocation", "distance",
+    ))
+    has_home_or_savings = any(_question_keyword_matches(text, term) for term in (
+        "savings", "saving", "financial base", "home", "house", "property", "ghar", "बचत", "घर",
+    ))
+    has_family_planning = any(_question_keyword_matches(text, term) for term in (
+        "family planning", "children", "child", "bachcha", "santaan", "परिवार नियोजन", "संतान",
+    ))
+    return has_marriage and has_relocation and has_home_or_savings and has_family_planning
 
 
 def _is_wealth_business_decision(question: str) -> bool:
@@ -6678,6 +6704,60 @@ def _natural_topic_reply(question: str, reading_lens: dict[str, Any], response_l
     return None
 
 
+def _marriage_relocation_priority_fallback(
+    question: str,
+    reading_lens: dict[str, Any],
+    response_language: str,
+) -> str | None:
+    """Give a complete safe fallback for a relocation-led marriage decision.
+
+    This remains a fallback when a local model is unavailable or rejects its
+    own answer. Unlike the general post-marriage-finance template, it retains
+    the actual relationship, relocation, home, and family-planning clauses.
+    """
+    if not _is_post_marriage_relocation_priority_question(question):
+        return None
+
+    seventh = _hindi_house_position(reading_lens, 7)
+    fourth = _hindi_house_position(reading_lens, 4)
+    if response_language.startswith("Hindi"):
+        relationship_factor = (
+            f"सप्तम भाव के स्वामी {_hindi_position_text(seventh)}; "
+            if seventh else "सप्तम भाव और उसके स्वामी के संकेतों को "
+        )
+        home_factor = (
+            f"चतुर्थ भाव के स्वामी {_hindi_position_text(fourth)}।"
+            if fourth else "घर और स्थान-परिवर्तन के विषय को भी साथ में देखना चाहिए।"
+        )
+        return (
+            "बार-बार शहर बदलने पर शुरू में दिनचर्या, दूरी और काम के दबाव से रिश्ते में समायोजन की जरूरत पड़ सकती है, "
+            "लेकिन नियमित संवाद, मिलने की योजना और जिम्मेदारियों की स्पष्ट साझेदारी से स्थिरता बनाई जा सकती है। "
+            f"आपकी कुंडली में {relationship_factor}{home_factor} वर्तमान में {_hindi_active_dasha(reading_lens)} "
+            "इन साझा निर्णयों पर धैर्य और व्यावहारिक तालमेल की जरूरत दिखाती है। "
+            "पहले रहने की व्यवस्था, आपात बचत और दोनों की आय को स्थिर करना अधिक संतुलित प्राथमिकता रहेगी; "
+            "घर खरीदने का निर्णय तभी लें जब डाउन पेमेंट, ऋण और कागजी शर्तें स्पष्ट हों। "
+            "परिवार-नियोजन को केवल कुंडली से तय न करें—रिश्ते की तैयारी, व्यक्तिगत इच्छा और चिकित्सकीय सलाह के साथ वित्तीय आधार मजबूत होने के बाद उस पर निर्णय लेना बेहतर रहेगा।"
+        )
+
+    seventh_text = (
+        f"Your seventh-house lord is {seventh[0]} in {seventh[1]} in the {seventh[2]}th house"
+        if seventh else "Your seventh-house relationship factors"
+    )
+    fourth_text = (
+        f", while your fourth-house lord is {fourth[0]} in {fourth[1]} in the {fourth[2]}th house"
+        if fourth else ""
+    )
+    period = reading_lens.get("active_timing") or {}
+    maha, antar = period.get("lord"), period.get("antardasha_lord")
+    dasha_text = f" The active period is {maha} mahadasha with {antar} antardasha." if maha and antar else ""
+    return (
+        "Repeated city changes can create an initial adjustment around distance, routines, and work pressure, but the relationship can remain stable when communication, visits, and responsibilities are planned clearly. "
+        f"{seventh_text}{fourth_text}, so relationship and home decisions need to be staged together rather than rushed.{dasha_text} "
+        "Prioritise a stable living routine, emergency savings, and both incomes before a home purchase; proceed only after the down payment, loan exposure, and paperwork are clear. "
+        "Family planning should be decided with mutual readiness and qualified medical guidance after that practical base is in place, not from chart factors alone."
+    )
+
+
 def _contract_safe_life_reply(
     question: str,
     reading_lens: dict[str, Any],
@@ -6709,6 +6789,12 @@ def _contract_safe_life_reply(
         }
         primary_domain = focus_to_domain.get(str(reading_lens.get("focus") or ""), "")
     hindi = response_language.startswith("Hindi")
+
+    relocation_priority_reply = _marriage_relocation_priority_fallback(
+        question, reading_lens, response_language,
+    )
+    if relocation_priority_reply is not None:
+        return relocation_priority_reply
 
     if "partnership_vs_solo_business" in components:
         return (

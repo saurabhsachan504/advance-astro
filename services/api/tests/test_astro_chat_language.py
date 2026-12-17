@@ -99,6 +99,34 @@ def test_core_marriage_validator_requires_direct_relocation_and_priority_conclus
     assert "missing_clause:home_savings_family_priority" in issues
 
 
+def test_post_marriage_relocation_priority_keeps_a_complete_fallback_not_finance_only():
+    question = (
+        "Shaadi ke baad agar partner ki job ke liye baar-baar city change karni pade, "
+        "to kya relationship mein stability rahegi? Aur pehle savings/ghar par focus "
+        "karna better hoga ya family planning par?"
+    )
+    reading_lens = {
+        "semantic_plan": {
+            "primary_domain": "relationships",
+            "components": [],
+            "requires_compositional_reply": True,
+        },
+        "relevant_houses_and_lords": [
+            {"house_from_lagna": 7, "lord": "Saturn", "lord_sign": "Taurus", "lord_house_from_lagna": 10},
+            {"house_from_lagna": 4, "lord": "Mars", "lord_sign": "Virgo", "lord_house_from_lagna": 2},
+        ],
+        "active_timing": {"lord": "Mercury", "antardasha_lord": "Jupiter"},
+    }
+
+    assert astro_chat._is_post_marriage_relocation_priority_question(question)
+    assert "post_marriage_finance" not in astro_chat._question_intent_components(question)
+    answer = astro_chat._contract_safe_life_reply(question, reading_lens, "Hindi (Devanagari only)")
+
+    assert answer is not None
+    assert "शहर" in answer and "बचत" in answer and "परिवार-नियोजन" in answer
+    assert "सप्तम भाव" in answer and "चतुर्थ भाव" in answer
+
+
 def test_muhurat_question_requests_location_and_date_range_in_both_languages():
     hindi = _muhurat_finder_guidance("Griha pravesh ka shubh muhurat bataye", "Hindi (Hinglish)")
     english = _muhurat_finder_guidance("Please find an auspicious date for a vehicle purchase", "English")
