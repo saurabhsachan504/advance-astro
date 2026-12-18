@@ -7045,6 +7045,56 @@ def _friend_startup_transition_fallback(response_language: str) -> str:
     )
 
 
+def _verified_fallback_chart_context(
+    reading_lens: dict[str, Any], response_language: str,
+) -> str:
+    """Render only verified chart facts when a deterministic core reply is used.
+
+    A model-generated consultation already receives these facts in its writer
+    brief. This bounded addition keeps the safe fallback equally grounded when
+    a local completion is rejected or unavailable, without asking a template
+    to invent an interpretation from a planet name alone.
+    """
+    relevant = reading_lens.get("relevant_houses_and_lords", [])
+    primary = next(
+        (
+            item for item in relevant
+            if isinstance(item, dict)
+            and isinstance(item.get("house_from_lagna"), int)
+            and item.get("lord")
+            and item.get("lord_sign")
+            and isinstance(item.get("lord_house_from_lagna"), int)
+        ),
+        None,
+    )
+    period = reading_lens.get("active_timing") or {}
+    maha, antar = period.get("lord"), period.get("antardasha_lord")
+    if response_language.startswith("Hindi"):
+        facts: list[str] = []
+        if primary:
+            house = int(primary["house_from_lagna"])
+            lord_house = int(primary["lord_house_from_lagna"])
+            facts.append(
+                f"इस प्रश्न के लिए {_HINDI_HOUSE_ORDINALS[house]} भाव के स्वामी "
+                f"{_hindi_term(str(primary['lord']))} {_hindi_term(str(primary['lord_sign']))} राशि के "
+                f"{_HINDI_HOUSE_ORDINALS[lord_house]} भाव में हैं।"
+            )
+        if maha and antar:
+            facts.append(
+                f"वर्तमान में {_hindi_term(str(maha))} की महादशा और {_hindi_term(str(antar))} की अंतरदशा चल रही है।"
+            )
+        return " ".join(facts)
+    facts = []
+    if primary:
+        facts.append(
+            f"For this question, the {primary['house_from_lagna']}th-house lord {primary['lord']} is in "
+            f"{primary['lord_sign']} in the {primary['lord_house_from_lagna']}th house."
+        )
+    if maha and antar:
+        facts.append(f"The active Vimshottari period is {maha} mahadasha with {antar} antardasha.")
+    return " ".join(facts)
+
+
 def _contract_safe_life_reply(
     question: str,
     reading_lens: dict[str, Any],
@@ -10242,6 +10292,18 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     direct_answer = _ensure_personal_marriage_context(
         understanding_question, direct_answer, response_language,
     )
+    # When the local writer needs its deterministic recovery path, retain the
+    # same verified house/lord and active-Dasha grounding that it would have
+    # received in the writer brief. This is intentionally limited to the
+    # education specialist reply and the complete friend-startup transition
+    # contract, rather than inflating every short safety answer with facts.
+    if direct_answer and (
+        education_subject_reply is not None
+        or _is_friend_startup_transition_question(understanding_question)
+    ):
+        fallback_chart_context = _verified_fallback_chart_context(reading_lens, response_language)
+        if fallback_chart_context:
+            direct_answer = f"{direct_answer.rstrip()} {fallback_chart_context}"
     binary_answer = _binary_life_reply(understanding_question, reading_lens, response_language)
     if (
         binary_answer is not None

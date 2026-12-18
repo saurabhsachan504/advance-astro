@@ -3838,6 +3838,21 @@ def test_compound_business_and_education_fallbacks_keep_every_decision_visible()
     assert "missing_clause:service_business_model" in issues
     assert "missing_clause:full_time_transition" in issues
 
+    chart_context = astro_chat._verified_fallback_chart_context(
+        {
+            "relevant_houses_and_lords": [{
+                "house_from_lagna": 10,
+                "lord": "Mercury",
+                "lord_sign": "Gemini",
+                "lord_house_from_lagna": 10,
+            }],
+            "active_timing": {"lord": "Saturn", "antardasha_lord": "Mercury"},
+        },
+        "English",
+    )
+    assert "10th-house lord Mercury" in chart_context
+    assert "Saturn mahadasha with Mercury antardasha" in chart_context
+
 
 def test_marriage_writer_retries_when_live_subject_or_safety_boundary_is_dropped():
     current_relationship = "Kya mera current relationship shaadi tak jaayega?"
