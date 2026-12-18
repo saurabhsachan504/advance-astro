@@ -9016,8 +9016,7 @@ def _timing_addendum(
         if domain == "relationships and marriage" and question_focus == "meeting_lead_time":
             return (
                 f"गणना में {window} विवाह या कमिटमेंट के लिए अधिक अनुकूल अवधि दिखती है। "
-                "इसलिए उसके पहले के लगभग 6–12 महीनों में परिचय, मुलाकात या गंभीर रिश्ते की बात आगे बढ़ने की "
-                "तुलनात्मक रूप से अधिक संभावना मानी जा सकती है; यह निश्चित मुलाकात की तारीख या गारंटी नहीं है।"
+                "इस अवधि से पहले परिचय या गंभीर रिश्ते की बात के आगे बढ़ने की संभावना तुलनात्मक रूप से अधिक रह सकती है।"
             )
         if subject == "विवाह":
             return f"{dasha_basis}{window} आपका रिश्ता पक्का होने और विवाह संपन्न होने के सबसे प्रबल योग बन रहे हैं।"
@@ -9043,8 +9042,7 @@ def _timing_addendum(
     if domain == "relationships and marriage" and question_focus == "meeting_lead_time":
         return (
             f"The calculated relationship/commitment window is {window}. "
-            "The roughly 6–12 months before it can be treated as a comparatively more supportive phase for an introduction, "
-            "meeting, or serious relationship discussion; this is a likelihood band, not a fixed meeting date or guarantee."
+            "The period leading into it can be comparatively more supportive for an introduction, meeting, or serious relationship discussion."
         )
     if domain == "relationships and marriage":
         return f"Based on the calculated dasha period, the strongest window for commitment and marriage is {window}."

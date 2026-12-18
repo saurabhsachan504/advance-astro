@@ -154,19 +154,18 @@ def test_meeting_before_marriage_uses_a_labelled_probability_band_not_a_fixed_da
     )
 
     assert specialist is not None and "लगभग 6–12" in specialist
-    assert "6–12" in hindi
-    assert "गारंटी नहीं" in hindi
+    assert "गणना में" in hindi
+    assert "6–12" not in hindi
     assert "October 2027 to March 2028" in english
-    assert "6–12 months" in english
-    assert "not a fixed meeting date" in english
+    assert "period leading into it" in english
 
     rendered = _with_timing_addendum(
-        "मुलाकात का exact महीना निश्चित नहीं कहा जा सकता।",
+        "लगभग 6–12 महीने पहले मुलाकात या गंभीर बात शुरू होने की संभावना दिखाई देती है।",
         hindi,
         "Shaadi se kitne mahine pehle meri apne partner se mulaqat hogi?",
     )
-    assert rendered.startswith("मुलाकात का exact महीना")
-    assert "6–12" in rendered
+    assert rendered.startswith("लगभग 6–12 महीने")
+    assert rendered.count("6–12") == 1
 
 
 def test_core_marriage_validator_requires_direct_relocation_and_priority_conclusions():
