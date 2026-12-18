@@ -3702,6 +3702,21 @@ def _education_remedy_boundary_reply(question: str, response_language: str) -> s
     )
 
 
+def _is_research_certificate_exam_choice(question: str) -> bool:
+    """Recognise the three-way higher-study, skill, and exam decision."""
+    text = _normalise_question_for_understanding(question).casefold()
+    has_research = any(_question_keyword_matches(text, marker) for marker in (
+        "research", "master", "masters", "phd", "higher studies",
+    ))
+    has_certificate = any(_question_keyword_matches(text, marker) for marker in (
+        "certification", "certificate", "professional course", "job-oriented",
+    ))
+    has_exam = any(_question_keyword_matches(text, marker) for marker in (
+        "exam", "competitive", "entrance", "selection",
+    ))
+    return has_research and has_certificate and has_exam
+
+
 def _education_subject_reply(question: str, response_language: str) -> str | None:
     """Answer ordinary education questions without career/business-route drift."""
     if not _is_education_first_question(question):
@@ -3741,14 +3756,7 @@ def _education_subject_reply(question: str, response_language: str) -> str | Non
         )
     # This is a three-way decision: do not let the job/study/business or
     # generic exam-plus-certificate fallbacks discard the master's comparison.
-    if (
-        has_higher
-        and has_skill
-        and has_exam
-        and any(_question_keyword_matches(text, marker) for marker in (
-            "research", "master", "masters", "phd", "job-oriented", "professional course",
-        ))
-    ):
+    if _is_research_certificate_exam_choice(question):
         return (
             "यदि आपका लंबे समय का लक्ष्य रिसर्च, विशेषज्ञता या उच्च शैक्षणिक भूमिका है, तो रिसर्च-ओरिएंटेड मास्टर्स अधिक उपयोगी रहेगा; वरना कम समय में जॉब-ओरिएंटेड प्रोफेशनल प्रमाणपत्र प्राथमिक स्किल बन सकता है। "
             "यदि प्रतियोगी परीक्षा निकटतम लक्ष्य है, तो उसे पहली प्राथमिकता दें और मास्टर्स या प्रमाणपत्र को सीमित, तय घंटों में रखें। तीनों को एक साथ समान भार देना तभी उचित है जब परीक्षा का पाठ्यक्रम नियंत्रित हो और दोनों शिक्षा विकल्प वास्तविक करियर लक्ष्य से स्पष्ट रूप से जुड़ते हों।"
@@ -9166,6 +9174,8 @@ def _format_consultation_reply(
             or _is_life_partner_traits_question(question)
             or _is_life_partner_appearance_question(question)
             or _is_future_partner_relationship_guidance_question(question)
+            or _is_research_certificate_exam_choice(question)
+            or _is_friend_startup_transition_question(question)
             or _relationship_question_kind(question) is not None
         ):
             body = re.sub(r"^(?:उत्तर\s*:\s*)", "", body).strip()
@@ -11303,10 +11313,21 @@ def _answer_validation_issues(
     # least one verified house/lord, planet, or active Mahadasha/Antardasha.
     # This guard runs only on model-generated prose; deterministic safety
     # boundaries and calculators are kept outside this validator.
-    if _grounded_core_domain(question) and not _contains_any_answer_signal(
-        body, _CORE_GENERATED_CHART_FACTOR_SIGNALS,
-    ):
-        issues.append("missing_verified_chart_factor")
+    if _grounded_core_domain(question):
+        # Do not accept the generic opener "kundli aur grah-dasha ke anusaar"
+        # as evidence. A grounded consultation must visibly name a supplied
+        # house/lord or an actual Mahadasha/Antardasha; otherwise the writer
+        # has supplied no personal calculation at all.
+        specific_hindi_factor = any(marker in body for marker in (
+            "\u092d\u093e\u0935 \u0915\u0947 \u0938\u094d\u0935\u093e\u092e\u0940",
+            "\u092e\u0939\u093e\u0926\u0936\u093e",
+            "\u0905\u0902\u0924\u0930\u0926\u0936\u093e",
+        ))
+        specific_english_factor = any(marker in lowered for marker in (
+            " house lord", "th-house lord", "mahadasha", "antardasha",
+        ))
+        if not (specific_hindi_factor or specific_english_factor):
+            issues.append("missing_verified_chart_factor")
     issues.extend(_core_missing_clause_issues(question, body))
 
     # These comparisons are commonly flattened by a prose model. Keep both

@@ -3853,6 +3853,23 @@ def test_compound_business_and_education_fallbacks_keep_every_decision_visible()
     assert "10th-house lord Mercury" in chart_context
     assert "Saturn mahadasha with Mercury antardasha" in chart_context
 
+    generic_draft = (
+        "आपकी कुंडली और ग्रह-दशा के अनुसार, रिसर्च और प्रमाणपत्र के बीच अपने लक्ष्य के अनुसार चुनाव करें।"
+    )
+    assert "missing_verified_chart_factor" in astro_chat._answer_validation_issues(
+        generic_draft,
+        education_question,
+        "Hindi (Devanagari only)",
+        expected_domain="education",
+    )
+
+    rendered = astro_chat._format_consultation_reply(
+        "उत्तर: रिसर्च लक्ष्य हो तो मास्टर्स चुनें। इस प्रश्न के लिए पंचम भाव के स्वामी गुरु कर्क राशि के नवम भाव में हैं। वर्तमान में शनि की महादशा और बुध की अंतरदशा चल रही है।",
+        question=education_question,
+    )
+    assert "पंचम भाव के स्वामी" in rendered
+    assert "महादशा" in rendered
+
 
 def test_marriage_writer_retries_when_live_subject_or_safety_boundary_is_dropped():
     current_relationship = "Kya mera current relationship shaadi tak jaayega?"
