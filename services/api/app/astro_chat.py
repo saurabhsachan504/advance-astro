@@ -3739,6 +3739,22 @@ def _education_subject_reply(question: str, response_language: str) -> str | Non
             if hindi else
             "Choose one more examination attempt only when your preparation, a plan to correct earlier gaps, and a clear time limit are in place; repeating an attempt without a new strategy is not enough. A private-sector job can also be a practical option, especially if it lets you balance income, experience, and exam preparation."
         )
+    # This is a three-way decision: do not let the job/study/business or
+    # generic exam-plus-certificate fallbacks discard the master's comparison.
+    if (
+        has_higher
+        and has_skill
+        and has_exam
+        and any(_question_keyword_matches(text, marker) for marker in (
+            "research", "master", "masters", "phd", "job-oriented", "professional course",
+        ))
+    ):
+        return (
+            "यदि आपका लंबे समय का लक्ष्य रिसर्च, विशेषज्ञता या उच्च शैक्षणिक भूमिका है, तो रिसर्च-ओरिएंटेड मास्टर्स अधिक उपयोगी रहेगा; वरना कम समय में जॉब-ओरिएंटेड प्रोफेशनल प्रमाणपत्र प्राथमिक स्किल बन सकता है। "
+            "यदि प्रतियोगी परीक्षा निकटतम लक्ष्य है, तो उसे पहली प्राथमिकता दें और मास्टर्स या प्रमाणपत्र को सीमित, तय घंटों में रखें। तीनों को एक साथ समान भार देना तभी उचित है जब परीक्षा का पाठ्यक्रम नियंत्रित हो और दोनों शिक्षा विकल्प वास्तविक करियर लक्ष्य से स्पष्ट रूप से जुड़ते हों।"
+            if hindi else
+            "Choose a research-oriented master's when your longer-term target genuinely needs research, specialist depth, or an advanced academic role; otherwise a job-oriented professional certification can be the more efficient first skill. If the competitive exam is the nearer goal, keep it first priority and limit the master's or certification to fixed hours. Carry all three only when the exam syllabus is controlled and each study option clearly serves the same realistic career direction."
+        )
     if _is_job_study_business_choice(question):
         return (
             "उत्तर: अभी उच्च शिक्षा या कौशल-विकास को पहली प्राथमिकता देना अधिक संतुलित रहेगा, क्योंकि इससे आगे की नौकरी के विकल्प मजबूत हो सकते हैं। साइड व्यवसाय को छोटे और नियंत्रित स्तर पर ही रखें, जब तक समय, बचत और जोखिम-सहन क्षमता स्पष्ट न हो; शिक्षा, नौकरी और व्यवसाय को चरणबद्ध रखें।"
@@ -5625,6 +5641,9 @@ def _is_job_vs_business_question(question: str) -> bool:
         "leave job", "quit job", "full-time business", "full time business", "पूर्णकालिक व्यवसाय",
         "transition from job", "job to business", "naukri se vyapar", "नौकरी से व्यवसाय",
     ))
+    full_time_switch = full_time_switch or any(term in text for term in (
+        "full-time transition", "full time transition", "go full-time", "go full time",
+    ))
     sequence_or_foundation = any(term in text for term in (
         "first", "then", "before", "after", "pehle", "phir", "fir", "baad", "salary",
         "capital banana", "experience and capital", "पहले", "फिर", "बाद", "वेतन", "पूंजी जुटाना",
@@ -6999,6 +7018,33 @@ def _marriage_long_distance_fallback(
     )
 
 
+def _is_friend_startup_transition_question(question: str) -> bool:
+    """Recognise the common job + friend-startup + transition compound ask."""
+    text = _normalise_question_for_understanding(question).casefold()
+    has_friend = any(term in text for term in ("friend", "dost", "\u0926\u094b\u0938\u094d\u0924"))
+    has_structure = any(term in text for term in ("solo", "partnership", "partner", "co-founder", "\u0938\u093e\u091d\u0947\u0926\u093e\u0930"))
+    has_transition = any(term in text for term in (
+        "current job", "job ke saath", "job ke sath", "full-time transition", "full time transition",
+        "full-time", "full time", "\u092a\u0942\u0930\u094d\u0923\u0915\u093e\u0932\u093f\u0915", "\u0928\u094c\u0915\u0930\u0940 \u0915\u0947 \u0938\u093e\u0925",
+    ))
+    return _is_business_primary_question(question) and has_friend and has_structure and has_transition
+
+
+def _friend_startup_transition_fallback(response_language: str) -> str:
+    """Complete safe fallback when a compound startup answer needs recovery."""
+    if response_language.startswith("Hindi"):
+        return (
+            "\u0935\u0930\u094d\u0924\u092e\u093e\u0928 \u0928\u094c\u0915\u0930\u0940 \u0915\u0947 \u0938\u093e\u0925 \u092a\u0939\u0932\u0947 \u091b\u094b\u091f\u0947 \u0938\u094d\u0924\u0930 \u092a\u0930 \u0938\u094d\u0935\u0924\u0902\u0924\u094d\u0930 \u0938\u0930\u094d\u0935\u093f\u0938-\u0906\u0927\u093e\u0930\u093f\u0924 \u0938\u093e\u0907\u0921 \u092c\u093f\u091c\u0928\u0947\u0938 \u0936\u0941\u0930\u0942 \u0915\u0930\u0928\u093e \u0905\u0927\u093f\u0915 \u0938\u0902\u0924\u0941\u0932\u093f\u0924 \u0930\u0939\u0947\u0917\u093e; \u0926\u094b\u0938\u094d\u0924 \u0915\u0947 \u0938\u093e\u0925 \u0938\u093e\u091d\u0947\u0926\u093e\u0930\u0940 \u0924\u092d\u0940 \u091a\u0941\u0928\u0947\u0902 \u091c\u092c \u092d\u0942\u092e\u093f\u0915\u093e, \u092a\u0942\u0902\u091c\u0940 \u0914\u0930 \u0928\u093f\u0930\u094d\u0923\u092f-\u0905\u0927\u093f\u0915\u093e\u0930 \u0932\u093f\u0916\u093f\u0924 \u0930\u0942\u092a \u092e\u0947\u0902 \u0938\u094d\u092a\u0937\u094d\u091f \u0939\u094b\u0902\u0964 "
+            "\u0938\u0930\u094d\u0935\u093f\u0938 \u092e\u0949\u0921\u0932 \u092e\u0947\u0902 \u0937\u0941\u0930\u0941\u0906\u0924\u0940 \u0928\u0915\u0926\u0940 \u091c\u094b\u0916\u093f\u092e \u0907\u0928\u094d\u0935\u0947\u0902\u091f\u0930\u0940 \u0938\u0947 \u0915\u092e \u0939\u094b \u0938\u0915\u0924\u093e \u0939\u0948, \u0932\u0947\u0915\u093f\u0928 \u0938\u092c\u0938\u0947 \u092c\u0921\u093c\u093e \u0935\u093f\u0924\u094d\u0924\u0940\u092f \u091c\u094b\u0916\u093f\u092e \u092a\u0942\u0902\u091c\u0940, \u092d\u0941\u0917\u0924\u093e\u0928, \u0932\u093e\u092d-\u0935\u093f\u0924\u0930\u0923 \u092f\u093e \u092c\u093e\u0939\u0930 \u0928\u093f\u0915\u0932\u0928\u0947 \u0915\u0947 \u0928\u093f\u092f\u092e\u094b\u0902 \u092a\u0930 \u092e\u0924\u092d\u0947\u0926 \u0939\u0948\u0964 "
+            "\u092b\u0941\u0932-\u091f\u093e\u0907\u092e \u091f\u094d\u0930\u093e\u0902\u091c\u093f\u0936\u0928 \u0924\u092d\u0940 \u0938\u094b\u091a\u0947\u0902 \u091c\u092c \u092a\u093e\u0907\u0932\u091f \u0938\u0947 \u0928\u093f\u092f\u092e\u093f\u0924 \u0917\u094d\u0930\u093e\u0939\u0915 \u0914\u0930 \u0906\u092f \u0926\u093f\u0916\u0928\u0947 \u0932\u0917\u0947, \u0905\u092a\u093e\u0924 \u092c\u091a\u0924 \u0938\u0941\u0930\u0915\u094d\u0937\u093f\u0924 \u0939\u094b \u0914\u0930 \u0926\u094b\u0928\u094b\u0902 \u0938\u093e\u091d\u0947\u0926\u093e\u0930 \u092c\u093f\u0928\u093e \u092a\u0930\u0938\u094d\u092a\u0930 \u0906\u092f \u0915\u0947 \u0916\u0930\u094d\u091a \u091a\u0932\u093e \u0938\u0915\u0947\u0902\u0964"
+        )
+    return (
+        "Keep the current job while first testing a small independent service-based side business; choose a partnership with a friend only when roles, capital, and decision rights are explicit in writing. "
+        "A service model can reduce early inventory exposure, but the main financial risk is disagreement over contributions, client payments, profit-sharing, debt, or exit terms. "
+        "Consider a full-time transition only after the pilot has repeat clients and predictable income, an emergency buffer is protected, and both partners can meet personal expenses without relying on uncertain business cash flow."
+    )
+
+
 def _contract_safe_life_reply(
     question: str,
     reading_lens: dict[str, Any],
@@ -7030,6 +7076,9 @@ def _contract_safe_life_reply(
         }
         primary_domain = focus_to_domain.get(str(reading_lens.get("focus") or ""), "")
     hindi = response_language.startswith("Hindi")
+
+    if _is_friend_startup_transition_question(question):
+        return _friend_startup_transition_fallback(response_language)
 
     relocation_priority_reply = _marriage_relocation_priority_fallback(
         question, reading_lens, response_language,
@@ -8719,6 +8768,8 @@ def _timing_addendum(
         dasha_basis = "दशा के हिसाब से, "
         if subject == "विवाह":
             return f"{dasha_basis}{window} आपका रिश्ता पक्का होने और विवाह संपन्न होने के सबसे प्रबल योग बन रहे हैं।"
+        if domain == "career and work" and question_focus == "business_transition":
+            return f"{dasha_basis}{window} नौकरी से व्यवसाय की ओर चरणबद्ध बदलाव की तैयारी, पायलट और ठोस निर्णय के लिए सहायक समय हो सकता है; अंतिम निर्णय वास्तविक आय, बचत और मांग देखकर ही लें।"
         if domain == "career and work":
             outcome = "पदोन्नति" if question_focus == "promotion" else "नई नौकरी मिलने"
             return f"दशा के हिसाब से, {window} आपके लिए {outcome} के प्रबल योग बन रहे हैं।"
@@ -8738,6 +8789,8 @@ def _timing_addendum(
     question_focus = str(timing.get("question_focus") or domain)
     if domain == "relationships and marriage":
         return f"Based on the calculated dasha period, the strongest window for commitment and marriage is {window}."
+    if domain == "career and work" and question_focus == "business_transition":
+        return f"Based on the calculated dasha period, {window} can support preparation, a pilot, and a staged transition from employment to business; make the final move only after checking real income, savings, and demand."
     if domain == "career and work":
         outcome = "a promotion" if question_focus == "promotion" else "a new job or career move"
         return f"Based on the calculated dasha period, the strongest window for {outcome} is {window}."
@@ -10267,6 +10320,12 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         understanding_question,
         now=datetime.now(ZoneInfo(request.timezone)),
     )
+    # The same career-house calculation can support a transition from job to
+    # business, but must never be rendered as a fabricated "new job" event.
+    # Preserve the calculated window while labelling its visitor-facing use
+    # accurately.
+    if timing and _is_business_transition_timing_question(understanding_question):
+        timing = {**timing, "question_focus": "business_transition"}
     timing_addendum = _timing_addendum(timing, response_language, chart_context.get("current_gochar"))
     # A proposal-decision question (for example, declining the current
     # proposal and asking when the next opportunity may come) can be routed
@@ -10952,6 +11011,17 @@ def _core_missing_clause_issues(question: str, body: str) -> list[str]:
                 "वित्तीय जोखिम", "पूंजी", "योगदान", "ऋण", "नुकसान", "नकदी",
             )):
                 issues.append("missing_clause:partnership_financial_risk")
+        if "service-based" in text or "service based" in text:
+            if not has(("service", "client", "consulting", "digital", "सर्विस", "ग्राहक", "सेवा")):
+                issues.append("missing_clause:service_business_model")
+        if any(term in text for term in (
+            "full-time transition", "full time transition", "go full-time", "go full time",
+            "नौकरी से व्यवसाय", "पूर्णकालिक",
+        )) and not has((
+            "full-time", "full time", "transition", "pilot", "staged", "repeat client", "emergency buffer",
+            "पूर्णकालिक", "ट्रांजिशन", "पायलट", "चरणबद्ध", "आपात बचत",
+        )):
+            issues.append("missing_clause:full_time_transition")
         if any(term in text for term in ("sector", "industry", "niche", "field", "business model", "क्षेत्र", "सेक्टर")):
             if not has(("sector", "industry", "niche", "field", "direction", "business model", "क्षेत्र", "सेक्टर", "दिशा")):
                 issues.append("missing_clause:business_direction")

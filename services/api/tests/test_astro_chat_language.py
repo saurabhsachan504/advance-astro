@@ -3807,6 +3807,38 @@ def test_core_writer_retries_when_exam_certificate_or_partnership_risk_is_droppe
     assert "missing_clause:partnership_financial_risk" in business_issues
 
 
+def test_compound_business_and_education_fallbacks_keep_every_decision_visible():
+    startup_question = (
+        "Main apni current job ke saath ek dost ke saath service-based startup shuru karun "
+        "ya solo side business? Partnership mein sabse bada financial risk kya hoga, "
+        "aur full-time transition kab consider karna sensible rahega?"
+    )
+    education_question = (
+        "Mujhe research-oriented master's karna chahiye ya job-oriented professional certification, "
+        "aur agar competitive exam bhi prepare karun to dono manage honge ya ek ko priority deni chahiye?"
+    )
+
+    assert astro_chat._is_business_transition_timing_question(startup_question)
+    startup_reply = astro_chat._contract_safe_life_reply(startup_question, {}, "English")
+    assert startup_reply is not None
+    assert "service-based" in startup_reply
+    assert "financial risk" in startup_reply
+    assert "full-time transition" in startup_reply
+
+    education_reply = astro_chat._education_subject_reply(education_question, "English")
+    assert education_reply is not None
+    assert "research-oriented master's" in education_reply
+    assert "job-oriented professional certification" in education_reply
+    assert "competitive exam" in education_reply
+
+    issues = astro_chat._core_missing_clause_issues(
+        startup_question,
+        "A solo business with a friend can be more balanced when roles and profit-sharing are written down.",
+    )
+    assert "missing_clause:service_business_model" in issues
+    assert "missing_clause:full_time_transition" in issues
+
+
 def test_marriage_writer_retries_when_live_subject_or_safety_boundary_is_dropped():
     current_relationship = "Kya mera current relationship shaadi tak jaayega?"
     manglik = "Kya Manglik dosh meri shaadi mein problem karega?"
