@@ -121,6 +121,49 @@ def test_marriage_specialist_router_keeps_private_boundaries_and_matching_requir
     assert matching_reply is not None and "Both people’s birth date" in matching_reply
 
 
+def test_probability_timing_phrases_reach_the_calculated_timing_layer():
+    assert _question_intent("Shaadi se kitne mahine pehle meri partner se mulaqat hogi?") == "timing"
+    assert _question_intent("In how many months could I change jobs?") == "timing"
+    assert _question_intent("How many weeks before admission should I apply?") == "timing"
+
+
+def test_meeting_before_marriage_uses_a_labelled_probability_band_not_a_fixed_date():
+    hindi = _timing_addendum(
+        {
+            "domain": "relationships and marriage",
+            "question_focus": "meeting_lead_time",
+            "candidate_windows": [
+                {"start": "2027-10-01T00:00:00+05:30", "end": "2028-03-31T00:00:00+05:30"},
+            ],
+        },
+        "Hindi (Hinglish)",
+    )
+    english = _timing_addendum(
+        {
+            "domain": "relationships and marriage",
+            "question_focus": "meeting_lead_time",
+            "candidate_windows": [
+                {"start": "2027-10-01T00:00:00+05:30", "end": "2028-03-31T00:00:00+05:30"},
+            ],
+        },
+        "English",
+    )
+
+    assert "6–12" in hindi
+    assert "गारंटी नहीं" in hindi
+    assert "October 2027 to March 2028" in english
+    assert "6–12 months" in english
+    assert "not a fixed meeting date" in english
+
+    rendered = _with_timing_addendum(
+        "मुलाकात का exact महीना निश्चित नहीं कहा जा सकता।",
+        hindi,
+        "Shaadi se kitne mahine pehle meri apne partner se mulaqat hogi?",
+    )
+    assert rendered.startswith("मुलाकात का exact महीना")
+    assert "6–12" in rendered
+
+
 def test_core_marriage_validator_requires_direct_relocation_and_priority_conclusions():
     question = (
         "Shaadi ke baad agar partner ki job ke liye baar-baar city change karni pade, "

@@ -493,8 +493,14 @@ _READING_DOMAINS: dict[str, dict[str, Any]] = {
 _TIMING_DOMAINS = frozenset({"career", "relationships", "children", "wealth", "education", "foreign", "property", "family"})
 _TIMING_KEYWORDS = (
     "when", "what month", "which month", "what year", "which year", "time window",
-    "kab", "kab tak", "kab hoga", "kab lagegi", "kitne samay", "kis samay", "kis mahine", "kaunsa mahina", "kis saal", "kis umar", "what age", "which age",
-    "कब", "कब तक", "किस समय", "किस महीने", "किस माह", "किस साल", "किस वर्ष", "समय-सीमा", "समय सीमा",
+    # Questions phrased as a duration are still timing questions.  Without
+    # these forms, "kitne mahine pehle/baad" was routed as a generic reading
+    # and never reached the calculated Dasha-window layer.
+    "how soon", "how long", "by when", "until when", "how many months", "how many weeks", "how many years",
+    "in how many months", "in how many weeks", "months before", "months after",
+    "weeks before", "weeks after", "years before", "years after",
+    "kab", "kab tak", "kab hoga", "kab lagegi", "kitne samay", "kitne mahine", "kitne month", "kitne months", "kitne din", "kitne hafte", "kitne saal", "kitne time mein", "kitne time me", "kis samay", "kis mahine", "kaunsa mahina", "kis saal", "kis umar", "what age", "which age",
+    "कब", "कब तक", "किस समय", "किस महीने", "किस माह", "किस साल", "किस वर्ष", "कितने समय", "कितने महीने", "कितने माह", "कितने सप्ताह", "कितने हफ्ते", "कितने दिन", "कितने साल", "कितने वर्ष", "समय-सीमा", "समय सीमा",
     "संभावित अवधि",
 )
 _CHILD_KEYWORDS = ("child", "children", "baby", "pregnancy", "santan", "bachcha", "bachche", "bachchon", "bacha", "bache", "बच्च", "संतान", "गर्भ")
@@ -9001,6 +9007,18 @@ def _timing_addendum(
         domain = str(timing.get("domain") or "")
         question_focus = str(timing.get("question_focus") or domain)
         dasha_basis = "दशा के हिसाब से, "
+        # A chart can rank a relationship/commitment period, but it cannot
+        # observe the exact day two people first meet.  For an explicit
+        # "how many months before marriage" question, expose a clearly
+        # labelled likelihood band before the calculated commitment window
+        # rather than either refusing all timing or presenting a guessed date
+        # as a chart fact.
+        if domain == "relationships and marriage" and question_focus == "meeting_lead_time":
+            return (
+                f"गणना में {window} विवाह या कमिटमेंट के लिए अधिक अनुकूल अवधि दिखती है। "
+                "इसलिए उसके पहले के लगभग 6–12 महीनों में परिचय, मुलाकात या गंभीर रिश्ते की बात आगे बढ़ने की "
+                "तुलनात्मक रूप से अधिक संभावना मानी जा सकती है; यह निश्चित मुलाकात की तारीख या गारंटी नहीं है।"
+            )
         if subject == "विवाह":
             return f"{dasha_basis}{window} आपका रिश्ता पक्का होने और विवाह संपन्न होने के सबसे प्रबल योग बन रहे हैं।"
         if domain == "career and work" and question_focus == "business_transition":
@@ -9022,6 +9040,12 @@ def _timing_addendum(
         return f"{dasha_basis}{window} {subject} के लिए अनुकूल और प्रबल संभावना बनती है।"
     domain = str(timing.get("domain") or "")
     question_focus = str(timing.get("question_focus") or domain)
+    if domain == "relationships and marriage" and question_focus == "meeting_lead_time":
+        return (
+            f"The calculated relationship/commitment window is {window}. "
+            "The roughly 6–12 months before it can be treated as a comparatively more supportive phase for an introduction, "
+            "meeting, or serious relationship discussion; this is a likelihood band, not a fixed meeting date or guarantee."
+        )
     if domain == "relationships and marriage":
         return f"Based on the calculated dasha period, the strongest window for commitment and marriage is {window}."
     if domain == "career and work" and question_focus == "business_transition":
@@ -9465,6 +9489,13 @@ def _with_timing_addendum(answer: str, timing_addendum: str, question: str = "")
     # erasing the visitor's subject such as launch, cash flow, clients, or
     # business recovery.
     if question and (_is_business_primary_question(question) or _is_job_vs_business_question(question)):
+        return f"{answer.strip()} {timing_addendum.strip()}"
+    # Keep the specialist explanation for "how long before marriage will we
+    # meet?" visible.  The normal Hindi timing branch below intentionally
+    # replaces generic openers, but doing that here would erase the requested
+    # lead-time likelihood and turn the reply back into a generic marriage
+    # date answer.
+    if question and _marriage_specialist_question_kind(question) == "meeting_lead_time":
         return f"{answer.strip()} {timing_addendum.strip()}"
     if question and should_reply_in_hindi(question):
         # A calculated yes/no-style reply has already stated the direct result.
@@ -10588,6 +10619,13 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     # accurately.
     if timing and _is_business_transition_timing_question(understanding_question):
         timing = {**timing, "question_focus": "business_transition"}
+    # A meeting-before-marriage question is still grounded in the same
+    # calculated relationship window, but the visitor is asking for the lead
+    # phase rather than a wedding date.  Keep that distinction all the way to
+    # the renderer so the reply gives a probability band instead of silently
+    # answering a different question.
+    if timing and _marriage_specialist_question_kind(understanding_question) == "meeting_lead_time":
+        timing = {**timing, "question_focus": "meeting_lead_time"}
     timing_addendum = _timing_addendum(timing, response_language, chart_context.get("current_gochar"))
     # A proposal-decision question (for example, declining the current
     # proposal and asking when the next opportunity may come) can be routed
