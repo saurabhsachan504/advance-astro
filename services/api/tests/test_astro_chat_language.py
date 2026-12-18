@@ -128,6 +128,10 @@ def test_probability_timing_phrases_reach_the_calculated_timing_layer():
 
 
 def test_meeting_before_marriage_uses_a_labelled_probability_band_not_a_fixed_date():
+    specialist = astro_chat._marriage_specialist_category_reply(
+        "Shaadi se kitne mahine pehle meri apne partner se mulaqat hogi?",
+        "Hindi (Hinglish)",
+    )
     hindi = _timing_addendum(
         {
             "domain": "relationships and marriage",
@@ -149,6 +153,7 @@ def test_meeting_before_marriage_uses_a_labelled_probability_band_not_a_fixed_da
         "English",
     )
 
+    assert specialist is not None and "लगभग 6–12" in specialist
     assert "6–12" in hindi
     assert "गारंटी नहीं" in hindi
     assert "October 2027 to March 2028" in english

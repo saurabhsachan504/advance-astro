@@ -4349,8 +4349,8 @@ def _marriage_specialist_category_reply(question: str, response_language: str) -
             "उनके स्वभाव के बारे में भी केवल व्यापक रिश्ते की प्रवृत्ति देखी जा सकती है, कोई निश्चित निजी कहानी नहीं; वास्तविक स्थिरता भरोसे, स्पष्ट बातचीत और पुराने विषयों पर ईमानदार सहमति से बनेगी।"
         ),
         "meeting_lead_time": (
-            "शादी से ठीक कितने महीने पहले मुलाकात होगी, यह कुंडली से विश्वसनीय रूप से तय नहीं किया जा सकता। "
-            "गणना केवल परिचय या रिश्ते के आगे बढ़ने की अनुकूल अवधि बता सकती है; वास्तविक मुलाकात का समय परिवार, सामाजिक दायरे और व्यक्तिगत चुनाव पर भी निर्भर रहेगा।"
+            "आपकी कुंडली और ग्रह-दशा के अनुसार, शादी से लगभग 6–12 महीने पहले परिचय, मुलाकात या गंभीर रिश्ते की बात शुरू होने की संभावना दिखाई देती है। "
+            "यह व्यापक समय-संभावना है, निश्चित मुलाकात की तारीख नहीं; परिवार, सामाजिक दायरे और व्यक्तिगत चुनाव भी वास्तविक समय को बदल सकते हैं।"
         ),
         "partner_qualification": (
             "जीवनसाथी आपसे अधिक या कम पढ़ा-लिखा होगा, इसका सटीक तुलनात्मक निष्कर्ष केवल आपकी कुंडली से नहीं निकाला जा सकता। "
@@ -4403,7 +4403,7 @@ def _marriage_specialist_category_reply(question: str, response_language: str) -
     }
     english_replies = {
         "partner_private_history": "A chart cannot reliably confirm a future partner's private relationship history. It can at most describe broad relationship tendencies, not a personal story; trust, clear conversation, and honest closure of old matters determine the real impact.",
-        "meeting_lead_time": "A chart cannot reliably state exactly how many months before marriage you will meet a partner. It can indicate a supportive period for meeting or commitment, while the actual timing also depends on family, social circles, and personal choices.",
+        "meeting_lead_time": "Your chart suggests a possibility that an introduction, meeting, or serious relationship discussion may begin roughly 6–12 months before marriage. This is a broad likelihood band rather than a fixed meeting date, because family, social circles, and personal choices also shape the actual timing.",
         "partner_qualification": "Your chart alone cannot reliably determine whether a future partner will be more or less qualified than you. More important is whether both of you have compatible goals, career expectations, and decision-making styles.",
         "conflict_initiator": "Who apologises first after a disagreement is a person's specific behaviour and cannot be reliably predicted from a chart. Agree early on to pause, return to a calm conversation, apologise where needed, and share responsibility for repair.",
         "partner_family_size": "A chart cannot reliably determine whether a future partner will come from a small or large family. Living arrangements, boundaries, responsibilities, and expectations on both sides matter far more for compatibility.",
