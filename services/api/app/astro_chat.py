@@ -3868,7 +3868,7 @@ def _is_relationship_subject_question(question: str) -> bool:
     if any(_question_keyword_matches(text, term) for term in ("jeevansathi", "jeewansathi", "jeewan saathi")):
         return True
     relationship_terms = (
-        "marriage", "marry", "married", "getting married", "wedding", "shaadi", "shadi", "vivah", "relationship", "partner", "spouse", "dating", "in-law", "sasural",
+        "marriage", "marry", "married", "getting married", "wedding", "shaadi", "shadi", "vivah", "relationship", "partner", "spouse", "wife", "husband", "future wife", "future husband", "dating", "in-law", "sasural",
         "in-laws", "in laws", "saas", "sasur", "सास", "ससुर", "vivaha", "vivah muhurat", "vivaha muhurat", "kumbh vivah",
         "life partner", "jeevan-saathi", "rishta", "rishte", "love", "pyaar", "married life", "sukoon", "khushhali", "vivah bhav", "7th house", "विवाह", "शादी", "रिश्ता", "रिश्ते", "जीवनसाथी", "ससुराल", "प्यार", "वैवाहिक जीवन", "विवाह भाव",
     )
@@ -3886,7 +3886,7 @@ def _is_personal_marriage_context(question: str) -> bool:
     has_marriage_signal = any(_question_keyword_matches(text, term) for term in (
         "marriage", "married", "wedding", "shaadi", "shadi", "vivah", "rishta", "rishte",
         "vivaha", "vivah muhurat", "vivaha muhurat", "kumbh vivah",
-        "spouse", "life partner", "विवाह", "शादी", "रिश्ता", "रिश्ते", "जीवनसाथी", "वैवाहिक",
+        "spouse", "wife", "husband", "future wife", "future husband", "life partner", "विवाह", "शादी", "रिश्ता", "रिश्ते", "जीवनसाथी", "वैवाहिक",
     ))
     if not has_marriage_signal and any(_question_keyword_matches(text, term) for term in (
         "business partner", "business partnership", "startup partnership",
@@ -4243,6 +4243,177 @@ def _future_partner_relationship_guidance_reply(response_language: str) -> str |
     return None
 
 
+def _marriage_specialist_question_kind(question: str) -> str | None:
+    """Recognise common partner questions that must not collapse to generic prose.
+
+    These are deliberately *question-coverage* categories, not astrological
+    conclusions.  Several ask for facts about a person who is not present in
+    the chart (for example their private past, health, or family wealth), so
+    they need a useful boundary rather than a confident invented prediction.
+    """
+    text = _normalise_question_for_understanding(question).casefold()
+    matching_markers = (
+        "bhakoot", "gana dosh", "gana", "guna milan", "gun milan", "kundli matching",
+        "भकूट", "गण दोष", "गुण मिलान", "कुंडली मिलान",
+    )
+    is_matching_question = any(_question_keyword_matches(text, term) for term in matching_markers)
+    if not _is_personal_marriage_context(text) and not is_matching_question:
+        return None
+
+    partner_terms = (
+        "partner", "spouse", "wife", "husband", "life partner", "jeevansathi",
+        "jeewansathi", "pati", "patni", "जीवनसाथी", "पति", "पत्नी",
+    )
+    has_partner = any(_question_keyword_matches(text, term) for term in partner_terms)
+
+    if is_matching_question:
+        return "matching_requirements"
+    if has_partner and any(_question_keyword_matches(text, term) for term in (
+        "ex-boyfriend", "ex girlfriend", "past relationship", "previous relationship",
+        "serious past", "private past", "पहले कोई", "पुराना रिश्ता", "पिछला रिश्ता",
+    )):
+        return "partner_private_history"
+    if any(_question_keyword_matches(text, term) for term in (
+        "kitne mahine pehle", "how many months before", "months before marriage",
+        "शादी से कितने महीने पहले",
+    )) and any(_question_keyword_matches(text, term) for term in ("mulaqat", "meet", "meeting", "मुलाकात")):
+        return "meeting_lead_time"
+    if has_partner and any(_question_keyword_matches(text, term) for term in (
+        "qualified", "qualification", "padhai mein", "educated", "degree", "पढ़ाई", "योग्य", "डिग्री",
+    )):
+        return "partner_qualification"
+    if any(_question_keyword_matches(text, term) for term in (
+        "kaun manayega", "who will make up", "who apologises", "who apologizes", "पहले कौन मनाएगा",
+    )):
+        return "conflict_initiator"
+    if has_partner and any(_question_keyword_matches(text, term) for term in (
+        "family chhota", "family bada", "small family", "large family", "परिवार छोटा", "परिवार बड़ा",
+    )):
+        return "partner_family_size"
+    if has_partner and any(_question_keyword_matches(text, term) for term in (
+        "religious", "dharmik", "modern lifestyle", "modern", "धार्मिक", "आधुनिक",
+    )):
+        return "partner_lifestyle"
+    if any(_question_keyword_matches(text, term) for term in ("honeymoon", "shaadi ke turant baad", "शादी के तुरंत बाद")) and any(
+        _question_keyword_matches(text, term) for term in ("abroad", "foreign", "travel", "विदेश", "यात्रा")
+    ):
+        return "post_marriage_travel"
+    mentioned_years = sum(
+        1 for term in ("2026", "2027", "2028", "2029", "2030")
+        if _question_keyword_matches(text, term)
+    )
+    if mentioned_years >= 2 and any(
+        _question_keyword_matches(text, term) for term in ("shaadi", "shadi", "marriage", "vivah", "शादी", "विवाह")
+    ):
+        return "marriage_year_comparison"
+    if has_partner and any(_question_keyword_matches(text, term) for term in (
+        "health", "fitness", "healthy", "स्वास्थ्य", "फिटनेस",
+    )):
+        return "partner_health_boundary"
+    if any(_question_keyword_matches(text, term) for term in (
+        "financial help", "financial support", "gift", "gifts", "दहेज", "उपहार", "आर्थिक मदद",
+    )) and any(_question_keyword_matches(text, term) for term in ("sasural", "in-law", "saas", "sasur", "ससुराल", "सास", "ससुर")):
+        return "inlaw_finance"
+    if any(_question_keyword_matches(text, term) for term in (
+        "mediator", "relative", "rishtedaar", "रिश्तेदार", "मध्यस्थ",
+    )) and any(_question_keyword_matches(text, term) for term in ("rishta", "meeting", "mulaqat", "shaadi", "शादी", "रिश्ता", "मुलाकात")):
+        return "meeting_mediator"
+    if any(_question_keyword_matches(text, term) for term in (
+        "social life", "doston se", "friends se", "milna-julna", "social", "दोस्तों", "सामाजिक",
+    )):
+        return "post_marriage_social_life"
+    if has_partner and any(_question_keyword_matches(text, term) for term in (
+        "romantic", "expressive", "funny", "jolly", "introvert", "seedha", "meetha bol",
+        "रोमांटिक", "अभिव्यक्त", "मजाकिया", "शांत", "अंतर्मुखी", "सीधा", "मीठा बोल",
+    )):
+        return "partner_traits"
+    return None
+
+
+def _marriage_specialist_category_reply(question: str, response_language: str) -> str | None:
+    """Give complete, bounded replies for high-frequency marriage sub-intents."""
+    kind = _marriage_specialist_question_kind(question)
+    if kind is None:
+        return None
+    hindi = response_language.startswith("Hindi")
+
+    hindi_replies = {
+        "partner_private_history": (
+            "कुंडली से किसी भावी जीवनसाथी के निजी पिछले रिश्ते की विश्वसनीय पुष्टि नहीं की जा सकती। "
+            "उनके स्वभाव के बारे में भी केवल व्यापक रिश्ते की प्रवृत्ति देखी जा सकती है, कोई निश्चित निजी कहानी नहीं; वास्तविक स्थिरता भरोसे, स्पष्ट बातचीत और पुराने विषयों पर ईमानदार सहमति से बनेगी।"
+        ),
+        "meeting_lead_time": (
+            "शादी से ठीक कितने महीने पहले मुलाकात होगी, यह कुंडली से विश्वसनीय रूप से तय नहीं किया जा सकता। "
+            "गणना केवल परिचय या रिश्ते के आगे बढ़ने की अनुकूल अवधि बता सकती है; वास्तविक मुलाकात का समय परिवार, सामाजिक दायरे और व्यक्तिगत चुनाव पर भी निर्भर रहेगा।"
+        ),
+        "partner_qualification": (
+            "जीवनसाथी आपसे अधिक या कम पढ़ा-लिखा होगा, इसका सटीक तुलनात्मक निष्कर्ष केवल आपकी कुंडली से नहीं निकाला जा सकता। "
+            "रिश्ते में शिक्षा से अधिक महत्वपूर्ण यह रहेगा कि दोनों के लक्ष्य, करियर-अपेक्षाएँ और निर्णय लेने की शैली एक-दूसरे के अनुकूल हों।"
+        ),
+        "conflict_initiator": (
+            "झगड़े के बाद पहले कौन मनाएगा, यह किसी व्यक्ति का निश्चित व्यवहार है और कुंडली से भरोसेमंद रूप से नहीं कहा जा सकता। "
+            "आपके लिए बेहतर संकेत यह है कि शुरुआत से ही असहमति के दौरान बातचीत रोकने के बजाय समय लेकर शांत संवाद, माफी और जिम्मेदारी साझा करने का नियम तय करें।"
+        ),
+        "partner_family_size": (
+            "भावी जीवनसाथी का परिवार छोटा होगा या बड़ा, यह कुंडली से निश्चित रूप से नहीं बताया जा सकता। "
+            "रिश्ते के लिए परिवार के आकार से अधिक महत्वपूर्ण रहने की व्यवस्था, सीमाएँ, जिम्मेदारियाँ और दोनों पक्षों की अपेक्षाओं पर खुली बात होगी।"
+        ),
+        "partner_lifestyle": (
+            "जीवनसाथी को केवल धार्मिक या केवल आधुनिक जैसे एक निश्चित लेबल में बाँटना विश्वसनीय भविष्यवाणी नहीं है। "
+            "बेहतर मिलान के लिए उनके मूल्य, पूजा/परंपरा के प्रति दृष्टि, सामाजिक जीवन और रोज़मर्रा की स्वतंत्रता पर विवाह से पहले साफ बातचीत करें।"
+        ),
+        "post_marriage_travel": (
+            "शादी के तुरंत बाद विदेश-यात्रा या हनीमून की गारंटी कुंडली से नहीं दी जा सकती। "
+            "यात्रा की संभावना को विवाह के बाद बजट, अवकाश, पासपोर्ट/वीज़ा और दोनों की सहमति के साथ देखें; इन व्यावहारिक तैयारियों के बाद ही योजना को अंतिम रूप दें।"
+        ),
+        "marriage_year_comparison": (
+            "दो बताए गए वर्षों में से कौन-सा विवाह के लिए अधिक अनुकूल है, यह केवल सामान्य नियम से नहीं बल्कि आपकी गणित की हुई दशा और गोचर-अवधि की तुलना से देखा जाना चाहिए। "
+            "नीचे दिया गया गणना-आधारित समय-खंड उसी निर्णय का सहायक संकेत है; अंतिम वर्ष चुनते समय दोनों परिवारों की तैयारी, सहमति और व्यावहारिक स्थिति भी साथ रखें।"
+        ),
+        "partner_health_boundary": (
+            "भावी जीवनसाथी की सेहत, फिटनेस की आदत या स्वास्थ्य-स्थिति के बारे में कुंडली से निश्चित दावा करना उचित नहीं है। "
+            "रिश्ते के स्तर पर सक्रिय दिनचर्या, भोजन, काम का दबाव और स्वास्थ्य-जांच के प्रति दोनों की वास्तविक प्राथमिकताओं पर खुलकर बात करना अधिक उपयोगी रहेगा।"
+        ),
+        "inlaw_finance": (
+            "ससुराल से आर्थिक मदद या उपहार मिलेगा, इसकी गारंटी कुंडली से नहीं दी जा सकती। "
+            "विवाह के निर्णय में ऐसी अपेक्षाओं को आधार न बनाएं; खर्च, उपहार, बचत और दोनों परिवारों की सीमाओं पर सम्मानजनक और स्पष्ट बातचीत बेहतर रहेगी।"
+        ),
+        "meeting_mediator": (
+            "रिश्ता किसी रिश्तेदार या मध्यस्थ के कारण ही जुड़ेगा, यह निश्चित रूप से नहीं कहा जा सकता। "
+            "परिचय परिवार, मित्र, काम या सामाजिक दायरे—किसी भी माध्यम से हो सकता है; मिलने के बाद मूल्यों, सहमति और व्यावहारिक अनुकूलता को प्राथमिकता दें।"
+        ),
+        "post_marriage_social_life": (
+            "शादी के बाद दोस्तों से मिलना-जुलना अपने-आप कम होना तय नहीं है, लेकिन समय और जिम्मेदारियों का नया संतुलन बन सकता है। "
+            "दोनों की निजी जगह, मित्रों से मिलने का समय और पारिवारिक जिम्मेदारियों के बारे में पहले से खुली सहमति रखने से सामाजिक जीवन और रिश्ता दोनों संतुलित रहेंगे।"
+        ),
+        "partner_traits": (
+            "जीवनसाथी को पूरी तरह रोमांटिक, बहुत शांत या बहुत मज़ाकिया जैसे निश्चित व्यक्तित्व-लेबल देना कुंडली से विश्वसनीय नहीं है। "
+            "हाँ, रिश्ते में भावनाएँ व्यक्त करने, संवाद और अपनापन दिखाने की शैली पर ध्यान देना उपयोगी रहेगा; वास्तविक संगति मिलने-जुलने और खुली बातचीत से ही समझ आएगी।"
+        ),
+        "matching_requirements": (
+            "भकूट, गण या गुण-मिलान का आकलन केवल आपकी एक कुंडली से नहीं हो सकता। "
+            "इसके लिए दोनों लोगों की जन्म-तिथि, सही जन्म-समय और जन्म-स्थान चाहिए; परिणाम को अंतिम निर्णय नहीं, बल्कि संवाद, सहमति, स्वास्थ्य और व्यावहारिक अनुकूलता के साथ देखें।"
+        ),
+    }
+    english_replies = {
+        "partner_private_history": "A chart cannot reliably confirm a future partner's private relationship history. It can at most describe broad relationship tendencies, not a personal story; trust, clear conversation, and honest closure of old matters determine the real impact.",
+        "meeting_lead_time": "A chart cannot reliably state exactly how many months before marriage you will meet a partner. It can indicate a supportive period for meeting or commitment, while the actual timing also depends on family, social circles, and personal choices.",
+        "partner_qualification": "Your chart alone cannot reliably determine whether a future partner will be more or less qualified than you. More important is whether both of you have compatible goals, career expectations, and decision-making styles.",
+        "conflict_initiator": "Who apologises first after a disagreement is a person's specific behaviour and cannot be reliably predicted from a chart. Agree early on to pause, return to a calm conversation, apologise where needed, and share responsibility for repair.",
+        "partner_family_size": "A chart cannot reliably determine whether a future partner will come from a small or large family. Living arrangements, boundaries, responsibilities, and expectations on both sides matter far more for compatibility.",
+        "partner_lifestyle": "It is not reliable to place a future partner into a fixed label such as only religious or only modern. Discuss values, traditions, social life, and everyday independence before marriage instead.",
+        "post_marriage_travel": "A chart cannot guarantee an overseas trip or honeymoon immediately after marriage. Plan it through budget, leave, passport or visa readiness, and mutual agreement rather than treating it as a promised outcome.",
+        "marriage_year_comparison": "Choosing between the stated marriage years requires a comparison of your calculated dasha and transit windows, not a generic rule. Use the server-calculated period below as supporting context, while keeping family readiness, consent, and practical circumstances in the decision.",
+        "partner_health_boundary": "A chart should not make a definite claim about a future partner's health or fitness habits. Discuss real priorities around routine, work pressure, food, activity, and healthcare openly when the relationship is serious.",
+        "inlaw_finance": "Financial help or gifts from in-laws cannot be guaranteed from a chart. Do not make that expectation the basis of a marriage decision; discuss expenses, gifts, savings, and family boundaries respectfully and clearly.",
+        "meeting_mediator": "A chart cannot reliably promise that a relative or mediator will be the reason a match forms. Introductions may come through family, friends, work, or social circles; assess values, consent, and practical compatibility after meeting.",
+        "post_marriage_social_life": "Marriage does not automatically mean your friendships or social life will shrink, although routines and responsibilities may change. Agree on personal space, time with friends, and family responsibilities early so both the relationship and social life stay balanced.",
+        "partner_traits": "A chart cannot reliably assign a fixed label such as very romantic, very quiet, or very funny to a future partner. It is more useful to assess how both of you express affection, communicate, and handle differences through real interaction.",
+        "matching_requirements": "Bhakoot, Gana, or Guna Milan cannot be assessed from only one chart. Both people’s birth date, accurate birth time, and birthplace are required, and the result should be considered alongside consent, communication, health, and practical compatibility.",
+    }
+    return (hindi_replies if hindi else english_replies).get(kind)
+
+
 def _relationship_question_kind(question: str) -> str | None:
     """Classify common marriage questions that need more than a generic relationship reply."""
     text = question.casefold()
@@ -4250,6 +4421,9 @@ def _relationship_question_kind(question: str) -> str | None:
         "business partner", "startup", "partnership", "sajhedar", "sajhedari", "साझेदार", "साझेदारी",
     )):
         return None
+    specialist_kind = _marriage_specialist_question_kind(question)
+    if specialist_kind is not None:
+        return specialist_kind
     # A bounded question about whether conflicts between "us" will ease is
     # ordinarily a married-life/relationship question in chat. Handle it
     # before the broad subject guard so it cannot fall through to property or
@@ -4499,6 +4673,9 @@ def _ensure_personal_marriage_context(question: str, answer: str | None, respons
 
 def _relationship_category_reply(question: str, response_language: str) -> str | None:
     """Render direct, cautious replies for broad marriage and life-partner intents."""
+    specialist_reply = _marriage_specialist_category_reply(question, response_language)
+    if specialist_reply is not None:
+        return specialist_reply
     kind = _relationship_question_kind(question)
     if kind is None:
         return None
@@ -9590,6 +9767,13 @@ def _use_grounded_answer_generator(
         return False
     if _requested_analysis_layers(question):
         return False
+    # These common marriage questions ask for another person's private facts
+    # (or an exact event detail) that the chart cannot verify.  Keep their
+    # complete specialist boundary deterministic so a fluent local model does
+    # not replace it with a generic relationship paragraph or an invented
+    # claim about the future partner.
+    if _marriage_specialist_question_kind(question) is not None:
+        return False
     if (
         _needs_medical_boundary(question)
         or _is_pregnancy_medical_outcome_question(question)
@@ -10131,6 +10315,9 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     work_remedy_reply = _work_remedy_boundary_reply(understanding_question, response_language)
     rahu_kaal_reply = await _rahu_kaal_reply(request, response_language, history)
     relationship_category_reply = _relationship_category_reply(understanding_question, response_language)
+    marriage_specialist_reply = _marriage_specialist_category_reply(
+        understanding_question, response_language,
+    )
     if (
         _grounded_core_domain(understanding_question) == "marriage"
         and requires_compositional_reply
@@ -10228,7 +10415,9 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     # Otherwise a Gochar/Navamsa request can be flattened to a generic
     # marriage-timing sentence, or a Bhakoot-plus-finance question can lose
     # its financial consequence.
-    if post_marriage_finance_reply is not None:
+    if marriage_specialist_reply is not None:
+        direct_answer = marriage_specialist_reply
+    elif post_marriage_finance_reply is not None:
         direct_answer = post_marriage_finance_reply
     elif relationship_layer_reply is not None:
         direct_answer = relationship_layer_reply
@@ -10310,6 +10499,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     if direct_answer and (
         education_subject_reply is not None
         or _is_friend_startup_transition_question(understanding_question)
+        or _marriage_specialist_question_kind(understanding_question) is not None
     ):
         fallback_chart_context = _verified_fallback_chart_context(reading_lens, response_language)
         if fallback_chart_context:

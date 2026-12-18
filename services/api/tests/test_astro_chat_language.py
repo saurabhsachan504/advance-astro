@@ -80,6 +80,47 @@ def test_marriage_relocation_and_savings_question_is_not_misrouted_as_study_focu
     assert astro_chat._grounded_core_domain(question) == "marriage"
 
 
+def test_marriage_specialist_router_covers_private_partner_and_family_questions():
+    cases = {
+        "You meri wife ka koi ex-boyfriend to nhi hoga? uska nature kaisa hoga?": "partner_private_history",
+        "Shaadi se kitne mahine pehle meri apne partner se mulaqat hogi?": "meeting_lead_time",
+        "Kya mera partner padhai mein mujhse zyada qualified hoga?": "partner_qualification",
+        "Jhagda hone par pehle kaun manayega—main ya mera partner?": "conflict_initiator",
+        "Mere partner ka parivar chhota hoga ya bada?": "partner_family_size",
+        "Kya mera partner dharmik soch ka hoga ya modern lifestyle wala?": "partner_lifestyle",
+        "Kya shaadi ke turant baad abroad travel ya honeymoon ka yog hai?": "post_marriage_travel",
+        "2027 mein shaadi karna zyada lucky rahega ya 2028 mein?": "marriage_year_comparison",
+        "Kya mera partner apni health aur fitness ko lekar serious hoga?": "partner_health_boundary",
+        "Kya shaadi ke waqt ya baad mein sasural se financial madad ya gift milega?": "inlaw_finance",
+        "Kya meri shaadi mein kisi relative ya mediator ki wajah se rishta judega?": "meeting_mediator",
+        "Kya shaadi ke baad mere doston se milna-julna aur social life kam ho jayegi?": "post_marriage_social_life",
+        "Kya mera partner zyada funny aur jolly hoga ya shaant aur introvert?": "partner_traits",
+        "Kya meri kundli mein Bhakoot ya Gana dosh ki koi dikkat hai?": "matching_requirements",
+    }
+
+    for question, expected_kind in cases.items():
+        assert astro_chat._marriage_specialist_question_kind(question) == expected_kind
+        reply = astro_chat._marriage_specialist_category_reply(question, "Hindi (Hinglish)")
+        assert reply is not None and len(reply) > 100
+    assert astro_chat._is_personal_marriage_context(
+        "You meri wife ka koi ex-boyfriend to nhi hoga?"
+    )
+
+
+def test_marriage_specialist_router_keeps_private_boundaries_and_matching_requirements_visible():
+    private_reply = astro_chat._marriage_specialist_category_reply(
+        "You meri wife ka koi ex-boyfriend to nhi hoga? uska nature kaisa hoga?",
+        "English",
+    )
+    matching_reply = astro_chat._marriage_specialist_category_reply(
+        "Kya meri kundli mein Bhakoot ya Gana dosh ki koi dikkat hai?",
+        "English",
+    )
+
+    assert private_reply is not None and "private relationship history" in private_reply
+    assert matching_reply is not None and "Both people’s birth date" in matching_reply
+
+
 def test_core_marriage_validator_requires_direct_relocation_and_priority_conclusions():
     question = (
         "Shaadi ke baad agar partner ki job ke liye baar-baar city change karni pade, "
