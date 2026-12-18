@@ -160,6 +160,43 @@ def test_core_writer_brief_preserves_original_question_and_only_scoped_fact_cand
     assert any("Mercury Mahadasha and Jupiter Antardasha" in fact for fact in brief["verified_fact_candidates"])
 
 
+def test_core_writer_brief_adds_fact_free_relevant_golden_examples():
+    question = (
+        "Shaadi ke baad partner ki job ke liye city change ho to relationship stable rahega, "
+        "aur savings ya family planning mein kya pehle rakhein?"
+    )
+    brief = astro_chat._core_consultation_writer_brief({
+        "question": question,
+        "response_language": "Hindi (Devanagari only)",
+        "grounded_answer_contract": {},
+        "calculated_chart_facts": {},
+    })
+
+    examples = brief["golden_response_examples"]
+
+    assert len(examples) == 2
+    assert any(item["topic"] == "relocation, home, and family priority" for item in examples)
+    assert all("Saturn" not in item["answer_pattern"] for item in examples)
+
+
+def test_stricter_core_validator_requires_decision_and_specialist_clauses():
+    business_question = "Should I start a solo business with a friend as partner, and what financial risk should I watch?"
+    business_issues = astro_chat._core_missing_clause_issues(
+        business_question,
+        "Mercury in the tenth house supports business planning.",
+    )
+    education_question = "Should I choose a research master's or a job-oriented professional course?"
+    education_issues = astro_chat._core_missing_clause_issues(
+        education_question,
+        "Jupiter in the ninth house supports education.",
+    )
+
+    assert "missing_clause:direct_comparison_conclusion" in business_issues
+    assert "missing_clause:friend_partnership_context" in business_issues
+    assert "missing_clause:research_track" in education_issues
+    assert "missing_clause:job_oriented_track" in education_issues
+
+
 def test_intent_planner_receives_original_question_alongside_safe_normalisation():
     raw_question = "Meri marrige love ya arranged hogi aur jeewansathi kha milga?"
     normalised_question = astro_chat._normalise_question_for_understanding(raw_question)

@@ -270,6 +270,12 @@ must be repeated. When stated_options is non-empty, name both sides of the
 visitor's comparison and give a direct cautious preference; never replace it
 with a generic topic summary.
 
+The brief can include short golden_response_examples. They demonstrate only
+the desired answer shape: conclusion first, every clause covered, then a
+grounded explanation and a clear limitation where needed. They are never
+personal chart evidence. Do not copy their wording, facts, dates, or outcome
+into the visitor answer.
+
 Use the visitor's requested language: Hindi/Hinglish questions need clear
 Devanagari Hindi; English questions need natural English. Write one complete,
 natural 3-5 sentence consultation with the direct cautious answer first. Cover
@@ -305,6 +311,105 @@ _HINDI_MARKERS = frozenset(
         "karun", "karu", "karna", "rahega", "rahegi", "honge", "banana", "banaun",
     }
 )
+
+
+# These examples are deliberately generic and fact-free. They help a local
+# answer model retain a natural consultation shape without turning example
+# chart placements, dates, or outcomes into claims about the current visitor.
+_CORE_GOLDEN_RESPONSE_EXAMPLES: dict[str, tuple[dict[str, str], ...]] = {
+    "marriage": (
+        {
+            "topic": "relationship and career pressure",
+            "question_pattern": "After marriage, how should a couple handle demanding careers?",
+            "answer_pattern": "Lead with whether stability looks possible, then cover the main adjustment such as communication, routine, or shared responsibilities. Connect only verified relationship and work factors, and end with a practical boundary rather than promising a spouse's choice or fixed outcome.",
+        },
+        {
+            "topic": "relocation, home, and family priority",
+            "question_pattern": "If work creates a long-distance phase, should home savings or family planning come first?",
+            "answer_pattern": "Answer the relationship strain, adjustment, and stated priority in that order. Say clearly that a chart cannot fix an employer's city or guarantee reunion; give a cautious staged preference only from verified facts.",
+        },
+        {
+            "topic": "partner work and support",
+            "question_pattern": "Will a future partner continue work and support the visitor's career?",
+            "answer_pattern": "Distinguish the partner's work orientation from support for the visitor's career. Describe a tendency, not a guarantee about another person's decisions, and keep both parts visible in one connected reply.",
+        },
+    ),
+    "business": (
+        {
+            "topic": "employment versus business",
+            "question_pattern": "Should the visitor keep a job or build a business?",
+            "answer_pattern": "Name both employment and business, give one cautious priority first, then explain the safer transition path using only verified work and income facts. Do not make a profit or success guarantee.",
+        },
+        {
+            "topic": "solo versus partnership",
+            "question_pattern": "Should a startup begin solo or with a friend as partner?",
+            "answer_pattern": "Compare solo control with partnership benefits directly. If partnership is discussed, explicitly cover capital, profit-sharing, responsibility, and exit terms as the financial-risk boundary.",
+        },
+        {
+            "topic": "sector and risk",
+            "question_pattern": "Which business model is more suitable and where is the risk?",
+            "answer_pattern": "State a cautious direction before the explanation, name every option the visitor gave, and separate a chart indication from real demand, cash-flow, and execution risk.",
+        },
+    ),
+    "education": (
+        {
+            "topic": "study-path comparison",
+            "question_pattern": "Should the visitor choose research study or a job-oriented course?",
+            "answer_pattern": "Compare both study paths before giving a balanced preference. Tie it to verified education and career facts, and state the practical condition that makes the recommendation viable.",
+        },
+        {
+            "topic": "exam plus certification",
+            "question_pattern": "Can a competitive exam and certification be prepared together?",
+            "answer_pattern": "Give a clear priority, then say whether the second course can remain limited and scheduled. Cover both the exam and certification rather than reducing the reply to generic study advice.",
+        },
+        {
+            "topic": "foreign study",
+            "question_pattern": "How should an overseas education choice be approached?",
+            "answer_pattern": "Address the foreign-study route, admission preparation, cost, and later career uncertainty separately. Never promise a visa, admission, work permit, or job outcome.",
+        },
+    ),
+}
+
+
+def _core_golden_response_examples(question: str) -> list[dict[str, str]]:
+    """Select up to two fact-free writing patterns for a core consultation."""
+    domain = _grounded_core_domain(question)
+    examples = _CORE_GOLDEN_RESPONSE_EXAMPLES.get(str(domain), ())
+    if not examples:
+        return []
+
+    text = _normalise_question_for_understanding(question).casefold()
+    if domain == "marriage":
+        priorities = (
+            ("long-distance", "long distance", "city", "shift", "relocat", "family planning", "savings", "home", "house"),
+            ("partner", "spouse", "job", "career", "support"),
+        )
+    elif domain == "business":
+        priorities = (
+            ("solo", "partnership", "partner", "co-founder", "friend"),
+            ("sector", "industry", "niche", "model", "risk"),
+        )
+    else:
+        priorities = (
+            ("exam", "competitive", "certification", "certificate"),
+            ("abroad", "foreign", "visa", "overseas"),
+        )
+
+    selected: list[dict[str, str]] = []
+    for terms in priorities:
+        for example in examples:
+            pattern = example["question_pattern"].casefold()
+            if example not in selected and any(term in text or term in pattern for term in terms):
+                selected.append(example)
+                break
+    for example in examples:
+        if example not in selected:
+            selected.append(example)
+        if len(selected) >= 2:
+            break
+    return [dict(item) for item in selected[:2]]
+
+
 _READING_DOMAINS: dict[str, dict[str, Any]] = {
     "career": {
         "label": "career and work",
@@ -3825,12 +3930,20 @@ def _core_domain_subquestion_contract(question: str, core_domain: str | None) ->
     if core_domain == "business":
         if _is_job_vs_business_question(question):
             tasks.append("Compare employment and business directly, then state a cautious priority.")
+        if any(term in text for term in ("friend", "dost", "\u0926\u094b\u0938\u094d\u0924")) and any(
+            term in text for term in ("partner", "partnership", "solo", "co-founder", "\u0938\u093e\u091d\u0947\u0926\u093e\u0930")
+        ):
+            tasks.append("Address whether a friend is suitable as a business partner, including trust, decision rights, and written terms.")
         if any(term in text for term in ("solo", "partnership", "co-founder", "partner")):
             tasks.append("Address solo versus partnership and mention written roles, capital, profit sharing, and exit terms where relevant.")
         if any(term in text for term in ("sector", "industry", "niche", "field", "model")):
             tasks.append("Name a sector only if the verified chart evidence supports it; otherwise give a cautious decision framework.")
 
     if core_domain == "education":
+        if any(term in text for term in ("research", "master", "masters", "phd", "higher studies")) and any(
+            term in text for term in ("job-oriented", "professional course", "job", "career", "employment")
+        ):
+            tasks.append("Compare the research or higher-study route with the job-oriented course before stating a cautious priority.")
         if any(term in text for term in ("subject", "stream", "course", "degree", "college", "research")):
             tasks.append("Address the stated academic choice before discussing its later career effect.")
         if any(term in text for term in ("exam", "admission", "interview", "selection")):
@@ -9576,6 +9689,11 @@ def _core_consultation_writer_brief(user_context: dict[str, Any]) -> dict[str, A
         "stated_options": options,
         "planner_is_authoritative_for_core": bool(planner.get("authoritative_for_core")),
         "verified_fact_candidates": list(dict.fromkeys(candidates))[:6],
+        # These are style-only demonstrations. The global prompt explicitly
+        # prohibits treating them as personal chart facts or copying them.
+        "golden_response_examples": _core_golden_response_examples(
+            str(user_context.get("question") or ""),
+        ),
         "writing_rule": (
             "Give the direct conclusion first. Answer every clause before adding practical context. "
             "Use only two or three candidates if relevant; never invent a missing fact."
@@ -10800,7 +10918,27 @@ def _core_missing_clause_issues(question: str, body: str) -> list[str]:
     issues: list[str] = []
     has = lambda terms: _contains_any_answer_signal(body, terms)
 
+    # Naming both options is not enough: a comparison needs a visible,
+    # cautious preference, priority, or staged choice. This never dictates
+    # the astrology conclusion; it only rejects a generic non-answer.
+    has_explicit_choice = bool(re.search(
+        r"\b(?:or|vs\.?|versus|better|prefer|priority|choose|ya|pehle)\b|\u092f\u093e|\u092c\u0947\u0939\u0924\u0930|\u092a\u094d\u0930\u093e\u0925\u092e\u093f\u0915\u0924\u093e",
+        text,
+    ))
+    if has_explicit_choice and not has((
+        "better", "prefer", "priority", "first", "start", "more balanced", "more suitable",
+        "recommended", "safer", "while", "rather", "choose", "consider", "\u092c\u0947\u0939\u0924\u0930", "\u092a\u0939\u0932\u0947",
+        "\u092a\u094d\u0930\u093e\u0925\u092e\u093f\u0915\u0924\u093e", "\u0938\u0902\u0924\u0941\u0932\u093f\u0924", "\u091a\u0941\u0928\u0947\u0902",
+    )):
+        issues.append("missing_clause:direct_comparison_conclusion")
+
     if core_domain == "business":
+        if any(term in text for term in ("friend", "dost", "\u0926\u094b\u0938\u094d\u0924")) and any(
+            term in text for term in ("partner", "partnership", "solo", "co-founder", "\u0938\u093e\u091d\u0947\u0926\u093e\u0930")
+        ) and not has((
+            "friend", "trust", "relationship", "dost", "\u0926\u094b\u0938\u094d\u0924", "\u0938\u093e\u091d\u0947\u0926\u093e\u0930\u0940",
+        )):
+            issues.append("missing_clause:friend_partnership_context")
         if _is_job_vs_business_question(question):
             if not has(("job", "career", "employment", "नौकरी", "करियर")):
                 issues.append("missing_clause:employment_option")
@@ -10820,6 +10958,17 @@ def _core_missing_clause_issues(question: str, body: str) -> list[str]:
         return list(dict.fromkeys(issues))
 
     if core_domain == "education":
+        has_research_track = any(term in text for term in (
+            "research", "master", "masters", "phd", "higher studies", "\u0936\u094b\u0927", "\u0938\u094d\u0928\u093e\u0924\u0915\u094b\u0924\u094d\u0924\u0930",
+        ))
+        has_job_track = any(term in text for term in (
+            "job-oriented", "professional course", "job", "career", "employment", "\u0928\u094c\u0915\u0930\u0940", "\u0915\u0930\u093f\u092f\u0930",
+        ))
+        if has_research_track and has_job_track:
+            if not has(("research", "master", "phd", "\u0936\u094b\u0927", "\u0938\u094d\u0928\u093e\u0924\u0915\u094b\u0924\u094d\u0924\u0930")):
+                issues.append("missing_clause:research_track")
+            if not has(("job", "career", "professional", "employment", "\u0928\u094c\u0915\u0930\u0940", "\u0915\u0930\u093f\u092f\u0930", "\u092a\u094d\u0930\u094b\u092b\u0947\u0936\u0928\u0932")):
+                issues.append("missing_clause:job_oriented_track")
         has_exam = any(term in text for term in (
             "exam", "competitive", "entrance", "selection", "परीक्षा", "प्रतियोगी", "चयन",
         ))
