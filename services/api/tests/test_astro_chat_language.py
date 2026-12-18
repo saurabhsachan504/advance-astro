@@ -2111,6 +2111,26 @@ def test_three_core_domains_allow_novel_grounded_questions_and_require_chart_fac
     assert not rendered.startswith("उत्तर:")
 
 
+def test_core_domains_keep_grounded_writer_enabled_when_old_global_flag_is_off():
+    context = {
+        "calculated_chart_facts": {
+            "question_scoped_domain_evidence": [
+                {"relevant_houses_and_lords": [{"house_from_lagna": 7, "lord": "Saturn"}]},
+            ],
+        },
+    }
+    settings = Settings(
+        grounded_answer_generator_enabled=False,
+        grounded_answer_generator_core_domains_enabled=True,
+    )
+    assert astro_chat._use_grounded_answer_generator(
+        settings,
+        "Love marriage hogi ya arranged marriage?",
+        "A deterministic fallback.",
+        context,
+    )
+
+
 def test_core_marriage_writer_contract_preserves_every_live_question_clause():
     question = (
         "Shaadi ke baad mera partner apni job ya business continue karega ya family life ko priority dega, "
@@ -3748,3 +3768,26 @@ def test_core_writer_retries_when_exam_certificate_or_partnership_risk_is_droppe
     )
     assert "missing_clause:certification_priority" in education_issues
     assert "missing_clause:partnership_financial_risk" in business_issues
+
+
+def test_marriage_writer_retries_when_live_subject_or_safety_boundary_is_dropped():
+    current_relationship = "Kya mera current relationship shaadi tak jaayega?"
+    manglik = "Kya Manglik dosh meri shaadi mein problem karega?"
+    ex_question = "Mera ex wapas aayega ya move on karna better hai?"
+
+    current_issues = astro_chat._core_missing_clause_issues(
+        current_relationship,
+        "Marriage timing looks supportive according to the active dasha.",
+    )
+    manglik_issues = astro_chat._core_missing_clause_issues(
+        manglik,
+        "Manglik factors need careful compatibility analysis.",
+    )
+    ex_issues = astro_chat._core_missing_clause_issues(
+        ex_question,
+        "Your ex is likely to return, so wait for a message.",
+    )
+
+    assert "missing_clause:current_relationship" in current_issues
+    assert "missing_boundary:both_charts_required" in manglik_issues
+    assert "missing_boundary:other_person_choice" in ex_issues

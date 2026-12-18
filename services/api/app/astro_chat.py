@@ -277,6 +277,15 @@ every explicit sub-question in the stated order, then connect only two or three
 verified relevant chart factors. Do not use Markdown, headings, "उत्तर:",
 greetings, generic filler, repeated facts, or internal-process language.
 
+For a love-versus-arranged question, name both paths before giving the cautious
+chart indication. For an existing relationship or an ex/reconciliation
+question, distinguish the visitor's relationship pattern from the other
+person's independent choice: do not promise return, marriage, consent, or
+reunion. For Manglik or matching, say that both birth charts are required for
+a personal compatibility assessment. For family acceptance or in-law questions,
+answer that exact family relationship and do not add property, legal, or
+unrelated finance advice.
+
 Never invent a planet, house, placement, yoga, dasha date, transit, source,
 diagnosis, remedy, exact outcome, another person's private history, or a
 guarantee. A date/month/year may appear only when server-provided. For medical,
@@ -6856,7 +6865,7 @@ def _marriage_long_distance_fallback(
         )
         return (
             "अलग शहरों में काम करने का दौर रिश्ते को अपने-आप कमजोर नहीं करता, लेकिन सबसे बड़ा समायोजन समय, संवाद और मिलने की निश्चित योजना का रहेगा। "
-            f"आपकी कुंडली में {relationship_factor}{home_factor} को साथ पढ़ना चाहिए, और {_hindi_active_dasha(reading_lens)} धैर्य तथा स्पष्ट साझा निर्णयों की जरूरत दिखाती है। "
+            f"आपकी कुंडली में {relationship_factor}{home_factor}। इन संकेतों को साथ पढ़ना चाहिए, और {_hindi_active_dasha(reading_lens)} धैर्य तथा स्पष्ट साझा निर्णयों की जरूरत दिखाती है। "
             "दो–तीन साल में फिर एक शहर में रहना या लंबी दूरी जारी रहना केवल कुंडली से निश्चित नहीं कहा जा सकता, क्योंकि यह दोनों के करियर-विकल्प, आय और पारिवारिक जिम्मेदारियों पर भी निर्भर करेगा। "
             "इसलिए पहले से पुनर्मिलन का लक्ष्य, यात्रा/संचार की दिनचर्या और किसकी नौकरी कब स्थान बदल सकती है—इन बातों पर लिखित या स्पष्ट सहमति बनाना अधिक संतुलित रहेगा।"
         )
@@ -9335,15 +9344,22 @@ def _use_grounded_answer_generator(
     to the same one-line template.  The template is still retained as the
     retry/failure fallback.
     """
-    if not settings.grounded_answer_generator_enabled:
-        return False
     core_domain = _grounded_core_domain(question)
+    core_domains_enabled = bool(
+        getattr(settings, "grounded_answer_generator_core_domains_enabled", True),
+    )
+    # The three core domains are now on the grounded-writer rollout.  They
+    # must not silently fall back to the legacy prose prompt merely because a
+    # deployment retained the old broad feature flag.  Explicit core-domain
+    # disablement still remains available for a controlled rollback.
+    if not settings.grounded_answer_generator_enabled and not (core_domain and core_domains_enabled):
+        return False
     # For the three focused rollout domains, a new question should not be
     # forced into a legacy keyword template before the grounded writer gets a
     # chance to resolve it. Other domains still require an established
     # deterministic fallback during the staged rollout.
     if not str(direct_answer or "").strip() and not (
-        getattr(settings, "grounded_answer_generator_core_domains_enabled", True) and core_domain
+        core_domains_enabled and core_domain
     ):
         return False
     if _requested_analysis_layers(question):
@@ -10833,6 +10849,41 @@ def _core_missing_clause_issues(question: str, body: str) -> list[str]:
     # career advice merely because those words appeared in the question.
     partner_terms = ("partner", "spouse", "life partner", "जीवनसाथी", "साथी")
     work_terms = ("job", "business", "career", "work", "नौकरी", "व्यवसाय", "करियर", "काम")
+    relationship_kind = _relationship_question_kind(question)
+
+    if relationship_kind == "marriage_type":
+        if not has(("love", "प्रेम", "लव")):
+            issues.append("missing_clause:love_marriage")
+        if not has(("arranged", "अरेंज", "व्यवस्थित")):
+            issues.append("missing_clause:arranged_marriage")
+    if relationship_kind == "compatibility_matching":
+        if not has(("both", "two", "matching", "compatibility", "दोनों", "मिलान", "अनुकूलता")):
+            issues.append("missing_clause:matching_context")
+        if not has(("birth", "date", "time", "place", "जन्म", "तिथि", "समय", "स्थान")):
+            issues.append("missing_boundary:both_charts_required")
+    if relationship_kind == "inlaws":
+        if not has(("in-law", "in laws", "family", "sasural", "ससुराल", "परिवार", "सास", "ससुर")):
+            issues.append("missing_clause:inlaw_context")
+    if relationship_kind == "family_consent" or any(term in text for term in (
+        "ghar wale", "family approval", "parents agree", "maanenge", "maan jayenge", "परिवार माने", "घर वाले",
+    )):
+        if not has(("family", "parent", "approval", "consent", "घर वाले", "परिवार", "माता", "पिता", "सहमति", "स्वीकृति")):
+            issues.append("missing_clause:family_consent")
+    current_relationship = any(term in text for term in (
+        "current relationship", "this relationship", "existing relationship", "mera relationship", "current rishta",
+        "वर्तमान रिश्ता", "मौजूदा रिश्ता",
+    ))
+    reconciliation = relationship_kind == "reconciliation" or any(term in text for term in (
+        "ex ", "ex-", "ex wapas", "come back", "wapas aayega", "reconcile", "पिछला रिश्ता", "वापस आए",
+    ))
+    if current_relationship:
+        if not has(("current", "existing", "this relationship", "present relationship", "मौजूदा", "वर्तमान", "इस रिश्ते")):
+            issues.append("missing_clause:current_relationship")
+        if not has(("marriage", "shaadi", "shadi", "विवाह", "शादी")):
+            issues.append("missing_clause:relationship_to_marriage")
+    if reconciliation:
+        if not has(("cannot", "not certain", "depends", "independent", "निश्चित नहीं", "निर्भर", "स्वतंत्र", "गारंटी")):
+            issues.append("missing_boundary:other_person_choice")
 
     relocation_markers = (
         "shift", "relocat", "dusre shehar", "city change", "city changes",
