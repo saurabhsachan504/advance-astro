@@ -10012,6 +10012,13 @@ def _use_grounded_answer_generator(
         return False
     if _requested_analysis_layers(question):
         return False
+    # A city/date Muhurat follow-up has already been calculated from the
+    # local Panchang.  Its compact follow-up text has no word such as
+    # ``muhurat``, so checking the question alone is insufficient here.  Do
+    # not let the prose writer replace this verified date-and-location result
+    # with a generic career answer.
+    if direct_answer and _is_calculated_muhurat_reply(direct_answer):
+        return False
     # These common marriage questions ask for another person's private facts
     # (or an exact event detail) that the chart cannot verify.  Keep their
     # complete specialist boundary deterministic so a fluent local model does

@@ -2192,6 +2192,13 @@ def test_grounded_generator_uses_chart_evidence_but_keeps_safety_boundaries_dete
         "A calculated remedy boundary.",
         context,
     )
+    assert not astro_chat._use_grounded_answer_generator(
+        settings,
+        "Kanpur, 22\u201331 December 2026",
+        "Based on your chart, active dasha, and the local Panchang for Kanpur, "
+        "the most suitable business launch window is 24 December 2026, from 10:24 AM to 11:48 AM.",
+        context,
+    )
 
 
 def test_grounded_validator_rejects_an_unverified_named_yoga():
