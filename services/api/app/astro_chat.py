@@ -283,6 +283,15 @@ every explicit sub-question in the stated order, then connect only two or three
 verified relevant chart factors. Do not use Markdown, headings, "उत्तर:",
 greetings, generic filler, repeated facts, or internal-process language.
 
+When grounded_answer_contract.verdict_policy says this is a yes/no-style
+question, start with its direct cautious verdict before any chart fact. Use a
+warm possibility phrase such as “हाँ, अनुकूल संभावना है”, “मध्यम संभावना है”,
+or “अभी स्पष्ट हाँ नहीं” (and the natural English equivalent); never lead with
+“your chart shows” or a generic disclaimer. When timing is requested but no
+server-calculated window is available, state a broad, clearly labelled
+possibility from the active period only if the supplied facts support it; never
+invent a date, month, year, or a false sense of certainty.
+
 For a love-versus-arranged question, name both paths before giving the cautious
 chart indication. For an existing relationship or an ex/reconciliation
 question, distinguish the visitor's relationship pattern from the other
@@ -10447,6 +10456,25 @@ def _build_grounded_answer_context(
     }
 
 
+def _is_core_binary_question(question: str) -> bool:
+    """Return whether a core-domain visitor explicitly asks for a yes/no verdict.
+
+    This is a question-shape signal, never a chart inference.  Comparisons are
+    deliberately excluded because they require a ranked preference, not an
+    artificial yes/no opener.
+    """
+    if _grounded_core_domain(question) not in {"marriage", "business", "education"}:
+        return False
+    text = _normalise_question_for_understanding(question).strip().lstrip('"\'“”‘’([{').casefold()
+    if any(marker in text for marker in (" ya ", " vs ", " versus ", " or ", "में से", "या ")):
+        return False
+    return bool(re.match(
+        r"^(?:kya|क्या|will|can|is there|are there|do i|does my|is my|am i)\b",
+        text,
+        flags=re.IGNORECASE,
+    ))
+
+
 def _grounded_answer_contract(
     question: str,
     response_language: str,
@@ -10503,11 +10531,25 @@ def _grounded_answer_contract(
             "authoritative_for_core": bool(semantic_plan.get("core_planner_authoritative")),
         } if planner_payload else {},
         "direct_opening": requirements.get("opening", "direct_subject_answer"),
+        "verdict_policy": (
+            "This is a yes/no-style question. Start with a warm, cautious verdict in the visitor language: "
+            "Hindi examples are ‘हाँ, अनुकूल संभावना है’, ‘मध्यम संभावना है’, or ‘अभी स्पष्ट हाँ नहीं’; "
+            "English examples are ‘Yes, there is a supportive possibility’, ‘The possibility is moderate’, or "
+            "‘There is not a clear yes yet’. Then explain only with verified facts."
+            if _is_core_binary_question(question) else
+            "Lead with the direct answer or comparison priority; do not use a generic chart-reading opener."
+        ),
         "answer_each_clause_in_order": bool(requirements.get("answer_each_clause_in_order")),
         "timing_policy": (
             "The server alone adds calculated dates or month-year windows; do not write, infer, or repeat a date."
             if timing_requested else
             "Do not volunteer a date, month, year, or timing window because the visitor did not ask for timing."
+        ),
+        "probability_policy": (
+            "When an exact calculated timing window is absent, give only a clearly labelled broad possibility "
+            "such as an upcoming dasha phase or the next one to two relevant cycles, and never invent a date."
+            if timing_requested else
+            "Use ‘strong’, ‘moderate’, or ‘cautious’ possibility language only when it follows from the supplied facts; never promise an outcome."
         ),
         "fact_policy": (
             "Use only question_scoped_domain_evidence, active timing facts explicitly supplied, and the bounded approved reference passages. "
@@ -10554,6 +10596,11 @@ def _core_grounded_writer_instruction(user_context: dict[str, Any]) -> str:
         + " versus ".join(options[:4]) + "."
         if len(options) >= 2 else ""
     )
+    verdict_instruction = (
+        " This is a yes/no-style question: begin with a warm, cautious verdict such as ‘हाँ, अनुकूल संभावना है’, "
+        "‘मध्यम संभावना है’, or ‘अभी स्पष्ट हाँ नहीं’ (or the natural English equivalent), before chart reasoning."
+        if _is_core_binary_question(str(user_context.get("question") or "")) else ""
+    )
     return (
         "ACTIVE CORE CONSULTATION OVERRIDE: Ignore any earlier Compact Answer Mode for this response. "
         "Write only one complete, natural 3-5 sentence consultation in the requested language; do not start with 'उत्तर:' or 'Answer:', "
@@ -10561,6 +10608,7 @@ def _core_grounded_writer_instruction(user_context: dict[str, Any]) -> str:
         "You must cover this visitor checklist in order: "
         f"{checklist} "
         f"{options_instruction} "
+        f"{verdict_instruction} "
         "Do not repeat a chart fact, invent a placement/date/yoga, claim another person's private history, or guarantee an outcome."
     )
 
@@ -12428,6 +12476,20 @@ def _answer_validation_issues(
         ))
         if not (specific_hindi_factor or specific_english_factor):
             issues.append("missing_verified_chart_factor")
+        # A visitor who explicitly asks “Kya/Will ...?” should receive the
+        # conclusion before the explanation.  This catches polished but
+        # evasive chart recaps and triggers the one grounded regeneration.
+        if _is_core_binary_question(question):
+            opening = re.sub(r"^(?:उत्तर|answer)\s*:\s*", "", body, flags=re.IGNORECASE).strip().casefold()
+            hindi_verdicts = (
+                "हाँ", "हां", "संभावना", "मध्यम संभावना", "अभी स्पष्ट", "अनुकूल संभावना", "सावधानी",
+            )
+            english_verdicts = (
+                "yes", "no,", "there is", "the possibility", "it looks", "at present", "the chart does not",
+            )
+            expected_openings = hindi_verdicts if response_language.startswith("Hindi") else english_verdicts
+            if not opening.startswith(expected_openings):
+                issues.append("missing_direct_verdict")
     issues.extend(_core_missing_clause_issues(question, body))
 
     # These comparisons are commonly flattened by a prose model. Keep both

@@ -372,6 +372,44 @@ def test_core_validator_keeps_business_and_education_clauses_visible():
     assert not any(issue.startswith("missing_clause:") for issue in education_complete)
 
 
+def test_core_binary_questions_require_a_warm_direct_verdict_and_probability_policy():
+    education_question = "Kya meri kundli mein higher studies ke yog hain?"
+    comparison_question = "Science ya Commerce mein se kaunsi stream better rahegi?"
+    semantic_plan = {
+        "primary_domain": "education",
+        "supporting_domains": [],
+        "all_domains": ["education"],
+        "intent": "reading",
+        "components": [],
+        "relation": "single_subject",
+    }
+
+    assert astro_chat._is_core_binary_question(education_question)
+    assert astro_chat._is_core_binary_question('"Kya meri kundli mein higher studies ke yog hain?"')
+    assert not astro_chat._is_core_binary_question(comparison_question)
+    contract = astro_chat._grounded_answer_contract(
+        education_question,
+        "Hindi (Devanagari only)",
+        semantic_plan,
+        {},
+    )
+    assert "हाँ, अनुकूल संभावना है" in contract["verdict_policy"]
+    assert "broad possibility" in contract["probability_policy"]
+
+    evasive = astro_chat._answer_validation_issues(
+        "आपकी कुंडली में गुरु की महादशा उच्च शिक्षा के लिए सहायक संकेत देती है।",
+        education_question,
+        "Hindi (Devanagari only)",
+    )
+    direct = astro_chat._answer_validation_issues(
+        "हाँ, उच्च शिक्षा के लिए अनुकूल संभावना है। गुरु की महादशा इस दिशा में सहायक संकेत देती है।",
+        education_question,
+        "Hindi (Devanagari only)",
+    )
+    assert "missing_direct_verdict" in evasive
+    assert "missing_direct_verdict" not in direct
+
+
 def test_muhurat_question_requests_location_and_date_range_in_both_languages():
     hindi = _muhurat_finder_guidance("Griha pravesh ka shubh muhurat bataye", "Hindi (Hinglish)")
     english = _muhurat_finder_guidance("Please find an auspicious date for a vehicle purchase", "English")
