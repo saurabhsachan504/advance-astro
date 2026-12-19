@@ -3538,6 +3538,7 @@ def _is_education_first_question(question: str) -> bool:
     academic_context = (
         "stream", "subject", "subjects", "academic", "degree", "major", "course", "college", "university",
         "school", "exam", "exams", "exam stress", "board", "competitive", "entrance", "admission", "application",
+        "upsc", "ias", "ips", "ssc", "banking", "railway", "rrb", "cutoff", "cut off", "attempt", "attempts",
         "scholarship", "student", "study", "higher studies", "master", "mba", "phd", "research",
         "certification", "certificate", "online learning", "backlog", "drop year", "education loan",
         "memory", "concentration", "focus", "revision", "syllabus", "d24", "siddhamsha",
@@ -3723,6 +3724,130 @@ def _is_research_certificate_exam_choice(question: str) -> bool:
     return has_research and has_certificate and has_exam
 
 
+def _is_education_choice_or_exam_decision(question: str) -> bool:
+    """Recognise common academic choices before a broad exam template flattens them.
+
+    These are deliberately question-shape checks, not claims about a chart.  The
+    actual verified chart factors are added later from the scoped calculation
+    lens; this classifier only makes sure that every named option survives into
+    the visitor-facing answer.
+    """
+    if not _is_education_first_question(question) or _is_exam_retry_vs_private_job_question(question):
+        return False
+    text = _normalise_question_for_understanding(question).casefold()
+
+    def has(*markers: str) -> bool:
+        return any(_question_keyword_matches(text, marker) for marker in markers)
+
+    if sum(has(marker) for marker in ("science", "commerce", "arts", "विज्ञान", "वाणिज्य", "कला")) >= 2:
+        return True
+    if has("engineering", "engineer", "medical", "medicine", "mbbs") and sum(
+        has(marker) for marker in ("engineering", "engineer", "medical", "medicine", "mbbs")
+    ) >= 2:
+        return True
+    if sum(has(marker) for marker in ("ca", "law", "llb", "mba")) >= 2:
+        return True
+    if sum(has(marker) for marker in ("ssc", "banking", "bank", "railway", "rrb")) >= 2:
+        return True
+    if has("neet") and has("jee"):
+        return True
+    if has("upsc", "ias", "ips", "civil services", "administrative services"):
+        return True
+    if has("attempt", "attempts", "cutoff", "cut off", "marks", "score", "प्रयास", "कटऑफ", "अंक") and has(
+        "exam", "competitive", "selection", "neet", "jee", "upsc", "ssc", "banking", "railway", "परीक्षा", "चयन"
+    ):
+        return True
+    if has("parents", "parent", "family", "माता-पिता", "परिवार") and has(
+        "interest", "apni pasand", "own choice", "रुचि", "अपनी पसंद"
+    ):
+        return True
+    return has("course", "field", "career path", "major", "stream", "subject", "कोर्स", "क्षेत्र", "विषय") and has(
+        "which", "what", "kaunsa", "kaunsi", "best", "suit", "कौन", "उपयुक्त", "सही"
+    )
+
+
+def _education_choice_or_exam_decision_reply(question: str, response_language: str) -> str | None:
+    """Give complete, safe answers for high-frequency study and exam choices.
+
+    A Kundli can be a supporting reflective input, but it must not manufacture
+    selection results or force a stream where the visitor's marks, aptitude,
+    eligibility, and finances say otherwise.  The wording therefore answers
+    each named option directly and leaves chart-specific factors to the
+    verified context builder.
+    """
+    if not _is_education_choice_or_exam_decision(question):
+        return None
+    text = _normalise_question_for_understanding(question).casefold()
+    hindi = response_language.startswith("Hindi")
+
+    def has(*markers: str) -> bool:
+        return any(_question_keyword_matches(text, marker) for marker in markers)
+
+    if sum(has(marker) for marker in ("science", "commerce", "arts", "विज्ञान", "वाणिज्य", "कला")) >= 2:
+        return (
+            "उत्तर: विज्ञान को तभी प्राथमिक रखें जब गणित/विज्ञान, प्रयोगात्मक काम और आगे की टेक्निकल या मेडिकल पढ़ाई आपकी वास्तविक ताकत हो। "
+            "वाणिज्य अकाउंट्स, अर्थशास्त्र, वित्त, कानून या प्रबंधन की दिशा के लिए बेहतर आधार हो सकता है, जबकि कला भाषा, सामाजिक-विज्ञान, डिजाइन, शोध या सार्वजनिक-सेवा जैसी दिशाओं के लिए मजबूत विकल्प है। "
+            "अंतिम चुनाव में अपनी हाल की विषय-वार अंक-स्थिति, रुचि, प्रवेश-शर्तें और नीचे दिए गए सत्यापित कुंडली-संकेतों को साथ पढ़ें; केवल किसी एक सामान्य योग से स्ट्रीम तय न करें।"
+            if hindi else
+            "Keep Science first only when mathematics/science, practical work, and a later technical or medical path are genuine strengths. Commerce can be the stronger base for accounts, economics, finance, law, or management, while Arts can suit language, social science, design, research, or public-service paths. Make the final choice from recent subject-wise performance, interest, entry requirements, and the verified chart factors below rather than a single generic yoga."
+        )
+    if sum(has(marker) for marker in ("engineering", "engineer", "medical", "medicine", "mbbs")) >= 2:
+        return (
+            "उत्तर: इंजीनियरिंग को प्राथमिकता दें यदि गणित, भौतिकी, समस्या-समाधान, कोडिंग या डिजाइन-आधारित काम में आपकी निरंतर ताकत है; मेडिकल मार्ग तभी बेहतर है जब जीवविज्ञान, रोगी-सेवा और लंबे, अनुशासित प्रशिक्षण के लिए स्पष्ट रुचि और तैयारी हो। "
+            "दोनों को केवल ‘प्रतिष्ठा’ के आधार पर न चुनें—मॉक/बोर्ड प्रदर्शन, प्रवेश-प्रतिस्पर्धा, पढ़ाई की अवधि और लागत की तुलना करें। सत्यापित कुंडली-संकेतों को उस वास्तविक क्षमता के साथ जोड़कर अंतिम दिशा तय करना अधिक संतुलित रहेगा।"
+            if hindi else
+            "Prioritise Engineering when mathematics, physics, problem-solving, coding, or design work are sustained strengths; choose Medicine only when biology, patient care, and the long disciplined training genuinely fit you. Do not choose either only for prestige—compare board/mock performance, entrance competition, duration, and cost. Use the verified chart factors with that real evidence before making the final direction."
+        )
+    if sum(has(marker) for marker in ("ca", "law", "llb", "mba")) >= 2:
+        return (
+            "उत्तर: CA तब अधिक उपयुक्त है जब अकाउंट्स, ऑडिट, नियमों की बारीकी और लंबी परीक्षा-तैयारी आपकी ताकत हो; Law पढ़ना/लिखना, तर्क, नीति और क्लाइंट-आधारित काम के लिए बेहतर हो सकता है; MBA प्रबंधन, टीम/बिजनेस निर्णय और उद्योग-अनुभव से सबसे अधिक लाभ देता है। "
+            "पहले उस विकल्प को रखें जिसमें आपकी वर्तमान क्षमता और काम करने की शैली सबसे स्पष्ट है, फिर फीस, परीक्षा-अवधि और करियर-रास्ते की तुलना करें। नीचे के सत्यापित कुंडली-संकेत केवल इस प्राथमिकता को refine करेंगे, चयन या सफलता की गारंटी नहीं देंगे।"
+            if hindi else
+            "CA fits best when accounts, audit, detailed rules, and a long exam cycle are strengths; Law can fit reading, writing, argument, policy, and client work; an MBA benefits most from management, team/business decisions, and industry exposure. Put first the path that clearly matches your current ability and working style, then compare cost, exam duration, and career route. The verified chart factors below can refine that priority, not guarantee selection or success."
+        )
+    if sum(has(marker) for marker in ("ssc", "banking", "bank", "railway", "rrb")) >= 2:
+        return (
+            "उत्तर: जल्दी चयन के लिए तीनों की तैयारी एक साथ बराबर भार में न चलाएँ। Banking को प्राथमिक रखें यदि quantitative aptitude, reasoning, English और computer-based speed मजबूत है; SSC व्यापक aptitude, English और general awareness के लिए बेहतर fit हो सकता है; Railway को technical/trade eligibility, large-vacancy pattern या उसके syllabus से मजबूत मेल होने पर चुनें। "
+            "पिछले 3–5 mock scores, eligibility और अगले notification calendar के आधार पर एक primary exam चुनें और दूसरे को केवल overlap वाले syllabus तक सीमित रखें; कुंडली-संकेत तैयारी की शैली समझा सकते हैं, selection की गारंटी नहीं।"
+            if hindi else
+            "For faster selection, do not run all three at equal intensity. Put Banking first when quantitative aptitude, reasoning, English, and computer-based speed are strong; SSC can fit broader aptitude, English, and general awareness; choose Railway when technical/trade eligibility, its vacancy pattern, or its syllabus fits you best. Use your last 3–5 mock scores, eligibility, and the next notification calendar to choose one primary exam and keep the other only to overlapping syllabus; chart factors can support preparation style, not guarantee selection."
+        )
+    if has("neet") and has("jee"):
+        return (
+            "उत्तर: इस बार NEET या JEE clear होने की गारंटी केवल कुंडली से नहीं दी जा सकती, और दोनों को साथ रखने के बजाय एक मुख्य दिशा चुनना अधिक उपयोगी रहेगा। Biology, NCERT recall और medical career की स्पष्ट रुचि मजबूत हो तो NEET पर फोकस करें; Maths/Physics problem-solving और engineering branches की रुचि मजबूत हो तो JEE पर। "
+            "पिछले full-length mock का score-gap, syllabus completion और अगले 8–12 सप्ताह की daily capacity देखकर एक exam को primary बनाएं; सत्यापित कुंडली-संकेत उस अनुशासन और समय-प्रबंधन को सहारा दे सकते हैं।"
+            if hindi else
+            "A chart cannot guarantee that NEET or JEE will clear this attempt, and it is usually more useful to choose one main direction than split both equally. Focus on NEET when biology, NCERT recall, and a medical career are clear strengths; focus on JEE when mathematics/physics problem-solving and engineering branches fit better. Use the score gap in full-length mocks, syllabus completion, and your daily capacity for the next 8–12 weeks to make one exam primary; verified chart factors can support discipline and timing, not promise a result."
+        )
+    if has("upsc", "ias", "ips", "civil services", "administrative services"):
+        return (
+            "उत्तर: UPSC/IAS की तैयारी के लिए कुंडली को केवल अनुशासन, धैर्य और सार्वजनिक-सेवा की रुचि का सहायक संकेत मानें—उससे चयन का निश्चित योग घोषित नहीं किया जा सकता। "
+            "यदि आपकी reading stamina, answer-writing, current-affairs routine और 12–18 महीने की निरंतर तैयारी व्यवहारिक रूप से संभव है, तो UPSC को मुख्य लक्ष्य रखें; नहीं तो एक parallel नौकरी/backup exam तय करके चरणबद्ध तैयारी करें। Prelims mock, Mains writing और optional-subject performance को हर 8–10 सप्ताह में review करना अधिक विश्वसनीय दिशा देगा।"
+            if hindi else
+            "Treat a chart only as supporting context for discipline, patience, and public-service interest in UPSC/IAS preparation; it cannot declare a certain selection yoga. Make UPSC the main target only if reading stamina, answer writing, current-affairs routine, and 12–18 months of sustained preparation are practically possible; otherwise set a parallel job or backup exam and prepare in stages. Reviewing Prelims mocks, Mains writing, and optional-subject performance every 8–10 weeks will give a more reliable direction."
+        )
+    if has("parents", "parent", "family", "माता-पिता", "परिवार") and has("interest", "apni pasand", "own choice", "रुचि", "अपनी पसंद"):
+        return (
+            "उत्तर: अपनी रुचि वाला course प्राथमिक हो सकता है, बशर्ते उसमें आपकी क्षमता, प्रवेश-योग्यता और रोजगार-रास्ता स्पष्ट हो; केवल परिवार की अपेक्षा या केवल passion, किसी एक के आधार पर निर्णय न लें। "
+            "माता-पिता की budget, safety और career-stability वाली चिंता को लिखित विकल्पों, फीस और placement/next-step योजना से address करें। ऐसा मार्ग चुनें जिसमें आपकी रुचि बनी रहे और 12–24 महीने का व्यावहारिक plan भी हो।"
+            if hindi else
+            "Your own-interest course can be the first choice when ability, eligibility, and the employment route are clear; do not decide from family expectation alone or passion alone. Address a parent's budget, safety, and career-stability concerns with written options, costs, and a placement/next-step plan. Choose the path that preserves interest while also having a practical 12–24 month plan."
+        )
+    if has("attempt", "attempts", "cutoff", "cut off", "marks", "score", "प्रयास", "कटऑफ", "अंक"):
+        return (
+            "उत्तर: कितने प्रयास लगेंगे या इस बार cutoff निश्चित रूप से clear होगा, यह कुंडली से विश्वसनीय रूप से तय नहीं किया जा सकता। "
+            "अगला प्रयास तभी रखें जब पिछले score से cutoff का अंतर, कमजोर sections और सुधारने की समय-सीमा साफ हो; हर 2–3 सप्ताह के mock trend से तय करें कि strategy काम कर रही है या नहीं। यदि gap लगातार बड़ा रहे, तो exam को छोड़ने के बजाय backup job/skill के साथ नया, समयबद्ध attempt plan बनाना अधिक संतुलित रहेगा।"
+            if hindi else
+            "A chart cannot reliably state the exact number of attempts or guarantee that this cutoff will clear. Continue the next attempt only when the gap from cutoff, weak sections, and a time-bound improvement plan are clear; use the mock trend every 2–3 weeks to see whether the strategy works. If the gap stays large, build a new time-bound attempt plan alongside a backup job or skill rather than treating it as an all-or-nothing choice."
+        )
+    return (
+        "उत्तर: course या field चुनते समय पहले अपनी strongest subjects, काम करने की शैली, प्रवेश-योग्यता और उस field के 3–5 साल के career route को मिलाकर देखें। "
+        "जिस विकल्प में रुचि के साथ लगातार marks/projects अच्छे रहें, वही पहली प्राथमिकता हो; बाकी विकल्पों को backup रखें। नीचे दिए गए सत्यापित कुंडली-संकेत इस choice को refine कर सकते हैं, लेकिन बिना वास्तविक aptitude evidence के कोई एक course ‘सबसे सही’ घोषित करना उचित नहीं होगा।"
+        if hindi else
+        "When choosing a course or field, first combine your strongest subjects, working style, eligibility, and the 3–5 year career route for that field. Make the option with both sustained interest and strong marks/projects the first priority, and keep the others as backups. The verified chart factors below can refine this choice, but it would not be responsible to declare one course the best without real aptitude evidence."
+    )
+
+
 def _education_subject_reply(question: str, response_language: str) -> str | None:
     """Answer ordinary education questions without career/business-route drift."""
     if not _is_education_first_question(question):
@@ -3753,6 +3878,10 @@ def _education_subject_reply(question: str, response_language: str) -> str | Non
     has_foreign_adjustment = has_abroad and any(_question_keyword_matches(text, marker) for marker in (
         "homesick", "homesickness", "adjustment", "settling in", "settle abroad", "घर की याद", "समायोजन",
     ))
+
+    choice_reply = _education_choice_or_exam_decision_reply(question, response_language)
+    if choice_reply is not None:
+        return choice_reply
 
     if _is_exam_retry_vs_private_job_question(question):
         return (
@@ -10077,6 +10206,12 @@ def _use_grounded_answer_generator(
     # not replace it with a generic relationship paragraph or an invented
     # claim about the future partner.
     if _marriage_specialist_question_kind(question) is not None:
+        return False
+    # Stream, course, and competitive-exam comparisons are complete
+    # deterministic decision contracts.  A general writer previously replaced
+    # their named options with the same generic revision paragraph, so retain
+    # every option and its boundary exactly as routed here.
+    if _is_education_choice_or_exam_decision(question):
         return False
     # Operating-business specialists and local Muhurat guidance are already
     # complete deterministic answers. A general prose writer previously

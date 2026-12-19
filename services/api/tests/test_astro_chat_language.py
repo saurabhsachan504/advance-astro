@@ -3921,6 +3921,41 @@ def test_education_retry_choice_plural_gemstones_and_foreign_admission_timing_st
     ).endswith("admission preparation.")
 
 
+def test_education_choice_and_competitive_exam_routes_keep_all_named_options():
+    stream = "10th ke baad Science, Commerce ya Arts mein se kaunsi stream best rahegi?"
+    engineering_medical = "Engineering mere liye sahi rahegi ya Medical?"
+    professional = "CA, Law ya MBA mein kis line mein zyada success mil sakti hai?"
+    government = "SSC, Banking ya Railway, kis exam ki tayari se jaldi selection mil sakta hai?"
+    neet_jee = "Is baar mera NEET ya JEE exam clear ho jayega?"
+    upsc = "Kya meri kundli mein UPSC/IAS nikalne ka yog hai?"
+    course = "Meri kundli ke hisaab se mujhe kaunse course ya field mein career banana chahiye?"
+    attempts = "Sarkari exam nikalne mein mujhe kitne attempt lag sakte hain?"
+
+    for question in (stream, engineering_medical, professional, government, neet_jee, upsc, course, attempts):
+        assert astro_chat._is_education_choice_or_exam_decision(question)
+        assert not astro_chat._use_grounded_answer_generator(
+            SimpleNamespace(grounded_answer_generator_enabled=True), question, "direct answer", {},
+        )
+
+    stream_reply = astro_chat._education_subject_reply(stream, "English")
+    engineering_reply = astro_chat._education_subject_reply(engineering_medical, "English")
+    professional_reply = astro_chat._education_subject_reply(professional, "English")
+    government_reply = astro_chat._education_subject_reply(government, "English")
+    neet_reply = astro_chat._education_subject_reply(neet_jee, "English")
+    upsc_reply = astro_chat._education_subject_reply(upsc, "English")
+    course_reply = astro_chat._education_subject_reply(course, "English")
+    attempts_reply = astro_chat._education_subject_reply(attempts, "English")
+
+    assert stream_reply is not None and all(term in stream_reply for term in ("Science", "Commerce", "Arts"))
+    assert engineering_reply is not None and "Engineering" in engineering_reply and "Medicine" in engineering_reply
+    assert professional_reply is not None and all(term in professional_reply for term in ("CA", "Law", "MBA"))
+    assert government_reply is not None and all(term in government_reply for term in ("Banking", "SSC", "Railway"))
+    assert neet_reply is not None and "NEET" in neet_reply and "JEE" in neet_reply and "cannot guarantee" in neet_reply
+    assert upsc_reply is not None and "UPSC/IAS" in upsc_reply and "cannot declare" in upsc_reply
+    assert course_reply is not None and "course or field" in course_reply
+    assert attempts_reply is not None and "exact number of attempts" in attempts_reply
+
+
 def test_business_suite_tradeoffs_keep_business_intent_before_generic_finance_or_property():
     sector = "क्या मेडिकल स्टोर, फार्मा या स्वास्थ्य सेवा से जुड़ा व्यापार मेरे लिए लाभकारी होगा?"
     foreign_sequence = "Kya pehle videsh mein job karke network aur capital banana mere Indian business ke liye zyada sahi rahega?"
