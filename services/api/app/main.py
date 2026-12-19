@@ -21,7 +21,7 @@ from .auth import (
     validate_oauth_state,
     with_auth_result,
 )
-from .astro_chat import answer_astro_question, prepare_astro_chat, should_reply_in_hindi, stream_astro_answer
+from .astro_chat import _consultation_response_language, answer_astro_question, prepare_astro_chat, stream_astro_answer
 from .astrology import calculate_chart, calculate_multi_system
 from .config import get_settings
 from .feedback import create_forecast, dispatch_due_followups, record_feedback
@@ -603,19 +603,21 @@ async def astro_chat_stream(request: AstroChatRequest, http_request: Request) ->
         messages, sources, timing_addendum, calculation_summary, direct_answer, fallback_answer = await prepare_astro_chat(request, settings)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    is_hindi_request = should_reply_in_hindi(request.question)
+    consultation_language = _consultation_response_language(request.question)
+    is_hindi_request = consultation_language.startswith("Hindi")
     return StreamingResponse(
         stream_astro_answer(
             messages,
             sources,
             settings,
             normalize_hindi=is_hindi_request,
-            require_english=not is_hindi_request,
+            require_english=consultation_language == "English",
             timing_addendum=timing_addendum,
             calculation_summary=calculation_summary,
             direct_answer=direct_answer,
             fallback_answer=fallback_answer,
             question=request.question,
+            response_language=consultation_language,
         ),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "Connection": "keep-alive", "X-Accel-Buffering": "no"},

@@ -410,6 +410,34 @@ def test_core_binary_questions_require_a_warm_direct_verdict_and_probability_pol
     assert "missing_direct_verdict" not in direct
 
 
+def test_core_consultations_mirror_roman_hinglish_and_use_writer_for_rich_choices():
+    roman_question = "10th ke baad Science, Commerce ya Arts mein se kaunsi stream best rahegi?"
+    hindi_question = "दसवीं के बाद विज्ञान, वाणिज्य या कला में से कौन सी धारा ठीक रहेगी?"
+    english_question = "Should I choose a research master's or a professional certification?"
+    context = {
+        "calculated_chart_facts": {
+            "question_scoped_domain_evidence": [{
+                "relevant_houses_and_lords": [{"house_from_lagna": 5, "lord": "Mercury"}],
+                "natural_significators": [{"planet": "Mercury", "house_from_lagna": 10}],
+            }],
+        },
+    }
+    settings = Settings(grounded_answer_generator_enabled=True)
+
+    assert astro_chat._consultation_response_language(roman_question) == "Hinglish (Roman script)"
+    assert astro_chat._consultation_response_language(hindi_question) == "Hindi (Devanagari only)"
+    assert astro_chat._consultation_response_language(english_question) == "English"
+    assert astro_chat._use_grounded_answer_generator(
+        settings, roman_question, "Calculated comparison fallback.", context,
+    )
+    assert "Roman Hinglish" in astro_chat.CORE_GROUNDED_SYSTEM_PROMPT
+    assert "reader-friendly order" in astro_chat._core_grounded_writer_instruction({
+        "question": roman_question,
+        "answer_blueprint": {"generation_mode": "grounded_consultation", "gemini_style_core_domain": "education"},
+        "grounded_answer_contract": {"explicit_subquestions": ["Compare all stated stream options."]},
+    })
+
+
 def test_muhurat_question_requests_location_and_date_range_in_both_languages():
     hindi = _muhurat_finder_guidance("Griha pravesh ka shubh muhurat bataye", "Hindi (Hinglish)")
     english = _muhurat_finder_guidance("Please find an auspicious date for a vehicle purchase", "English")

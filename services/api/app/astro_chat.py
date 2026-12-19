@@ -276,12 +276,22 @@ grounded explanation and a clear limitation where needed. They are never
 personal chart evidence. Do not copy their wording, facts, dates, or outcome
 into the visitor answer.
 
-Use the visitor's requested language: Hindi/Hinglish questions need clear
-Devanagari Hindi; English questions need natural English. Write one complete,
-natural 3-5 sentence consultation with the direct cautious answer first. Cover
+Use the visitor's requested language and script: a Devanagari Hindi question
+needs clear Hindi, a Roman-Hinglish question needs natural Roman Hinglish, and
+an English question needs natural English. Write one complete, natural 3-5
+sentence consultation with the direct cautious answer first. Cover
 every explicit sub-question in the stated order, then connect only two or three
 verified relevant chart factors. Do not use Markdown, headings, "उत्तर:",
 greetings, generic filler, repeated facts, or internal-process language.
+
+Use a consultation shape that feels personal rather than templated: state the
+recommendation or probability in sentence one; then connect the relevant
+verified house/lord or planet placement to its traditional meaning and the
+active Mahadasha/Antardasha when supplied; close with the practical condition
+or limitation that matters for this exact decision. Do not say only "choose
+according to interest" or "make a plan" when chart evidence is available.
+Never turn a broad symbolic factor into a guaranteed sector, outcome, spouse
+trait, or event.
 
 When grounded_answer_contract.verdict_policy says this is a yes/no-style
 question, start with its direct cautious verdict before any chart fact. Use a
@@ -377,6 +387,18 @@ _CORE_GOLDEN_RESPONSE_EXAMPLES: dict[str, tuple[dict[str, str], ...]] = {
             "answer_pattern": "Address the foreign-study route, admission preparation, cost, and later career uncertainty separately. Never promise a visa, admission, work permit, or job outcome.",
         },
     ),
+    "career": (
+        {
+            "topic": "role or job-direction decision",
+            "question_pattern": "Should the visitor stay in the current role or pursue a different career direction?",
+            "answer_pattern": "Give a cautious first preference, then connect the verified career and income facts to the visitor's stated trade-off. Keep the conclusion practical and do not promise an offer, promotion, salary, or employer decision.",
+        },
+        {
+            "topic": "career timing and stability",
+            "question_pattern": "When is a sensible period to make a career transition?",
+            "answer_pattern": "State the practical readiness condition first and use an active verified period only as supporting context. Do not manufacture a job-change date or treat a dasha as a guarantee.",
+        },
+    ),
 }
 
 
@@ -398,10 +420,15 @@ def _core_golden_response_examples(question: str) -> list[dict[str, str]]:
             ("solo", "partnership", "partner", "co-founder", "friend"),
             ("sector", "industry", "niche", "model", "risk"),
         )
-    else:
+    elif domain == "education":
         priorities = (
             ("exam", "competitive", "certification", "certificate"),
             ("abroad", "foreign", "visa", "overseas"),
+        )
+    else:
+        priorities = (
+            ("job", "role", "promotion", "switch", "change"),
+            ("salary", "income", "stability", "transition", "timing"),
         )
 
     selected: list[dict[str, str]] = []
@@ -797,6 +824,23 @@ def _normalise_question_for_understanding(question: str) -> str:
     for pattern, replacement in _QUESTION_NORMALISATION_RULES:
         normalised = pattern.sub(replacement, normalised)
     return normalised
+
+
+def _consultation_response_language(question: str) -> str:
+    """Select display language for the natural consultation writer only.
+
+    Legacy deterministic replies intentionally keep their established Hindi
+    rendering. The grounded writer can mirror Roman Hinglish wording without
+    a later Devanagari normalizer turning it into letter-by-letter text.
+    """
+    base = _response_language(question)
+    if (
+        base.startswith("Hindi")
+        and not _contains_devanagari(question)
+        and _grounded_core_domain(question) in {"marriage", "business", "education", "career"}
+    ):
+        return "Hinglish (Roman script)"
+    return base
 
 
 def should_reply_in_hindi(question: str) -> bool:
@@ -4439,12 +4483,12 @@ def _is_personal_marriage_context(question: str) -> bool:
 
 
 def _grounded_core_domain(question: str) -> str | None:
-    """Return the first three domains using the natural grounded writer.
+    """Return natural grounded-writer domains for consultation questions.
 
     These routes deliberately use question meaning rather than an exact
-    template match.  That lets a new or typo-heavy marriage, business, or
-    education question reach the scoped-facts writer while all other domains
-    keep their established rollout path.
+    template match.  That lets a new or typo-heavy marriage, business,
+    education, or career question reach the scoped-facts writer while all
+    other domains keep their established rollout path.
     """
     if _is_personal_marriage_context(question):
         return "marriage"
@@ -4452,6 +4496,8 @@ def _grounded_core_domain(question: str) -> str | None:
         return "business"
     if _is_education_first_question(question):
         return "education"
+    if _reading_domain(question, infer_topics(question)) == "career":
+        return "career"
     return None
 
 
@@ -10581,7 +10627,7 @@ def _core_grounded_writer_instruction(user_context: dict[str, Any]) -> str:
         return ""
     core_domain = blueprint.get("gemini_style_core_domain")
     if blueprint.get("generation_mode") != "grounded_consultation" or core_domain not in {
-        "marriage", "business", "education",
+        "marriage", "business", "education", "career",
     }:
         return ""
     tasks = contract.get("explicit_subquestions")
@@ -10605,6 +10651,9 @@ def _core_grounded_writer_instruction(user_context: dict[str, Any]) -> str:
         "ACTIVE CORE CONSULTATION OVERRIDE: Ignore any earlier Compact Answer Mode for this response. "
         "Write only one complete, natural 3-5 sentence consultation in the requested language; do not start with 'उत्तर:' or 'Answer:', "
         "do not use Markdown, and do not stop mid-sentence. Lead with a direct cautious conclusion, then use only 2-3 supplied verified chart factors. "
+        "Use this reader-friendly order: verdict or preference first; explain the first verified chart factor and its relevant meaning; "
+        "connect the active Mahadasha/Antardasha only when supplied and relevant; then give the practical condition or cautious limitation. "
+        "Do not replace a chart-backed conclusion with generic advice such as only following interest, working hard, or making a plan. "
         "You must cover this visitor checklist in order: "
         f"{checklist} "
         f"{options_instruction} "
@@ -10661,20 +10710,11 @@ def _use_grounded_answer_generator(
     # claim about the future partner.
     if _marriage_specialist_question_kind(question) is not None:
         return False
-    # Stream, course, and competitive-exam comparisons are complete
-    # deterministic decision contracts.  A general writer previously replaced
-    # their named options with the same generic revision paragraph, so retain
-    # every option and its boundary exactly as routed here.
-    if _is_education_choice_or_exam_decision(question) or _is_education_progress_question(question):
-        return False
-    # Operating-business specialists and local Muhurat guidance are already
-    # complete deterministic answers. A general prose writer previously
-    # shortened or replaced them, losing the requested choice or turning a
-    # Muhurat request into an unrelated career window.
-    if (
-        _business_operating_specialist_reply(question, "English") is not None
-        or _muhurat_finder_guidance(question, "English") is not None
-    ):
+    # Local Muhurat guidance is an exact city/date calculation workflow, not
+    # an open-ended consultation. Keep it deterministic; ordinary education
+    # and business decisions now use the clause-validated writer and retain
+    # their deterministic response only as the recovery fallback.
+    if _muhurat_finder_guidance(question, "English") is not None:
         return False
     if (
         _needs_medical_boundary(question)
@@ -10790,7 +10830,9 @@ def _core_generation_context(user_context: dict[str, Any]) -> dict[str, Any]:
         "normalised_question_for_understanding": user_context.get(
             "normalised_question_for_understanding", "",
         ),
-        "response_language": user_context.get("response_language", "English"),
+        "response_language": _consultation_response_language(
+            str(user_context.get("question") or ""),
+        ),
         "calculated_chart_facts": user_context.get("calculated_chart_facts", {}),
         "grounded_answer_contract": user_context.get("grounded_answer_contract", {}),
         "core_consultation_writer_brief": _core_consultation_writer_brief(user_context),
@@ -10916,7 +10958,7 @@ def _fit_messages_to_context(
     blueprint = user_context.get("answer_blueprint")
     core_consultation = isinstance(blueprint, dict) and (
         blueprint.get("generation_mode") == "grounded_consultation"
-        and blueprint.get("gemini_style_core_domain") in {"marriage", "business", "education"}
+        and blueprint.get("gemini_style_core_domain") in {"marriage", "business", "education", "career"}
     )
     prompt_limit, _ = _context_budget(settings, core_consultation=core_consultation)
     generation_context = _core_generation_context(user_context) if core_consultation else user_context
@@ -11118,7 +11160,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     )
     grounded_answer_contract = _grounded_answer_contract(
         understanding_question,
-        response_language,
+        _consultation_response_language(understanding_question),
         semantic_plan,
         intent_analysis,
     )
@@ -12403,6 +12445,8 @@ def _answer_validation_issues(
         issues.append("empty_or_too_short")
     if response_language.startswith("Hindi") and not _contains_devanagari(body):
         issues.append("wrong_language_hindi")
+    if response_language.startswith("Hinglish") and _contains_devanagari(body):
+        issues.append("wrong_language_hinglish")
     if response_language == "English" and _contains_devanagari(body):
         issues.append("wrong_language_english")
 
@@ -12485,7 +12529,7 @@ def _answer_validation_issues(
                 "हाँ", "हां", "संभावना", "मध्यम संभावना", "अभी स्पष्ट", "अनुकूल संभावना", "सावधानी",
             )
             english_verdicts = (
-                "yes", "no,", "there is", "the possibility", "it looks", "at present", "the chart does not",
+                "yes", "no,", "haan", "nahi", "there is", "the possibility", "it looks", "at present", "the chart does not",
             )
             expected_openings = hindi_verdicts if response_language.startswith("Hindi") else english_verdicts
             if not opening.startswith(expected_openings):
@@ -12579,7 +12623,7 @@ async def _answer_from_prepared_chat(
     chart prompt merely to inspect its contract.
     """
     used_fallback = False
-    response_language = _response_language(request.question)
+    response_language = _consultation_response_language(request.question)
     model_generated = not bool(direct_answer)
     if direct_answer:
         answer = direct_answer
@@ -12595,13 +12639,13 @@ async def _answer_from_prepared_chat(
         answer = _guaranteed_chat_fallback(
             fallback_answer,
             request.question,
-            should_reply_in_hindi(request.question),
+            response_language.startswith("Hindi"),
         )
         used_fallback = True
         model_generated = False
-    if should_reply_in_hindi(request.question):
+    if response_language.startswith("Hindi"):
         answer = _normalise_hindi_reply(answer)
-    elif _contains_devanagari(answer):
+    elif response_language == "English" and _contains_devanagari(answer):
         try:
             retry = await _english_only_retry(messages, settings)
         except HTTPException:
@@ -12662,7 +12706,7 @@ async def _answer_from_prepared_chat(
                     _guaranteed_chat_fallback(
                         fallback_answer,
                         request.question,
-                        should_reply_in_hindi(request.question),
+                        response_language.startswith("Hindi"),
                     ),
                     calculation_summary,
                     bool(timing_addendum),
@@ -12678,9 +12722,9 @@ async def _answer_from_prepared_chat(
         answer = _guaranteed_chat_fallback(
             fallback_answer,
             request.question,
-            should_reply_in_hindi(request.question),
+            response_language.startswith("Hindi"),
         )
-        if should_reply_in_hindi(request.question):
+        if response_language.startswith("Hindi"):
             answer = _normalise_hindi_reply(answer)
         answer = _format_consultation_reply(answer, calculation_summary, bool(timing_addendum), request.question)
         answer = _with_timing_addendum(answer, timing_addendum, request.question)
@@ -12702,6 +12746,7 @@ async def stream_astro_answer(
     direct_answer: str = "",
     fallback_answer: str = "",
     question: str = "",
+    response_language: str = "",
 ) -> AsyncIterator[str]:
     """Forward vLLM's OpenAI stream as small browser-safe Server-Sent Events."""
     fallback_answer = _guaranteed_chat_fallback(fallback_answer, question, normalize_hindi)
@@ -12790,10 +12835,10 @@ async def stream_astro_answer(
         yield _sse({"replace": _with_timing_addendum(fallback, timing_addendum, question)})
         yield _sse({"done": True, "sources": [], "rag_used": False, "fallback_used": True})
         return
-    response_language = (
+    response_language = response_language or (
         "Hindi (Devanagari only)" if normalize_hindi else
         "English" if require_english else
-        _response_language(question)
+        _consultation_response_language(question)
     )
     candidate = cleaned_answer
     if normalize_hindi:
