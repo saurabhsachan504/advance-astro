@@ -1,9 +1,3 @@
-const HINGLISH_MARKERS = new Set([
-  "aaj", "abhi", "acha", "achha", "aapka", "apka", "aur", "batao", "bataiye", "hai", "hain", "hoga", "hogi",
-  "kya", "ka", "ki", "ke", "kab", "kaise", "kyu", "kyun", "mera", "meri", "mere", "mujhe",
-  "shadi", "shaadi", "swabhav", "vivah",
-]);
-
 const HINDI_WORDS: Record<string, string> = {
   aries: "मेष", taurus: "वृषभ", gemini: "मिथुन", cancer: "कर्क", leo: "सिंह", virgo: "कन्या", libra: "तुला", scorpio: "वृश्चिक", sagittarius: "धनु", capricorn: "मकर", aquarius: "कुंभ", pisces: "मीन",
   sun: "सूर्य", moon: "चंद्र", mars: "मंगल", mercury: "बुध", jupiter: "गुरु", venus: "शुक्र", saturn: "शनि", rahu: "राहु", ketu: "केतु",
@@ -22,8 +16,12 @@ const LETTER_NAMES: Record<string, string> = {
 };
 
 export function shouldUseHindiReply(question: string): boolean {
-  if (/[\u0900-\u097f]/.test(question)) return true;
-  return question.toLowerCase().match(/[a-z]+/g)?.some((word) => HINGLISH_MARKERS.has(word)) || false;
+  // Roman Hinglish is already a readable visitor language. Treating it as
+  // Devanagari Hindi here used to spell every generated Latin word letter by
+  // letter (for example, "Science" became "एससीआईईएनसीई"). Only a question
+  // that the visitor actually writes in Devanagari should use the UI's
+  // Devanagari-only display normalizer.
+  return /[\u0900-\u097f]/.test(question);
 }
 
 export function normaliseHindiChatReply(text: string): string {
