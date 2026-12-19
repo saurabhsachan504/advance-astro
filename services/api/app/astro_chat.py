@@ -6368,7 +6368,11 @@ def _muhurat_event_from_text(question: str) -> str | None:
         return "vehicle_purchase"
     if is_selection and any(term in text for term in ("property purchase", "property kharid", "संपत्ति खरीद", "प्रॉपर्टी खरीद", "property", "flat", "land", "home", "ghar", "संपत्ति", "प्रॉपर्टी", "घर")):
         return "property_purchase"
-    if is_selection and any(term in text for term in ("business launch", "business start", "व्यवसाय शुरू", "बिजनेस शुरू", "business", "startup", "व्यवसाय", "बिजनेस")):
+    if is_selection and any(term in text for term in (
+        "business launch", "business start", "office inauguration", "office opening", "office launch",
+        "व्यवसाय शुरू", "बिजनेस शुरू", "कार्यालय-उद्घाटन", "कार्यालय उद्घाटन",
+        "business", "startup", "office", "व्यवसाय", "बिजनेस",
+    )):
         return "business_launch"
     if any(term in text for term in ("naming ceremony", "naamkaran", "नामकरण")) or (is_selection and "naming" in text):
         return "naming_ceremony"
@@ -6490,6 +6494,29 @@ def _pending_muhurat_language(history: list[Any]) -> str | None:
         assistant_text = content.casefold()
         if "local muhurat" in assistant_text or "local panchang" in assistant_text or "स्थानीय मुहूर्त" in content or "स्थानीय पंचांग" in content:
             return "Hindi (Hinglish)" if _contains_devanagari(content) else "English"
+    return None
+
+
+def _muhurat_reuses_prior_range(question: str) -> bool:
+    """Recognise a compact follow-up that explicitly carries prior inputs forward."""
+    text = question.casefold()
+    return any(marker in text for marker in (
+        "same range", "that range", "previous range", "same dates", "those dates",
+        "isi range", "usi range", "is range", "us range", "isi date", "usi date",
+        "इसी रेंज", "उसी रेंज", "इसी तारीख", "उसी तारीख",
+    ))
+
+
+def _muhurat_prior_location_and_dates(history: list[Any]) -> tuple[str, tuple[date, date]] | None:
+    """Return the latest visitor-supplied city/date pair for an explicit reuse follow-up."""
+    for item in reversed(history):
+        if _history_message_value(item, "role") != "user":
+            continue
+        content = _history_message_value(item, "content")
+        dates = _muhurat_dates_from_message(content)
+        location_query = _muhurat_location_query(content)
+        if dates is not None and location_query is not None:
+            return location_query, dates
     return None
 
 
@@ -6718,8 +6745,9 @@ async def _muhurat_followup_reply(
     Muhurat event. Ordinary city/date questions must keep their normal chart
     conversation flow.
     """
-    event = _pending_muhurat_event(request.question, history)
-    if event is None or _muhurat_event_from_text(request.question):
+    current_event = _muhurat_event_from_text(request.question)
+    event = current_event or _pending_muhurat_event(request.question, history)
+    if event is None:
         return None
     # A compact follow-up such as "Kanpur, 16-12-2026" has no language
     # markers of its own. Preserve the language of *this* Muhurat event
@@ -6728,6 +6756,16 @@ async def _muhurat_followup_reply(
     reply_language = _pending_muhurat_language(history) or response_language
     dates = _muhurat_dates_from_message(request.question)
     location_query = _muhurat_location_query(request.question)
+    reuses_prior_range = _muhurat_reuses_prior_range(request.question)
+    if dates is None and reuses_prior_range:
+        prior_inputs = _muhurat_prior_location_and_dates(history)
+        if prior_inputs is not None:
+            location_query, dates = prior_inputs
+    # An explicit new event normally starts a fresh Muhurat request and must
+    # supply city/date inputs.  Only wording such as "isi range" is allowed
+    # to reuse the last confirmed visitor-provided location and date range.
+    if current_event and not reuses_prior_range:
+        return None
     if dates is None or location_query is None:
         return None
     try:

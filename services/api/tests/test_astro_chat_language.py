@@ -413,6 +413,41 @@ def test_muhurat_followup_recovers_event_from_the_server_location_prompt():
     assert astro_chat._pending_muhurat_event(question, history) == "business_launch"
 
 
+def test_muhurat_followup_reuses_the_latest_city_and_range_for_a_new_business_event(monkeypatch):
+    captured = {}
+
+    async def fake_search_locations(query):
+        assert query == "Lucknow"
+        return [{"label": "LUCKNOW, UTTAR PRADESH, INDIA", "latitude": 26.8467, "longitude": 80.9462, "timezone": "Asia/Kolkata"}]
+
+    def fake_muhurat(plan_request):
+        captured["event"] = plan_request.event
+        captured["start"] = plan_request.date.isoformat()
+        captured["end"] = plan_request.end_date.isoformat()
+        return {
+            "event_label": "Business launch / office opening",
+            "windows": [{"start": "2027-01-15T09:36:00+05:30", "end": "2027-01-15T10:56:00+05:30", "choghadiya": "Amrit"}],
+        }
+
+    monkeypatch.setattr(astro_chat, "search_locations", fake_search_locations)
+    monkeypatch.setattr(astro_chat, "muhurat", fake_muhurat)
+    request = AstroChatRequest(
+        birth_datetime=datetime(1995, 8, 15, 10, 30), timezone="Asia/Kolkata", latitude=28.6139, longitude=77.2090,
+        question="Office inauguration ke liye bhi isi range mein muhurat batao",
+        history=[
+            {"role": "user", "content": "Naya business launch karne ke liye kaunsa mahina aur din sabse shubh rahega?"},
+            {"role": "assistant", "content": "Please send the city and a date range."},
+            {"role": "user", "content": "Lucknow, 5\u201315 January 2027"},
+            {"role": "assistant", "content": "A calculated local Panchang business-launch reply."},
+        ],
+    )
+
+    answer = asyncio.run(_muhurat_followup_reply(request, "Hindi (Hinglish)", request.history))
+
+    assert captured == {"event": "business_launch", "start": "2027-01-05", "end": "2027-01-15"}
+    assert answer is not None and "15 जनवरी 2027" in answer
+
+
 def test_muhurat_chat_ranking_prefers_event_specific_score_before_choghadiya():
     selected = _best_muhurat_window([
         {"start": "2026-12-16T10:24:00+05:30", "end": "2026-12-16T11:48:00+05:30", "choghadiya": "Amrit", "event_score": 0},
