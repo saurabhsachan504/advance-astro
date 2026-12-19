@@ -6261,7 +6261,19 @@ def _muhurat_finder_guidance(question: str, response_language: str) -> str | Non
         "shubh tithi", "shubh muhurat", "शुभ मुहूर्त", "शुभ तारीख", "शुभ समय", "मुहूर्त",
     )
     inherently_muhurat_events = ("गृह प्रवेश", "griha pravesh", "housewarming", "naming ceremony", "naamkaran")
-    if not any(term in text for term in selection_terms) and not any(term in text for term in inherently_muhurat_events):
+    # Visitors commonly say “which month/day is most shubh for a business
+    # launch” without using the literal word Muhurat. It is still a local
+    # Panchang selection request, not a generic career-timing question.
+    business_launch_date_selection = (
+        _is_business_primary_question(question)
+        and any(term in text for term in ("shubh", "auspicious"))
+        and any(term in text for term in ("month", "mahina", "mahine", "day", "din", "date", "tareekh"))
+    )
+    if (
+        not any(term in text for term in selection_terms)
+        and not any(term in text for term in inherently_muhurat_events)
+        and not business_launch_date_selection
+    ):
         return None
     business_event = _is_business_primary_question(question)
     if response_language == "English":
@@ -9940,6 +9952,15 @@ def _use_grounded_answer_generator(
     # not replace it with a generic relationship paragraph or an invented
     # claim about the future partner.
     if _marriage_specialist_question_kind(question) is not None:
+        return False
+    # Operating-business specialists and local Muhurat guidance are already
+    # complete deterministic answers. A general prose writer previously
+    # shortened or replaced them, losing the requested choice or turning a
+    # Muhurat request into an unrelated career window.
+    if (
+        _business_operating_specialist_reply(question, "English") is not None
+        or _muhurat_finder_guidance(question, "English") is not None
+    ):
         return False
     if (
         _needs_medical_boundary(question)

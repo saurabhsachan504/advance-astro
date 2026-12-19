@@ -375,9 +375,14 @@ def test_core_validator_keeps_business_and_education_clauses_visible():
 def test_muhurat_question_requests_location_and_date_range_in_both_languages():
     hindi = _muhurat_finder_guidance("Griha pravesh ka shubh muhurat bataye", "Hindi (Hinglish)")
     english = _muhurat_finder_guidance("Please find an auspicious date for a vehicle purchase", "English")
+    business_launch = _muhurat_finder_guidance(
+        "Naya business launch karne ke liye kaunsa mahina aur din sabse shubh rahega?",
+        "Hindi (Hinglish)",
+    )
 
     assert hindi is not None and "शहर/स्थान" in hindi and "31 दिन" in hindi
     assert english is not None and "city or location" in english and "date range" in english
+    assert business_launch is not None and "31" in business_launch
     assert _muhurat_finder_guidance("Meri shaadi kab hogi?", "Hindi (Hinglish)") is None
 
 
