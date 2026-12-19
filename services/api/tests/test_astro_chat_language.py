@@ -394,6 +394,7 @@ def test_muhurat_event_detection_covers_each_supported_chat_event():
     assert _muhurat_event_from_text("Business launch ke liye muhurat") == "business_launch"
     assert _muhurat_event_from_text("Yatra ka shubh muhurat") == "travel"
     assert _muhurat_event_from_text("Naming ceremony ke liye auspicious date") == "naming_ceremony"
+    assert astro_chat._MUHURAT_EVENT_LABELS_HI["business_launch"] == "व्यवसाय शुरू करने"
 
 
 def test_muhurat_followup_accepts_indian_and_iso_date_ranges():

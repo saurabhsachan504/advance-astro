@@ -6320,7 +6320,9 @@ _MUHURAT_EVENT_LABELS_HI = {
     "griha_pravesh": "गृह-प्रवेश",
     "property_purchase": "संपत्ति खरीद",
     "vehicle_purchase": "वाहन खरीद",
-    "business_launch": "व्यवसाय शुरू करना",
+    # This label is followed by ``के लिए`` in the calculated reply, so use
+    # the infinitive form rather than the grammatically awkward ``शुरू करना``.
+    "business_launch": "व्यवसाय शुरू करने",
     "travel": "यात्रा",
     "naming_ceremony": "नामकरण समारोह",
 }
