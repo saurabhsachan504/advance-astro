@@ -3993,6 +3993,50 @@ def test_education_named_options_are_ranked_from_calculated_chart_facts_when_ava
     assert "शुक्र की महादशा और राहु की अंतरदशा" in reply
 
 
+def test_board_exam_progress_routes_keep_each_requested_concern_visible():
+    marks = "Is saal mere 10th/12th board exams mein kitne achhe marks aa sakte hain?"
+    semester = "Mera aane wala semester result kaisa rahega?"
+    backlog = "Meri backlog ya supplementary kab tak clear hogi?"
+    focus = "Padha hua jaldi bhool jata hoon, kya Budh ya koi aur grah kamzor hai?"
+    admission = "Kya is saal mujhe apni pasand ke college mein admission mil jayega?"
+    visa = "Abroad study ke liye mera student visa kab tak lag sakta hai?"
+    drop_year = "Mujhe graduation ke baad drop year lena chahiye ya seedha admission le lena chahiye?"
+    research = "Kya meri kundli mein PhD ya higher research tak padhne ka yog hai?"
+    relocation = "Padhai ke liye ghar se door doosre shehar jana zyada lucky rahega ya hometown mein rehna?"
+
+    for question in (marks, semester, backlog, focus, admission, visa, drop_year, research, relocation):
+        assert astro_chat._is_education_progress_question(question)
+        assert not astro_chat._use_grounded_answer_generator(
+            SimpleNamespace(grounded_answer_generator_enabled=True), question, "direct answer", {},
+        )
+
+    marks_reply = astro_chat._education_subject_reply(marks, "English")
+    semester_reply = astro_chat._education_subject_reply(semester, "English")
+    backlog_reply = astro_chat._education_subject_reply(backlog, "English")
+    focus_reply = astro_chat._education_subject_reply(focus, "English")
+    admission_reply = astro_chat._education_subject_reply(admission, "English")
+    visa_reply = astro_chat._education_subject_reply(visa, "English")
+    drop_reply = astro_chat._education_subject_reply(drop_year, "English")
+    research_reply = astro_chat._education_subject_reply(research, "English")
+    relocation_reply = astro_chat._education_subject_reply(relocation, "English")
+
+    assert marks_reply is not None and "exact" in marks_reply and "guarantee" in marks_reply
+    assert semester_reply is not None and "exact" in semester_reply
+    assert backlog_reply is not None and "backlog" in backlog_reply and "supplementary" in backlog_reply
+    assert focus_reply is not None and "not proof" in focus_reply and "qualified health professional" in focus_reply
+    assert admission_reply is not None and "cannot confirm admission" in admission_reply and "backup college" in admission_reply
+    assert visa_reply is not None and "student-visa" in visa_reply and "guarantee approval" in visa_reply
+    assert drop_reply is not None and "drop year" in drop_reply and "direct admission" in drop_reply
+    assert research_reply is not None and "PhD" in research_reply and "funding" in research_reply
+    assert relocation_reply is not None and "another city" in relocation_reply and "away from home" in relocation_reply
+
+    rendered_marks = astro_chat._format_consultation_reply(
+        "उत्तर: बोर्ड में कितने अंक आएंगे, यह निश्चित नहीं है। अभ्यास-पत्र और उत्तर-लेखन की साप्ताहिक समीक्षा करें।",
+        question=marks,
+    )
+    assert "अभ्यास-पत्र" in rendered_marks
+
+
 def test_business_suite_tradeoffs_keep_business_intent_before_generic_finance_or_property():
     sector = "क्या मेडिकल स्टोर, फार्मा या स्वास्थ्य सेवा से जुड़ा व्यापार मेरे लिए लाभकारी होगा?"
     foreign_sequence = "Kya pehle videsh mein job karke network aur capital banana mere Indian business ke liye zyada sahi rahega?"

@@ -3640,10 +3640,10 @@ def _is_education_first_question(question: str) -> bool:
         "science, commerce", "commerce, or arts", "academic potential", "study abroad", "foreign university",
         "online course", "online learning", "skill development", "upskill", "upskilling",
         "internship", "portfolio", "training", "diploma", "graduation", "semester", "marks", "grades", "natural strength",
-        "topper", "gold medal", "practical", "viva", "padhai", "padhna", "padhne", "pariksha",
+        "topper", "gold medal", "practical", "viva", "padhai", "padhna", "padhne", "padha hua", "padhai mein", "padhne mein", "padhte", "pariksha",
         "question paper", "question-paper", "exam paper", "examination", "examination hall",
         "पढ़ाई", "शिक्षा", "परीक्षा", "प्रवेश", "आवेदन", "छात्रवृत्ति", "विषय", "डिग्री",
-        "कॉलेज", "विश्वविद्यालय", "उच्च शिक्षा", "स्नातकोत्तर", "एकाग्रता", "स्मरण", "पाठ्यक्रम",
+        "कॉलेज", "विश्वविद्यालय", "उच्च शिक्षा", "स्नातकोत्तर", "एकाग्रता", "स्मरण", "पढ़ा हुआ", "पाठ्यक्रम",
     )
     if any(_question_keyword_matches(text, marker) for marker in academic_context):
         return True
@@ -3772,6 +3772,125 @@ def _education_technical_layer_reply(question: str, response_language: str) -> s
             "The current Gochar/transit is a supporting layer for examination, admission, and study timing when read with the active dasha; it cannot by itself guarantee selection or results."
         )
     return " ".join(parts)
+
+
+def _is_education_progress_question(question: str) -> bool:
+    """Identify board, result, admission, study-break, and foreign-study progress questions.
+
+    These are not course-selection questions.  They need a complete answer to
+    the visitor's practical concern, with a clear boundary around marks,
+    admission, visas, and health rather than a generic examination template.
+    """
+    if not _is_education_first_question(question):
+        return False
+    text = _normalise_question_for_understanding(question).casefold()
+    markers = (
+        "board", "10th", "12th", "marks", "mark", "semester", "result", "pass",
+        "backlog", "supplementary", "reappear", "degree", "delay", "break", "gap", "drop year",
+        "mann nahi", "motivation", "focus", "concentration", "memory", "forget", "bhool",
+        "stress", "anxiety", "panic", "blank", "exam hall", "question paper",
+        "admission", "college seat", "student visa", "study visa", "visa", "phd", "higher research",
+        "research", "scholarship", "education loan", "doosre shehar", "second city", "hometown",
+        "घर से दूर", "बोर्ड", "अंक", "सेमेस्टर", "परिणाम", "पास", "बैकलॉग", "सप्लीमेंट्री",
+        "डिग्री", "देरी", "ब्रेक", "ड्रॉप", "मन नहीं", "एकाग्रता", "याद", "भूल", "तनाव",
+        "प्रवेश", "वीज़ा", "वीसा", "पीएचडी", "छात्रवृत्ति", "ऋण", "दूसरे शहर", "घर से दूर",
+    )
+    return any(_question_keyword_matches(text, marker) for marker in markers)
+
+
+def _education_progress_reply(question: str, response_language: str) -> str | None:
+    """Return complete, safe replies for high-frequency education progress questions.
+
+    The calculated chart facts and any validated timing window are appended by
+    the normal response pipeline.  This function deliberately does not invent
+    grades, admissions, medical causes, or visa outcomes from prose rules.
+    """
+    if not _is_education_progress_question(question):
+        return None
+    text = _normalise_question_for_understanding(question).casefold()
+    hindi = response_language.startswith("Hindi")
+
+    def has(*markers: str) -> bool:
+        return any(_question_keyword_matches(text, marker) for marker in markers)
+
+    has_abroad = has("foreign", "abroad", "overseas", "videsh", "विदेश")
+    has_visa = has("student visa", "study visa", "visa", "वीज़ा", "वीसा")
+    has_admission = has("admission", "college seat", "apply", "application", "प्रवेश", "आवेदन")
+    has_stress = has(
+        "mann nahi", "motivation", "focus", "concentration", "memory", "forget", "bhool",
+        "stress", "anxiety", "panic", "blank", "exam hall", "question paper",
+        "मन नहीं", "एकाग्रता", "याद", "भूल", "तनाव", "घबराहट",
+    )
+    has_break = has(
+        "backlog", "supplementary", "reappear", "degree", "delay", "break", "gap", "drop year",
+        "बैकलॉग", "सप्लीमेंट्री", "डिग्री", "देरी", "ब्रेक", "ड्रॉप",
+    )
+    has_result = has("board", "10th", "12th", "marks", "mark", "semester", "result", "pass", "बोर्ड", "अंक", "सेमेस्टर", "परिणाम", "पास")
+    has_research = has("phd", "higher research", "research", "पीएचडी", "शोध")
+    has_loan_or_scholarship = has("education loan", "loan", "scholarship", "ऋण", "कर्ज", "छात्रवृत्ति")
+    has_relocation = has("doosre shehar", "second city", "hometown", "ghar se door", "दूसरे शहर", "घर से दूर")
+
+    if has_visa:
+        return (
+            "उत्तर: छात्र वीज़ा लगने की निश्चित तारीख या मंजूरी केवल कुंडली से नहीं बताई जा सकती। प्रवेश-पत्र, वित्तीय प्रमाण, भाषा/परीक्षा-स्कोर, दस्तावेज़ और उस देश के वर्तमान नियम पहले पूरे रखें; गणना की अनुकूल अवधि को आवेदन और दस्तावेज़-तैयारी के लिए सहायक संकेत की तरह लें, मंजूरी की गारंटी की तरह नहीं।"
+            if hindi else
+            "A chart cannot reliably give an exact student-visa date or guarantee approval. Secure the admission offer, financial proof, language or test scores, documents, and current country rules first; treat any calculated favourable period as support for applying and preparing documents, not as a promise of approval."
+        )
+    if has_abroad:
+        return (
+            "उत्तर: विदेश में पढ़ाई का विकल्प तभी मजबूत बनता है जब पाठ्यक्रम, प्रवेश-तैयारी, कुल खर्च, छात्रवृत्ति/ऋण और रहने की व्यवस्था एक साथ व्यावहारिक हों। कुंडली के संकेत अवसर और तैयारी की दिशा बता सकते हैं, लेकिन प्रवेश, वीज़ा या बाद की नौकरी की गारंटी नहीं देते; पहले ऐसा कोर्स चुनें जिसका कौशल और करियर-रास्ता स्पष्ट हो।"
+            if hindi else
+            "Study abroad becomes a stronger option only when the course, admission preparation, total cost, scholarship or loan, and living plan are practical together. Chart factors can support opportunity and preparation, but cannot guarantee admission, a visa, or later employment; start with a course whose skills and career path are clear."
+        )
+    if has_admission:
+        return (
+            "उत्तर: पसंद के कॉलेज में प्रवेश की संभावना को केवल कुंडली से निश्चित नहीं कहा जा सकता। आवेदन-समयसीमा, पात्रता, प्रवेश-परीक्षा/अंक, दस्तावेज़ और एक सुरक्षित बैकअप कॉलेज पहले तैयार रखें; गणना की अनुकूल अवधि में आवेदन, सुधार और फॉलो-अप को प्राथमिकता दें।"
+            if hindi else
+            "A chart cannot confirm admission to a preferred college. Prioritise the application deadline, eligibility, entrance score or marks, documents, and a safe backup college; use any calculated supportive period for applying, improving, and following up."
+        )
+    if has_loan_or_scholarship:
+        return (
+            "उत्तर: छात्रवृत्ति या शिक्षा-ऋण से पढ़ाई बिना रुकावट पूरी होगी, यह केवल कुंडली से तय नहीं किया जा सकता। फीस, ब्याज, रहने का खर्च, छात्रवृत्ति की शर्तें और कम-से-कम 6 महीने का व्यावहारिक बजट साथ में देखें; ऋण तभी लें जब पुनर्भुगतान की योजना स्पष्ट हो।"
+            if hindi else
+            "A chart cannot decide that a scholarship or education loan will let study finish without interruption. Compare fees, interest, living costs, scholarship conditions, and a practical six-month budget; take debt only when the repayment plan is clear."
+        )
+    if has_relocation:
+        return (
+            "उत्तर: पढ़ाई के लिए दूसरे शहर जाना तभी बेहतर है जब वहाँ का कोर्स, शिक्षक/संसाधन, सुरक्षित रहने की व्यवस्था और कुल खर्च वास्तव में बेहतर हों। केवल ‘लकी’ होने के आधार पर घर से दूर न जाएँ; दोनों विकल्पों के विषय, अंक-सुधार, बजट और मानसिक सहारा की तुलना करके निर्णय लें।"
+            if hindi else
+            "Moving to another city for study is better only when the course, teachers or resources, safe housing, and total cost are genuinely stronger there. Do not move away from home just because it sounds lucky; compare academics, score improvement, budget, and emotional support in both options before deciding."
+        )
+    if has_research:
+        return (
+            "उत्तर: पीएचडी या उच्च शोध का मार्ग तब अधिक उपयुक्त है जब आपको विषय में गहरी जिज्ञासा, लेखन/पढ़ने की क्षमता, मार्गदर्शक और लंबी अवधि की वित्तीय योजना मिलती हो। कुंडली इस रुचि और अनुशासन को सहायक रूप से दिखा सकती है, पर शोध-प्रवेश या डिग्री पूरी होने की गारंटी नहीं; पहले विषय, प्रवेश-मानदंड और फंडिंग की स्पष्ट सूची बनाएं।"
+            if hindi else
+            "A PhD or higher-research path is more suitable when you have genuine subject curiosity, reading and writing stamina, a supervisor path, and a long-term financial plan. A chart may support that interest and discipline, but cannot guarantee research admission or completion; first make a clear list of the subject, entry requirements, and funding."
+        )
+    if has_break:
+        if has("drop year", "drop", "ड्रॉप"):
+            return (
+                "उत्तर: ड्रॉप ईयर तभी लें जब आपके लक्ष्य, पिछले अंक का अंतर, अगले प्रयास की नई रणनीति और पूरे वर्ष का वित्तीय/मानसिक सहारा स्पष्ट हो। यदि वर्तमान कॉलेज या पाठ्यक्रम में आगे बढ़ते हुए अंक और कौशल सुधार सकते हैं, तो सीधा प्रवेश या जारी पढ़ाई अधिक सुरक्षित विकल्प हो सकती है; ब्रेक को केवल असफलता की प्रतिक्रिया में न चुनें।"
+                if hindi else
+                "Take a drop year only when the target, score gap, a new attempt strategy, and financial and emotional support for the full year are clear. If you can improve marks and skills while continuing in the current college or course, direct admission or continuing study may be safer; do not choose a break only as a reaction to disappointment."
+            )
+        return (
+            "उत्तर: बैकलॉग, सप्लीमेंट्री या डिग्री में देरी को अंतिम असफलता न मानें। जिन विषयों में कमी है उन्हें अलग सूची में रखकर साप्ताहिक पुनरावृत्ति, पिछले प्रश्न-पत्र, शिक्षक की सहायता और अगली परीक्षा की समयसीमा के साथ योजना बनाएं; इससे देरी घटाने की वास्तविक संभावना बढ़ती है।"
+            if hindi else
+            "Do not treat a backlog, supplementary paper, or degree delay as final failure. Make a separate list of weak subjects and use weekly revision, past papers, teacher support, and the next exam deadline to plan them; that creates a real chance of reducing the delay."
+        )
+    if has_stress:
+        return (
+            "उत्तर: मन न लगना, भूलना, डर या परीक्षा में खाली लगना किसी एक ग्रह की ‘कमजोरी’ का निश्चित प्रमाण नहीं है। 45–60 मिनट के छोटे अध्ययन-खंड, सक्रिय पुनरावृत्ति, पर्याप्त नींद और साप्ताहिक मॉक-टेस्ट से शुरुआत करें; यदि घबराहट, उदासी या नींद की समस्या लगातार बनी रहे, तो शिक्षक, काउंसलर या योग्य स्वास्थ्य-विशेषज्ञ से सहायता लें।"
+            if hindi else
+            "Low motivation, forgetting, fear, or going blank in an exam is not proof that one planet is weak. Start with 45–60 minute study blocks, active recall, adequate sleep, and weekly mock tests; if panic, low mood, or sleep problems persist, seek support from a teacher, counsellor, or qualified health professional."
+        )
+    if has_result:
+        return (
+            "उत्तर: बोर्ड, सेमेस्टर या परीक्षा में कितने अंक आएंगे और पास होना निश्चित है, यह कुंडली से भरोसेमंद रूप से नहीं बताया जा सकता। अच्छे परिणाम की संभावना बढ़ाने के लिए पिछले 3–5 अभ्यास-पत्रों का औसत, कमजोर अध्याय, उत्तर-लेखन और परीक्षा-समय प्रबंधन को हर सप्ताह मापें; कुंडली के संकेत तैयारी के अनुशासन के सहायक हो सकते हैं, अंक की गारंटी नहीं।"
+            if hindi else
+            "A chart cannot reliably state an exact board, semester, or exam score, or guarantee a pass. Improve the chance of a good result by measuring the average of your last 3–5 mocks, weak chapters, answer writing, and exam-time management every week; chart factors may support preparation discipline, not guarantee marks."
+        )
+    return None
 
 
 def _education_remedy_boundary_reply(question: str, response_language: str) -> str | None:
@@ -4134,6 +4253,13 @@ def _education_subject_reply(
     has_foreign_adjustment = has_abroad and any(_question_keyword_matches(text, marker) for marker in (
         "homesick", "homesickness", "adjustment", "settling in", "settle abroad", "घर की याद", "समायोजन",
     ))
+
+    # Board/result, admission, and progress questions need their own complete
+    # answer before the broad ``marks``/``exam`` choice matcher can mistake
+    # them for a competitive-exam comparison.
+    progress_reply = _education_progress_reply(question, response_language)
+    if progress_reply is not None:
+        return progress_reply
 
     choice_reply = _education_choice_or_exam_decision_reply(question, response_language, chart_context)
     if choice_reply is not None:
@@ -10028,6 +10154,7 @@ def _format_consultation_reply(
             or _is_future_partner_relationship_guidance_question(question)
             or _is_research_certificate_exam_choice(question)
             or _is_education_choice_or_exam_decision(question)
+            or _is_education_progress_question(question)
             or _is_friend_startup_transition_question(question)
             or _relationship_question_kind(question) is not None
         ):
@@ -10468,7 +10595,7 @@ def _use_grounded_answer_generator(
     # deterministic decision contracts.  A general writer previously replaced
     # their named options with the same generic revision paragraph, so retain
     # every option and its boundary exactly as routed here.
-    if _is_education_choice_or_exam_decision(question):
+    if _is_education_choice_or_exam_decision(question) or _is_education_progress_question(question):
         return False
     # Operating-business specialists and local Muhurat guidance are already
     # complete deterministic answers. A general prose writer previously
@@ -11363,6 +11490,17 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
             chart_context,
             response_language,
         )
+    # A study-visa answer may explain a favourable preparation phase, but an
+    # admission/exam window must never be silently relabelled as a visa-issue
+    # or approval date.  The specialist reply already gives the complete,
+    # document-and-rules based boundary for this high-stakes outcome.
+    if (
+        _is_education_progress_question(understanding_question)
+        and any(_question_keyword_matches(understanding_question.casefold(), marker) for marker in (
+            "student visa", "study visa", "visa", "वीज़ा", "वीसा",
+        ))
+    ):
+        timing_addendum = ""
     # A stream/course/exam comparison needs its named alternatives and a
     # cautious decision framework, not an unrelated generic study window.
     # Even wording such as "is baar NEET ya JEE" can look like timing to a
