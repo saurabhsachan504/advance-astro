@@ -3896,49 +3896,49 @@ def _education_choice_or_exam_decision_reply(question: str, response_language: s
         )
     if sum(has(marker) for marker in ("ca", "law", "llb", "mba")) >= 2:
         return (
-            "उत्तर: CA तब अधिक उपयुक्त है जब अकाउंट्स, ऑडिट, नियमों की बारीकी और लंबी परीक्षा-तैयारी आपकी ताकत हो; Law पढ़ना/लिखना, तर्क, नीति और क्लाइंट-आधारित काम के लिए बेहतर हो सकता है; MBA प्रबंधन, टीम/बिजनेस निर्णय और उद्योग-अनुभव से सबसे अधिक लाभ देता है। "
+            "उत्तर: सीए तब अधिक उपयुक्त है जब लेखांकन, लेखापरीक्षा, नियमों की बारीकी और लंबी परीक्षा-तैयारी आपकी ताकत हो; कानून पढ़ना/लिखना, तर्क, नीति और ग्राहक-आधारित काम के लिए बेहतर हो सकता है; एमबीए प्रबंधन, टीम या व्यवसाय के निर्णय और उद्योग-अनुभव से सबसे अधिक लाभ देता है। "
             "पहले उस विकल्प को रखें जिसमें आपकी वर्तमान क्षमता और काम करने की शैली सबसे स्पष्ट है, फिर फीस, परीक्षा-अवधि और करियर-रास्ते की तुलना करें। नीचे के सत्यापित कुंडली-संकेत केवल इस प्राथमिकता को refine करेंगे, चयन या सफलता की गारंटी नहीं देंगे।"
             if hindi else
             "CA fits best when accounts, audit, detailed rules, and a long exam cycle are strengths; Law can fit reading, writing, argument, policy, and client work; an MBA benefits most from management, team/business decisions, and industry exposure. Put first the path that clearly matches your current ability and working style, then compare cost, exam duration, and career route. The verified chart factors below can refine that priority, not guarantee selection or success."
         )
     if sum(has(marker) for marker in ("ssc", "banking", "bank", "railway", "rrb")) >= 2:
         return (
-            "उत्तर: जल्दी चयन के लिए तीनों की तैयारी एक साथ बराबर भार में न चलाएँ। Banking को प्राथमिक रखें यदि quantitative aptitude, reasoning, English और computer-based speed मजबूत है; SSC व्यापक aptitude, English और general awareness के लिए बेहतर fit हो सकता है; Railway को technical/trade eligibility, large-vacancy pattern या उसके syllabus से मजबूत मेल होने पर चुनें। "
-            "पिछले 3–5 mock scores, eligibility और अगले notification calendar के आधार पर एक primary exam चुनें और दूसरे को केवल overlap वाले syllabus तक सीमित रखें; कुंडली-संकेत तैयारी की शैली समझा सकते हैं, selection की गारंटी नहीं।"
+            "उत्तर: जल्दी चयन के लिए तीनों की तैयारी एक साथ बराबर भार में न चलाएँ। बैंकिंग को प्राथमिक रखें यदि संख्यात्मक योग्यता, तर्क, अंग्रेज़ी और कंप्यूटर-आधारित गति मजबूत है; एसएससी व्यापक योग्यता, अंग्रेज़ी और सामान्य ज्ञान के लिए बेहतर हो सकता है; रेलवे को तकनीकी या ट्रेड-पात्रता, रिक्ति-ढांचे या उसके पाठ्यक्रम से मजबूत मेल होने पर चुनें। "
+            "पिछले 3–5 अभ्यास-पत्रों के अंक, पात्रता और अगली अधिसूचना के आधार पर एक मुख्य परीक्षा चुनें और दूसरे को केवल समान पाठ्यक्रम तक सीमित रखें; कुंडली-संकेत तैयारी की शैली समझा सकते हैं, चयन की गारंटी नहीं।"
             if hindi else
             "For faster selection, do not run all three at equal intensity. Put Banking first when quantitative aptitude, reasoning, English, and computer-based speed are strong; SSC can fit broader aptitude, English, and general awareness; choose Railway when technical/trade eligibility, its vacancy pattern, or its syllabus fits you best. Use your last 3–5 mock scores, eligibility, and the next notification calendar to choose one primary exam and keep the other only to overlapping syllabus; chart factors can support preparation style, not guarantee selection."
         )
     if has("neet") and has("jee"):
         return (
-            "उत्तर: इस बार NEET या JEE clear होने की गारंटी केवल कुंडली से नहीं दी जा सकती, और दोनों को साथ रखने के बजाय एक मुख्य दिशा चुनना अधिक उपयोगी रहेगा। Biology, NCERT recall और medical career की स्पष्ट रुचि मजबूत हो तो NEET पर फोकस करें; Maths/Physics problem-solving और engineering branches की रुचि मजबूत हो तो JEE पर। "
-            "पिछले full-length mock का score-gap, syllabus completion और अगले 8–12 सप्ताह की daily capacity देखकर एक exam को primary बनाएं; सत्यापित कुंडली-संकेत उस अनुशासन और समय-प्रबंधन को सहारा दे सकते हैं।"
+            "उत्तर: इस बार नीट या जेईई उत्तीर्ण होने की गारंटी केवल कुंडली से नहीं दी जा सकती, और दोनों को साथ रखने के बजाय एक मुख्य दिशा चुनना अधिक उपयोगी रहेगा। जीवविज्ञान, एनसीईआरटी का स्मरण और चिकित्सा करियर की स्पष्ट रुचि मजबूत हो तो नीट पर ध्यान दें; गणित/भौतिकी में समस्या-समाधान और इंजीनियरिंग की शाखाओं में रुचि मजबूत हो तो जेईई पर। "
+            "पिछले पूर्ण अभ्यास-पत्र के अंक-अंतर, पाठ्यक्रम की पूर्णता और अगले 8–12 सप्ताह की दैनिक क्षमता देखकर एक परीक्षा को मुख्य बनाएं; सत्यापित कुंडली-संकेत उस अनुशासन और समय-प्रबंधन को सहारा दे सकते हैं।"
             if hindi else
             "A chart cannot guarantee that NEET or JEE will clear this attempt, and it is usually more useful to choose one main direction than split both equally. Focus on NEET when biology, NCERT recall, and a medical career are clear strengths; focus on JEE when mathematics/physics problem-solving and engineering branches fit better. Use the score gap in full-length mocks, syllabus completion, and your daily capacity for the next 8–12 weeks to make one exam primary; verified chart factors can support discipline and timing, not promise a result."
         )
     if has("upsc", "ias", "ips", "civil services", "administrative services"):
         return (
             "उत्तर: UPSC/IAS की तैयारी के लिए कुंडली को केवल अनुशासन, धैर्य और सार्वजनिक-सेवा की रुचि का सहायक संकेत मानें—उससे चयन का निश्चित योग घोषित नहीं किया जा सकता। "
-            "यदि आपकी reading stamina, answer-writing, current-affairs routine और 12–18 महीने की निरंतर तैयारी व्यवहारिक रूप से संभव है, तो UPSC को मुख्य लक्ष्य रखें; नहीं तो एक parallel नौकरी/backup exam तय करके चरणबद्ध तैयारी करें। Prelims mock, Mains writing और optional-subject performance को हर 8–10 सप्ताह में review करना अधिक विश्वसनीय दिशा देगा।"
+            "यदि आपकी पठन-क्षमता, उत्तर-लेखन, समसामयिक विषयों की दिनचर्या और 12–18 महीने की निरंतर तैयारी व्यवहारिक रूप से संभव है, तो यूपीएससी को मुख्य लक्ष्य रखें; नहीं तो एक समानांतर नौकरी या वैकल्पिक परीक्षा तय करके चरणबद्ध तैयारी करें। प्रारंभिक परीक्षा के अभ्यास-पत्र, मुख्य परीक्षा के लेखन और वैकल्पिक विषय के प्रदर्शन की हर 8–10 सप्ताह में समीक्षा करना अधिक विश्वसनीय दिशा देगा।"
             if hindi else
             "Treat a chart only as supporting context for discipline, patience, and public-service interest in UPSC/IAS preparation; it cannot declare a certain selection yoga. Make UPSC the main target only if reading stamina, answer writing, current-affairs routine, and 12–18 months of sustained preparation are practically possible; otherwise set a parallel job or backup exam and prepare in stages. Reviewing Prelims mocks, Mains writing, and optional-subject performance every 8–10 weeks will give a more reliable direction."
         )
     if has("parents", "parent", "family", "माता-पिता", "परिवार") and has("interest", "apni pasand", "own choice", "रुचि", "अपनी पसंद"):
         return (
             "उत्तर: अपनी रुचि वाला course प्राथमिक हो सकता है, बशर्ते उसमें आपकी क्षमता, प्रवेश-योग्यता और रोजगार-रास्ता स्पष्ट हो; केवल परिवार की अपेक्षा या केवल passion, किसी एक के आधार पर निर्णय न लें। "
-            "माता-पिता की budget, safety और career-stability वाली चिंता को लिखित विकल्पों, फीस और placement/next-step योजना से address करें। ऐसा मार्ग चुनें जिसमें आपकी रुचि बनी रहे और 12–24 महीने का व्यावहारिक plan भी हो।"
+            "माता-पिता की बजट, सुरक्षा और करियर-स्थिरता वाली चिंता को लिखित विकल्पों, फीस और आगे के नियोजन की योजना से स्पष्ट करें। ऐसा मार्ग चुनें जिसमें आपकी रुचि बनी रहे और 12–24 महीने की व्यावहारिक योजना भी हो।"
             if hindi else
             "Your own-interest course can be the first choice when ability, eligibility, and the employment route are clear; do not decide from family expectation alone or passion alone. Address a parent's budget, safety, and career-stability concerns with written options, costs, and a placement/next-step plan. Choose the path that preserves interest while also having a practical 12–24 month plan."
         )
     if has("attempt", "attempts", "cutoff", "cut off", "marks", "score", "प्रयास", "कटऑफ", "अंक"):
         return (
-            "उत्तर: कितने प्रयास लगेंगे या इस बार cutoff निश्चित रूप से clear होगा, यह कुंडली से विश्वसनीय रूप से तय नहीं किया जा सकता। "
-            "अगला प्रयास तभी रखें जब पिछले score से cutoff का अंतर, कमजोर sections और सुधारने की समय-सीमा साफ हो; हर 2–3 सप्ताह के mock trend से तय करें कि strategy काम कर रही है या नहीं। यदि gap लगातार बड़ा रहे, तो exam को छोड़ने के बजाय backup job/skill के साथ नया, समयबद्ध attempt plan बनाना अधिक संतुलित रहेगा।"
+            "उत्तर: कितने प्रयास लगेंगे या इस बार कटऑफ निश्चित रूप से पार होगा, यह कुंडली से विश्वसनीय रूप से तय नहीं किया जा सकता। "
+            "अगला प्रयास तभी रखें जब पिछले अंक से कटऑफ का अंतर, कमजोर खंड और सुधारने की समय-सीमा साफ हो; हर 2–3 सप्ताह के अभ्यास-रुझान से तय करें कि रणनीति काम कर रही है या नहीं। यदि अंतर लगातार बड़ा रहे, तो परीक्षा को छोड़ने के बजाय वैकल्पिक नौकरी या कौशल के साथ नया, समयबद्ध प्रयास-योजना बनाना अधिक संतुलित रहेगा।"
             if hindi else
             "A chart cannot reliably state the exact number of attempts or guarantee that this cutoff will clear. Continue the next attempt only when the gap from cutoff, weak sections, and a time-bound improvement plan are clear; use the mock trend every 2–3 weeks to see whether the strategy works. If the gap stays large, build a new time-bound attempt plan alongside a backup job or skill rather than treating it as an all-or-nothing choice."
         )
     return (
-        "उत्तर: course या field चुनते समय पहले अपनी strongest subjects, काम करने की शैली, प्रवेश-योग्यता और उस field के 3–5 साल के career route को मिलाकर देखें। "
-        "जिस विकल्प में रुचि के साथ लगातार marks/projects अच्छे रहें, वही पहली प्राथमिकता हो; बाकी विकल्पों को backup रखें। नीचे दिए गए सत्यापित कुंडली-संकेत इस choice को refine कर सकते हैं, लेकिन बिना वास्तविक aptitude evidence के कोई एक course ‘सबसे सही’ घोषित करना उचित नहीं होगा।"
+        "उत्तर: पाठ्यक्रम या क्षेत्र चुनते समय पहले अपने सबसे मजबूत विषय, काम करने की शैली, प्रवेश-योग्यता और उस क्षेत्र के 3–5 साल के करियर-मार्ग को मिलाकर देखें। "
+        "जिस विकल्प में रुचि के साथ लगातार अंक या परियोजनाएँ अच्छे रहें, उसी को पहली प्राथमिकता दें और बाकी विकल्पों को वैकल्पिक रखें। नीचे दिए गए सत्यापित कुंडली-संकेत इस चुनाव को परिष्कृत कर सकते हैं, लेकिन बिना वास्तविक योग्यता के प्रमाण के कोई एक पाठ्यक्रम ‘सबसे सही’ घोषित करना उचित नहीं होगा।"
         if hindi else
         "When choosing a course or field, first combine your strongest subjects, working style, eligibility, and the 3–5 year career route for that field. Make the option with both sustained interest and strong marks/projects the first priority, and keep the others as backups. The verified chart factors below can refine this choice, but it would not be responsible to declare one course the best without real aptitude evidence."
     )
