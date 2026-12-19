@@ -6467,14 +6467,19 @@ def _pending_muhurat_event(question: str, history: list[Any]) -> str | None:
         ))
         if not asks_local_muhurat:
             continue
-        if any(marker in assistant_text for marker in (
-            "office inauguration", "office-opening", "कार्यालय-उद्घाटन", "कार्यालय उद्घाटन",
-        )):
-            return "office_inauguration"
+        # The generic business prompt lists business launch, contracts, and
+        # office opening as examples.  Its primary marker must therefore win;
+        # otherwise a plain business-launch follow-up is incorrectly changed
+        # into an office-inauguration event merely because that example text
+        # appears in the preceding assistant turn.
         if any(marker in assistant_text for marker in (
             "business launch", "business contract", "व्यवसाय शुरू", "व्यावसायिक अनुबंध",
         )):
             return "business_launch"
+        if any(marker in assistant_text for marker in (
+            "office inauguration", "office-opening", "कार्यालय-उद्घाटन", "कार्यालय उद्घाटन",
+        )):
+            return "office_inauguration"
         if any(marker in assistant_text for marker in ("vehicle purchase", "वाहन खरीद")):
             return "vehicle_purchase"
         if any(marker in assistant_text for marker in ("property purchase", "संपत्ति खरीद")):

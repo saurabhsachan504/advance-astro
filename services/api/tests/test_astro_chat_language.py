@@ -414,6 +414,19 @@ def test_muhurat_followup_recovers_event_from_the_server_location_prompt():
     assert astro_chat._pending_muhurat_event(question, history) == "business_launch"
 
 
+def test_muhurat_followup_keeps_business_launch_when_generic_prompt_lists_office_opening():
+    question = "Lucknow, 5\u201315 January 2027"
+    history = [{
+        "role": "assistant",
+        "content": (
+            "For a business launch, commercial contract, or office-opening Muhurat, "
+            "please share the city or location and date range."
+        ),
+    }]
+
+    assert astro_chat._pending_muhurat_event(question, history) == "business_launch"
+
+
 def test_muhurat_followup_reuses_the_latest_city_and_range_for_a_new_business_event(monkeypatch):
     captured = {}
 
