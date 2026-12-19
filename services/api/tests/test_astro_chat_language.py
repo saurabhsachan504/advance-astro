@@ -438,6 +438,19 @@ def test_core_consultations_mirror_roman_hinglish_and_use_writer_for_rich_choice
     })
 
 
+def test_core_comparison_validator_accepts_a_clear_roman_hinglish_preference():
+    question = "10th ke baad Science, Commerce ya Arts mein se kaunsi stream best rahegi?"
+    answer = (
+        "Commerce aapke liye sabse naturally suit kar sakta hai, jabki Science second option rahega "
+        "aur Arts creative interest ke saath consider kiya ja sakta hai. Mercury ka relevant chart factor "
+        "practical learning aur analysis ko support karta hai."
+    )
+
+    assert "missing_clause:direct_comparison_conclusion" not in astro_chat._core_missing_clause_issues(
+        question, answer,
+    )
+
+
 def test_muhurat_question_requests_location_and_date_range_in_both_languages():
     hindi = _muhurat_finder_guidance("Griha pravesh ka shubh muhurat bataye", "Hindi (Hinglish)")
     english = _muhurat_finder_guidance("Please find an auspicious date for a vehicle purchase", "English")

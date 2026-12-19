@@ -12248,7 +12248,9 @@ def _core_missing_clause_issues(question: str, body: str) -> list[str]:
     ))
     if has_explicit_choice and not has((
         "better", "prefer", "priority", "first", "start", "more balanced", "more suitable",
-        "recommended", "safer", "while", "rather", "choose", "consider", "\u092c\u0947\u0939\u0924\u0930", "\u092a\u0939\u0932\u0947",
+        "recommended", "safer", "while", "rather", "choose", "consider", "best", "main option",
+        "sabse", "zyada", "suit", "suitable", "fit", "naturally", "stronger",
+        "\u092c\u0947\u0939\u0924\u0930", "\u092a\u0939\u0932\u0947",
         "\u092a\u094d\u0930\u093e\u0925\u092e\u093f\u0915\u0924\u093e", "\u0938\u0902\u0924\u0941\u0932\u093f\u0924", "\u091a\u0941\u0928\u0947\u0902",
     )):
         issues.append("missing_clause:direct_comparison_conclusion")
