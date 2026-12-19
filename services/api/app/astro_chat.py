@@ -11130,7 +11130,12 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         except Exception:
             logger.warning("Rahu dasha lifetime calculation failed", exc_info=True)
 
+    # Deterministic calculators retain their established display language for
+    # safe recovery replies.  The natural core consultation writer receives a
+    # separate, visitor-mirrored language below, so Roman Hinglish is never
+    # asked to produce a Devanagari answer and then transliterated afterwards.
     response_language = _response_language(request.question)
+    consultation_language = _consultation_response_language(request.question)
     planner_topics = tuple(
         item for item in semantic_plan.get("all_domains", []) if item in _TOPIC_TO_READING_DOMAIN.values()
     )
@@ -11173,7 +11178,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     )
     grounded_answer_contract = _grounded_answer_contract(
         understanding_question,
-        _consultation_response_language(understanding_question),
+        consultation_language,
         semantic_plan,
         intent_analysis,
     )
@@ -11821,7 +11826,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         },
         "question": request.question,
         "normalised_question_for_understanding": understanding_question,
-        "response_language": response_language,
+        "response_language": consultation_language,
         # Reference text is carried separately as bounded
         # ``retrieved_reference_passages`` by _fit_messages_to_context.  Do
         # not duplicate the raw RAG passages inside the chart context: that
