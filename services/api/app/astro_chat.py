@@ -6299,6 +6299,22 @@ def _muhurat_finder_guidance(question: str, response_language: str) -> str | Non
 
 _MUHURAT_DATE_PATTERN = re.compile(r"(?<!\d)(\d{1,2})[/-](\d{1,2})[/-](\d{4})(?!\d)")
 _MUHURAT_ISO_DATE_PATTERN = re.compile(r"(?<!\d)(\d{4})-(\d{1,2})-(\d{1,2})(?!\d)")
+# People commonly write a compact natural-language range such as
+# ``22-31 December 2026`` after the app asks for a city and date range.  It
+# is still an unambiguous local-Panchang range, so support it alongside the
+# numeric API-friendly formats above.
+_MUHURAT_TEXTUAL_DATE_PATTERN = re.compile(
+    r"(?<!\d)(\d{1,2})(?:\s*(?:[-\u2013\u2014]|to|until)\s*(\d{1,2}))?\s+"
+    r"(january|february|march|april|may|june|july|august|september|october|november|december)\s+"
+    r"(\d{4})(?!\d)",
+    re.IGNORECASE,
+)
+_MUHURAT_MONTH_NUMBERS = {
+    name: index for index, name in enumerate((
+        "january", "february", "march", "april", "may", "june",
+        "july", "august", "september", "october", "november", "december",
+    ), start=1)
+}
 _MUHURAT_EVENT_LABELS_HI = {
     "marriage": "विवाह",
     "griha_pravesh": "गृह-प्रवेश",
@@ -6489,6 +6505,15 @@ def _muhurat_dates_from_message(message: str) -> tuple[date, date] | None:
             values.append((found.start(), date(int(raw_year), int(raw_month), int(raw_day))))
         except ValueError:
             return None
+    for found in _MUHURAT_TEXTUAL_DATE_PATTERN.finditer(message):
+        raw_start_day, raw_end_day, raw_month_name, raw_year = found.groups()
+        month_number = _MUHURAT_MONTH_NUMBERS[raw_month_name.casefold()]
+        try:
+            values.append((found.start(), date(int(raw_year), month_number, int(raw_start_day))))
+            if raw_end_day:
+                values.append((found.start() + len(raw_start_day), date(int(raw_year), month_number, int(raw_end_day))))
+        except ValueError:
+            return None
     if not values:
         return None
     ordered = [item[1] for item in sorted(values, key=lambda item: item[0])]
@@ -6500,7 +6525,9 @@ def _muhurat_dates_from_message(message: str) -> tuple[date, date] | None:
 
 def _muhurat_location_query(message: str) -> str | None:
     """Extract the city-sized part of a compact follow-up such as Kanpur, 16-12-2026."""
-    without_dates = _MUHURAT_ISO_DATE_PATTERN.sub(" ", _MUHURAT_DATE_PATTERN.sub(" ", message))
+    without_dates = _MUHURAT_TEXTUAL_DATE_PATTERN.sub(
+        " ", _MUHURAT_ISO_DATE_PATTERN.sub(" ", _MUHURAT_DATE_PATTERN.sub(" ", message)),
+    )
     for segment in re.split(r"[,;|]", without_dates):
         candidate = re.sub(
             r"\b(?:in|at|city|location|for|on|from|to|between|and|please|muhurat|muhurta|shubh|auspicious|rahu\s+kaal|rahu\s+kal)\b",

@@ -399,6 +399,7 @@ def test_muhurat_event_detection_covers_each_supported_chat_event():
 def test_muhurat_followup_accepts_indian_and_iso_date_ranges():
     assert _muhurat_dates_from_message("Kanpur, 16-12-2026 to 31-12-2026") == (datetime(2026, 12, 16).date(), datetime(2026, 12, 31).date())
     assert _muhurat_dates_from_message("Kanpur, 2026-12-16") == (datetime(2026, 12, 16).date(), datetime(2026, 12, 16).date())
+    assert _muhurat_dates_from_message("Kanpur, 22\u201331 December 2026") == (datetime(2026, 12, 22).date(), datetime(2026, 12, 31).date())
 
 
 def test_muhurat_followup_recovers_event_from_the_server_location_prompt():
