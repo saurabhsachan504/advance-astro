@@ -623,6 +623,100 @@ _HINDI_OUTPUT_TERMS = {
     "or": "या",
     "with": "के साथ",
     "for": "के लिए",
+    # Common education and examination words used in deterministic Hindi
+    # replies.  Translating them here avoids the unreadable letter-by-letter
+    # fallback (for example, ``सीओयूआरएसई``) when a Hinglish question receives
+    # a Devanagari answer.
+    "course": "पाठ्यक्रम",
+    "courses": "पाठ्यक्रम",
+    "field": "क्षेत्र",
+    "science": "विज्ञान",
+    "commerce": "वाणिज्य",
+    "arts": "कला",
+    "engineering": "इंजीनियरिंग",
+    "medical": "चिकित्सा",
+    "medicine": "चिकित्सा",
+    "maths": "गणित",
+    "mathematics": "गणित",
+    "physics": "भौतिकी",
+    "biology": "जीवविज्ञान",
+    "coding": "कोडिंग",
+    "design": "डिजाइन",
+    "accounts": "लेखांकन",
+    "audit": "लेखापरीक्षा",
+    "law": "कानून",
+    "ca": "सीए",
+    "mba": "एमबीए",
+    "upsc": "यूपीएससी",
+    "ias": "आईएएस",
+    "ips": "आईपीएस",
+    "neet": "नीट",
+    "jee": "जेईई",
+    "ssc": "एसएससी",
+    "banking": "बैंकिंग",
+    "railway": "रेलवे",
+    "budget": "बजट",
+    "safety": "सुरक्षा",
+    "stability": "स्थिरता",
+    "placement": "नियोजन",
+    "next": "अगला",
+    "step": "कदम",
+    "passion": "रुचि",
+    "reading": "पठन",
+    "stamina": "क्षमता",
+    "answer": "उत्तर",
+    "writing": "लेखन",
+    "affairs": "समसामयिक विषय",
+    "routine": "दिनचर्या",
+    "parallel": "समानांतर",
+    "backup": "वैकल्पिक",
+    "prelims": "प्रीलिम्स",
+    "mains": "मेंस",
+    "mock": "अभ्यास",
+    "optional": "वैकल्पिक",
+    "subject": "विषय",
+    "performance": "प्रदर्शन",
+    "review": "समीक्षा",
+    "cutoff": "कटऑफ",
+    "clear": "उत्तीर्ण",
+    "score": "अंक",
+    "attempt": "प्रयास",
+    "attempts": "प्रयास",
+    "strategy": "रणनीति",
+    "gap": "अंतर",
+    "skill": "कौशल",
+    "skills": "कौशल",
+    "primary": "मुख्य",
+    "secondary": "द्वितीयक",
+    "notification": "अधिसूचना",
+    "calendar": "कार्यक्रम",
+    "quantitative": "संख्यात्मक",
+    "aptitude": "योग्यता",
+    "reasoning": "तार्किक क्षमता",
+    "english": "अंग्रेज़ी",
+    "computer": "कंप्यूटर",
+    "based": "आधारित",
+    "technical": "तकनीकी",
+    "trade": "ट्रेड",
+    "large": "बड़े",
+    "vacancy": "रिक्ति",
+    "pattern": "ढांचा",
+    "syllabus": "पाठ्यक्रम",
+    "ncert": "एनसीईआरटी",
+    "recall": "स्मरण",
+    "full": "पूर्ण",
+    "length": "लंबाई",
+    "completion": "पूर्णता",
+    "daily": "दैनिक",
+    "capacity": "क्षमता",
+    "civil": "सिविल",
+    "services": "सेवाएँ",
+    "public": "सार्वजनिक",
+    "trend": "रुझान",
+    "sections": "खंड",
+    "strongest": "सबसे मजबूत",
+    "projects": "परियोजनाएँ",
+    "refine": "परिष्कृत",
 }
 _HINDI_OUTPUT_PATTERN = re.compile(
     r"\b(" + "|".join(re.escape(term) for term in sorted(_HINDI_OUTPUT_TERMS, key=len, reverse=True)) + r")\b",
@@ -3753,7 +3847,9 @@ def _is_education_choice_or_exam_decision(question: str) -> bool:
         return True
     if has("upsc", "ias", "ips", "civil services", "administrative services"):
         return True
-    if has("attempt", "attempts", "cutoff", "cut off", "marks", "score", "प्रयास", "कटऑफ", "अंक") and has(
+    if has("cutoff", "cut off", "कटऑफ"):
+        return True
+    if has("attempt", "attempts", "marks", "score", "प्रयास", "अंक") and has(
         "exam", "competitive", "selection", "neet", "jee", "upsc", "ssc", "banking", "railway", "परीक्षा", "चयन"
     ):
         return True
@@ -3762,7 +3858,7 @@ def _is_education_choice_or_exam_decision(question: str) -> bool:
     ):
         return True
     return has("course", "field", "career path", "major", "stream", "subject", "कोर्स", "क्षेत्र", "विषय") and has(
-        "which", "what", "kaunsa", "kaunsi", "best", "suit", "कौन", "उपयुक्त", "सही"
+        "which", "what", "kaunsa", "kaunsi", "kaunse", "kis", "best", "suit", "कौन", "उपयुक्त", "सही"
     )
 
 
@@ -9771,6 +9867,7 @@ def _format_consultation_reply(
             or _is_life_partner_appearance_question(question)
             or _is_future_partner_relationship_guidance_question(question)
             or _is_research_certificate_exam_choice(question)
+            or _is_education_choice_or_exam_decision(question)
             or _is_friend_startup_transition_question(question)
             or _relationship_question_kind(question) is not None
         ):
@@ -11101,6 +11198,13 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
             chart_context,
             response_language,
         )
+    # A stream/course/exam comparison needs its named alternatives and a
+    # cautious decision framework, not an unrelated generic study window.
+    # Even wording such as "is baar NEET ya JEE" can look like timing to a
+    # broad classifier, but it is a selection-result question rather than a
+    # request for a month or year.
+    if _is_education_choice_or_exam_decision(understanding_question):
+        timing_addendum = ""
     # The calculated Dasha reply already carries its Mahadasha, Antardasha,
     # and next-period dates.  A domain-level event window would be unrelated
     # and can only make a correct timeline look contradictory.

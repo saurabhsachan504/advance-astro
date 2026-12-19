@@ -3955,6 +3955,15 @@ def test_education_choice_and_competitive_exam_routes_keep_all_named_options():
     assert course_reply is not None and "course or field" in course_reply
     assert attempts_reply is not None and "exact number of attempts" in attempts_reply
 
+    rendered_stream = astro_chat._format_consultation_reply(
+        "उत्तर: विज्ञान और वाणिज्य दोनों को अपनी क्षमता के अनुसार देखें। अंतिम चुनाव में अंक और रुचि को साथ रखें।",
+        question=stream,
+    )
+    assert "अंतिम चुनाव" in rendered_stream
+    normalised_hindi = astro_chat._normalise_hindi_reply("course budget passion UPSC answer-writing")
+    assert "सीओयूआरएसई" not in normalised_hindi and "बीयूडीजीईटी" not in normalised_hindi
+    assert "पाठ्यक्रम" in normalised_hindi and "बजट" in normalised_hindi
+
 
 def test_business_suite_tradeoffs_keep_business_intent_before_generic_finance_or_property():
     sector = "क्या मेडिकल स्टोर, फार्मा या स्वास्थ्य सेवा से जुड़ा व्यापार मेरे लिए लाभकारी होगा?"
