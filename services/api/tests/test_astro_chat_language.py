@@ -3711,6 +3711,35 @@ def test_business_suite_expanded_decisions_keep_their_operating_subject():
     assert asset_reply is not None and "working capital" in asset_reply
 
 
+def test_business_operating_specialist_replies_cover_live_commercial_choices():
+    manufacturing = "Would product manufacturing be more profitable for me than a service-based agency?"
+    marketing = "Should I spend on influencers or paid ads for brand marketing?"
+    buyer_type = "Would B2B clients suit me better than direct B2C customers?"
+    location = "Which direction or another city is luckiest for expanding my business?"
+    office = "Is it safe to take a new office or showroom on rent this year?"
+    second_venture = "Should I start a completely different second venture alongside my current business?"
+    payments = "Customers take credit and my money gets stuck; will payment recovery become smooth?"
+    funding = "Should my startup take external investor equity funding?"
+
+    manufacturing_reply = astro_chat._business_operating_specialist_reply(manufacturing, "English")
+    marketing_reply = astro_chat._business_operating_specialist_reply(marketing, "English")
+    buyer_reply = astro_chat._business_operating_specialist_reply(buyer_type, "English")
+    location_reply = astro_chat._business_operating_specialist_reply(location, "English")
+    office_reply = astro_chat._business_operating_specialist_reply(office, "English")
+    second_venture_reply = astro_chat._business_operating_specialist_reply(second_venture, "English")
+    payments_reply = astro_chat._business_operating_specialist_reply(payments, "English")
+    funding_reply = astro_chat._business_operating_specialist_reply(funding, "English")
+
+    assert manufacturing_reply is not None and "service-based" in manufacturing_reply and "manufacturing" in manufacturing_reply
+    assert marketing_reply is not None and "paid-ad" in marketing_reply and "influencers" in marketing_reply
+    assert buyer_reply is not None and "B2B" in buyer_reply and "B2C" in buyer_reply
+    assert location_reply is not None and "cannot reliably identify" in location_reply
+    assert office_reply is not None and "rent" in office_reply and "lock-in" in office_reply
+    assert second_venture_reply is not None and "second venture" in second_venture_reply
+    assert payments_reply is not None and "payment-recovery" in payments_reply
+    assert funding_reply is not None and "equity funding" in funding_reply and "term sheet" in funding_reply
+
+
 def test_business_cash_debt_and_remedy_questions_keep_their_specific_safe_subjects():
     solo = "Should I do business solo or in a partnership according to my kundli?"
     debt = "Are my 6th and 12th houses creating a bank-loan debt trap in this Dasha?"

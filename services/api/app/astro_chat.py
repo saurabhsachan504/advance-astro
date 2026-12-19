@@ -5945,6 +5945,144 @@ def _business_yoga_reply(question: str, response_language: str) -> str | None:
     )
 
 
+def _business_operating_specialist_reply(question: str, response_language: str) -> str | None:
+    """Answer common operating decisions before they fall into generic business prose.
+
+    These are deliberately narrow, commercial decision patterns.  They give a
+    direct recommendation and the real decision criteria, while chart facts
+    are appended later by ``_verified_fallback_chart_context``.  This avoids
+    inventing a planet-to-product, city, influencer, or investor claim that
+    the calculated chart did not establish.
+    """
+    if not _is_business_primary_question(question):
+        return None
+    text = _normalise_question_for_understanding(question).casefold()
+    hindi = response_language.startswith("Hindi")
+
+    def has(*terms: str) -> bool:
+        return any(_question_keyword_matches(text, term) for term in terms)
+
+    manufacturing_vs_service = has(
+        "manufacturing", "manufacture", "production", "factory", "product business",
+    ) and has("service-based", "service based", "agency", "consulting", "service business")
+    if manufacturing_vs_service:
+        if hindi:
+            return (
+                "उत्तर: शुरुआत के लिए सर्विस-आधारित एजेंसी या कंसल्टिंग मॉडल अधिक संतुलित रहेगा, "
+                "क्योंकि उसमें इन्वेंटरी, मशीनरी और सप्लाई-चेन पर शुरुआती पूंजी कम फँसती है। "
+                "मैन्युफैक्चरिंग तभी चुनें जब मांग का प्रमाण, लागत-मार्जिन, विश्वसनीय सप्लायर और "
+                "कम-से-कम कई महीनों का कार्यशील पूंजी-बफर पहले से स्पष्ट हो; पहले छोटा पायलट चलाकर "
+                "दोनों मॉडलों के वास्तविक मार्जिन की तुलना करें।"
+            )
+        return (
+            "For a first move, a service-based agency or consulting model is more balanced because less capital is tied up in inventory, machinery, and supply chains. "
+            "Choose manufacturing only after demand, unit margins, suppliers, and several months of working-capital cover are proven; run a small pilot before committing fixed capital."
+        )
+
+    marketing_channel = has("influencer", "influencers", "creator") and has(
+        "paid ads", "paid ad", "paid advertising", "advertising",
+    )
+    if marketing_channel:
+        if hindi:
+            return (
+                "उत्तर: पहले सीमित बजट वाले पेड-ऐड टेस्ट से शुरुआत करना अधिक व्यावहारिक रहेगा, क्योंकि "
+                "लीड, बिक्री और ग्राहक-प्राप्ति लागत को सीधे मापा जा सकता है। इन्फ्लुएंसर को तभी जोड़ें "
+                "जब उसकी ऑडियंस आपके खरीदार से स्पष्ट रूप से मिलती हो; हर चैनल के लिए अलग कूपन/लिंक, "
+                "कन्वर्ज़न और दोबारा खरीद की तुलना करके ही बजट बढ़ाएँ।"
+            )
+        return (
+            "Start with a capped paid-ad test because leads, sales, and customer-acquisition cost can be measured directly. "
+            "Use influencers only when their audience clearly matches your buyer; track each channel with separate links or codes and scale only the one that produces profitable conversions and repeat demand."
+        )
+
+    b2b_vs_b2c = has("b2b") and has("b2c")
+    if b2b_vs_b2c:
+        if hindi:
+            return (
+                "उत्तर: यदि आपका प्रस्ताव विशेषज्ञता, सॉफ्टवेयर, कंसल्टिंग या नियमित सेवा पर आधारित है, तो "
+                "पहले B2B ग्राहक अधिक स्थिर आधार दे सकते हैं क्योंकि अनुबंध और दोहराई आय की संभावना रहती है। "
+                "B2C तेज़ फीडबैक और व्यापक पहुँच दे सकता है, लेकिन मार्केटिंग खर्च और ग्राहक-छोड़ने का जोखिम "
+                "अधिक हो सकता है; एक स्पष्ट निच चुनकर छोटे B2B पायलट और B2C टेस्ट की वास्तविक मार्जिन से तुलना करें।"
+            )
+        return (
+            "If your offer is expertise, software, consulting, or a recurring service, start with B2B clients because contracts and repeat revenue can create a steadier base. "
+            "B2C can provide faster feedback and reach but often carries higher marketing spend and churn; compare a narrow B2B pilot with a B2C test using actual margins before scaling."
+        )
+
+    location_or_direction = has("direction", "city", "city mein", "doosre shehar", "another city", "other city") and has(
+        "expand", "expansion", "business", "venture", "office", "shop",
+    )
+    if location_or_direction:
+        if hindi:
+            return (
+                "उत्तर: कुंडली से किसी एक शहर या दिशा को निश्चित रूप से ‘सबसे लकी’ बताना विश्वसनीय नहीं है। "
+                "विस्तार उस जगह करें जहाँ आपके लक्षित ग्राहक, किराया, सप्लाई-चेन, स्थानीय प्रतिस्पर्धा और "
+                "ऑपरेटिंग लागत अनुकूल हों; पहले कम-लागत मार्केट टेस्ट या साझेदार के माध्यम से मांग जाँचें, फिर स्थायी निवेश करें।"
+            )
+        return (
+            "A chart cannot reliably identify one city or direction as definitively lucky for expansion. "
+            "Choose the location using target-customer density, rent, supply chain, local competition, and operating costs; validate demand through a low-cost market test or local partner before making a permanent commitment."
+        )
+
+    office_rent = has("office", "showroom", "shop") and has("rent", "rental", "lease", "kiraya")
+    if office_rent:
+        if hindi:
+            return (
+                "उत्तर: नया ऑफिस या शोरूम किराये पर तभी लें जब मौजूदा बिक्री से उसका किराया, स्टाफ और "
+                "संचालन-खर्च आराम से निकल रहा हो और आपात नकदी अलग सुरक्षित हो। पहले कम अवधि या ब्रेक-क्लॉज़ "
+                "वाला समझौता रखें, लोकेशन से अपेक्षित बिक्री को वास्तविक फुटफॉल/लीड से जाँचें और व्यक्तिगत गारंटी, "
+                "बढ़ते किराये तथा लॉक-इन शर्तों को साइन करने से पहले समझें।"
+            )
+        return (
+            "Take a new office or showroom on rent only when current sales can comfortably cover rent, staff, and operating costs while an emergency cash reserve remains protected. "
+            "Prefer a shorter lease or clear break clause, validate expected sales through real footfall or leads, and review personal guarantees, rent escalation, and lock-in terms before signing."
+        )
+
+    second_venture = has("second venture", "second business", "second startup", "dusra business", "doosra business", "अलग second")
+    if second_venture:
+        if hindi:
+            return (
+                "उत्तर: मौजूदा व्यवसाय की बिक्री, टीम और नकदी-प्रवाह स्थिर होने से पहले पूरी तरह अलग दूसरा वेंचर शुरू करना "
+                "अधिक दबाव पैदा कर सकता है। नए विचार को कम स्थिर-खर्च वाले पायलट, अलग बजट और अलग लाभ-हानि खाते के साथ जाँचें; "
+                "तभी विस्तार करें जब पहला व्यवसाय बिना आपकी रोज़ की निगरानी के भी स्थिर चल रहा हो।"
+            )
+        return (
+            "Starting a completely separate second venture before the current business has stable sales, team capacity, and cash flow can create unnecessary pressure. "
+            "Test the new idea as a low-fixed-cost pilot with a separate budget and profit-and-loss view, and scale only when the first business can operate steadily without your daily attention."
+        )
+
+    payment_recovery = has(
+        "payment recovery", "stuck payment", "pending payment", "customer payments", "client payment",
+        "udhaar", "recovery", "receivable", "customers",
+    )
+    if payment_recovery:
+        if hindi:
+            return (
+                "उत्तर: अटके भुगतान की निश्चित तारीख कुंडली से नहीं बताई जा सकती, लेकिन आगे की वसूली को अधिक "
+                "सुरक्षित बनाया जा सकता है। नए ग्राहकों के लिए अग्रिम/माइलस्टोन भुगतान, लिखित इनवॉइस-शर्तें, "
+                "क्रेडिट-सीमा और तय फॉलो-अप रखें; पुराने बकाये को ग्राहक-वार सूची में रखकर जरूरत पड़ने पर योग्य लेखाकार या कानूनी सलाह लें।"
+            )
+        return (
+            "A chart cannot promise an exact payment-recovery date, but future collections can be made safer. "
+            "Use deposits or milestone payments, written invoice terms, credit limits, and scheduled follow-up; track old dues customer by customer and obtain qualified accounting or legal advice when escalation is necessary."
+        )
+
+    external_funding = has("equity funding", "external investor", "investor", "investors", "venture capital")
+    if external_funding:
+        if hindi:
+            return (
+                "उत्तर: बाहरी इक्विटी फंडिंग तभी लें जब धन के उपयोग, अगले 12–18 महीनों की रनवे, हिस्सेदारी-घटने और "
+                "निवेशक के नियंत्रण-अधिकार साफ़ हों। केवल विचार के लिए फंडिंग लेने के बजाय पहले ग्राहक-प्रमाण और "
+                "यूनिट-इकॉनॉमिक्स दिखाएँ; टर्म शीट में वैल्यूएशन, बोर्ड अधिकार, लिक्विडेशन शर्तें और आगे की फंडिंग पर "
+                "विशेषज्ञ कानूनी सलाह लेना आवश्यक है।"
+            )
+        return (
+            "Take external equity funding only when the use of funds, 12–18 month runway, dilution, and investor-control rights are clear. "
+            "Show customer proof and unit economics before raising for an idea alone, and have a qualified lawyer review valuation, board rights, liquidation terms, and future-funding obligations in the term sheet."
+        )
+    return None
+
+
 def _business_subject_reply(question: str, response_language: str) -> str | None:
     """Last deterministic business fallback that still preserves the visitor's subject."""
     if not (_is_business_primary_question(question) or _is_job_vs_business_question(question)):
@@ -10338,6 +10476,9 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     business_asset_priority_reply = _business_asset_priority_reply(
         understanding_question, response_language,
     )
+    business_operating_specialist_reply = _business_operating_specialist_reply(
+        understanding_question, response_language,
+    )
     business_financial_safety_reply = _business_financial_safety_reply(
         understanding_question, response_language,
     )
@@ -10370,6 +10511,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         or business_layer_reply
         or business_partnership_structure_reply
         or business_asset_priority_reply
+        or business_operating_specialist_reply
         or business_financial_safety_reply
         or work_remedy_reply
         or muhurat_guidance
@@ -10464,11 +10606,17 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         direct_answer = business_partnership_structure_reply
     elif business_asset_priority_reply is not None:
         direct_answer = business_asset_priority_reply
+    elif business_operating_specialist_reply is not None:
+        direct_answer = business_operating_specialist_reply
+    elif business_financial_safety_reply is not None:
+        direct_answer = business_financial_safety_reply
     elif (
         business_first_context
         and business_subject_reply is not None
         and business_contract_reply is None
         and contextual_followup is None
+        and muhurat_guidance is None
+        and muhurat_followup is None
     ):
         # A generic specialist helper can recognise a house, planet, or
         # relationship word inside a commercial question.  Once the question
@@ -10529,6 +10677,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         education_subject_reply is not None
         or _is_friend_startup_transition_question(understanding_question)
         or _marriage_specialist_question_kind(understanding_question) is not None
+        or business_operating_specialist_reply is not None
     ):
         fallback_chart_context = _verified_fallback_chart_context(reading_lens, response_language)
         if fallback_chart_context:
@@ -10625,6 +10774,11 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     if timing and _marriage_specialist_question_kind(understanding_question) == "meeting_lead_time":
         timing = {**timing, "question_focus": "meeting_lead_time"}
     timing_addendum = _timing_addendum(timing, response_language, chart_context.get("current_gochar"))
+    # A Muhurat request needs an event city and date range, not a career
+    # window relabelled as a new-job prediction. The follow-up calculator
+    # supplies the local Panchang window once those inputs arrive.
+    if muhurat_guidance is not None or muhurat_followup is not None:
+        timing_addendum = ""
     # A proposal-decision question (for example, declining the current
     # proposal and asking when the next opportunity may come) can be routed
     # as marriage delay while having too little event wording for the first
