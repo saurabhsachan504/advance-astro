@@ -3789,13 +3789,29 @@ def _is_education_progress_question(question: str) -> bool:
         "backlog", "supplementary", "reappear", "degree", "delay", "break", "gap", "drop year",
         "mann nahi", "motivation", "focus", "concentration", "memory", "forget", "bhool",
         "stress", "anxiety", "panic", "blank", "exam hall", "question paper",
-        "admission", "college seat", "student visa", "study visa", "visa", "phd", "higher research",
+        "admission", "college seat", "student visa", "study visa", "visa", "foreign", "abroad", "overseas", "videsh", "phd", "higher research",
         "research", "scholarship", "education loan", "doosre shehar", "second city", "hometown",
         "घर से दूर", "बोर्ड", "अंक", "सेमेस्टर", "परिणाम", "पास", "बैकलॉग", "सप्लीमेंट्री",
         "डिग्री", "देरी", "ब्रेक", "ड्रॉप", "मन नहीं", "एकाग्रता", "याद", "भूल", "तनाव",
-        "प्रवेश", "वीज़ा", "वीसा", "पीएचडी", "छात्रवृत्ति", "ऋण", "दूसरे शहर", "घर से दूर",
+        "प्रवेश", "वीज़ा", "वीसा", "विदेश", "पीएचडी", "छात्रवृत्ति", "ऋण", "दूसरे शहर", "घर से दूर",
     )
     return any(_question_keyword_matches(text, marker) for marker in markers)
+
+
+def _is_education_progress_timing_request(question: str) -> bool:
+    """Whether an education-progress question explicitly asks for a period.
+
+    ``this year`` in a marks/result question is a result horizon, not a
+    request for a generic education window.  It must not erase the direct
+    result boundary in favour of an unrelated month range.
+    """
+    if not _is_education_progress_question(question):
+        return False
+    text = _normalise_question_for_understanding(question).casefold()
+    return any(_question_keyword_matches(text, marker) for marker in (
+        "when", "when will", "by when", "how long", "kab", "kab tak", "kis mahine", "kis saal",
+        "कब", "कब तक", "किस महीने", "किस साल",
+    ))
 
 
 def _education_progress_reply(question: str, response_language: str) -> str | None:
@@ -3842,7 +3858,7 @@ def _education_progress_reply(question: str, response_language: str) -> str | No
             if hindi else
             "Study abroad becomes a stronger option only when the course, admission preparation, total cost, scholarship or loan, and living plan are practical together. Chart factors can support opportunity and preparation, but cannot guarantee admission, a visa, or later employment; start with a course whose skills and career path are clear."
         )
-    if has_admission:
+    if has_admission and not has("drop year", "drop", "ड्रॉप"):
         return (
             "उत्तर: पसंद के कॉलेज में प्रवेश की संभावना को केवल कुंडली से निश्चित नहीं कहा जा सकता। आवेदन-समयसीमा, पात्रता, प्रवेश-परीक्षा/अंक, दस्तावेज़ और एक सुरक्षित बैकअप कॉलेज पहले तैयार रखें; गणना की अनुकूल अवधि में आवेदन, सुधार और फॉलो-अप को प्राथमिकता दें।"
             if hindi else
@@ -10269,6 +10285,12 @@ def _with_timing_addendum(answer: str, timing_addendum: str, question: str = "")
     # business recovery.
     if question and (_is_business_primary_question(question) or _is_job_vs_business_question(question)):
         return f"{answer.strip()} {timing_addendum.strip()}"
+    # Preserve the specialised Board/exam, backlog, focus, admission, and
+    # research answer when a genuinely requested education-progress period is
+    # available.  Without this guard the legacy Hindi timing branch below
+    # replaced it with the same vague “study and examination” sentence.
+    if question and _is_education_progress_question(question):
+        return f"{answer.strip()} {timing_addendum.strip()}"
     # Keep the specialist explanation for "how long before marriage will we
     # meet?" visible.  The normal Hindi timing branch below intentionally
     # replaces generic openers, but doing that here would erase the requested
@@ -11499,6 +11521,16 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
         and any(_question_keyword_matches(understanding_question.casefold(), marker) for marker in (
             "student visa", "study visa", "visa", "वीज़ा", "वीसा",
         ))
+    ):
+        timing_addendum = ""
+    # Board marks, semester results, PhD potential, and drop-year choices are
+    # result/decision questions even when they contain a year.  Never replace
+    # their dedicated answer with the broad education timing fallback.  An
+    # explicitly phrased ``kab/kab tak/when`` progress question (for example
+    # backlog clearance or exam-stress relief) retains its calculated window.
+    if (
+        _is_education_progress_question(understanding_question)
+        and not _is_education_progress_timing_request(understanding_question)
     ):
         timing_addendum = ""
     # A stream/course/exam comparison needs its named alternatives and a

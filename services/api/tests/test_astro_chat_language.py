@@ -4009,6 +4009,9 @@ def test_board_exam_progress_routes_keep_each_requested_concern_visible():
         assert not astro_chat._use_grounded_answer_generator(
             SimpleNamespace(grounded_answer_generator_enabled=True), question, "direct answer", {},
         )
+    assert not astro_chat._is_education_progress_timing_request(marks)
+    assert astro_chat._is_education_progress_timing_request(backlog)
+    assert astro_chat._is_education_progress_timing_request(visa)
 
     marks_reply = astro_chat._education_subject_reply(marks, "English")
     semester_reply = astro_chat._education_subject_reply(semester, "English")
@@ -4035,6 +4038,12 @@ def test_board_exam_progress_routes_keep_each_requested_concern_visible():
         question=marks,
     )
     assert "अभ्यास-पत्र" in rendered_marks
+    preserved_backlog = astro_chat._with_timing_addendum(
+        "उत्तर: बैकलॉग के कमजोर विषयों की समयबद्ध योजना बनाएं।",
+        "दशा के हिसाब से, अप्रैल 2027 से जून 2027 के बीच तैयारी के लिए अनुकूल समय बनता है।",
+        backlog,
+    )
+    assert "बैकलॉग के कमजोर विषयों" in preserved_backlog
 
 
 def test_business_suite_tradeoffs_keep_business_intent_before_generic_finance_or_property():
