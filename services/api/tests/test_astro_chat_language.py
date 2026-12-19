@@ -401,6 +401,16 @@ def test_muhurat_followup_accepts_indian_and_iso_date_ranges():
     assert _muhurat_dates_from_message("Kanpur, 2026-12-16") == (datetime(2026, 12, 16).date(), datetime(2026, 12, 16).date())
 
 
+def test_muhurat_followup_recovers_event_from_the_server_location_prompt():
+    question = "Kanpur, 22-12-2026 se 31-12-2026 ke beech"
+    history = [{
+        "role": "assistant",
+        "content": "For a business launch local Muhurat, please share the city or location and date range.",
+    }]
+
+    assert astro_chat._pending_muhurat_event(question, history) == "business_launch"
+
+
 def test_muhurat_chat_ranking_prefers_event_specific_score_before_choghadiya():
     selected = _best_muhurat_window([
         {"start": "2026-12-16T10:24:00+05:30", "end": "2026-12-16T11:48:00+05:30", "choghadiya": "Amrit", "event_score": 0},

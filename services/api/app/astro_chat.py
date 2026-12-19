@@ -6415,27 +6415,63 @@ def _contextual_followup_reply(question: str, history: list[Any], response_langu
 
 
 def _pending_muhurat_event(question: str, history: list[Any]) -> str | None:
-    """Recover the event from the visitor's immediately preceding chat turn."""
+    """Recover a pending event from the recent request or its assistant prompt.
+
+    The normal path is the previous visitor event request.  Some clients
+    compact history at a message boundary, however, leaving only the
+    assistant's city/date prompt.  That prompt is still a reliable marker for
+    the event it asked to calculate, and is safer than falling through to a
+    generic career answer for a city-and-date follow-up.
+    """
     current = _muhurat_event_from_text(question)
     if current:
         return current
-    for item in reversed(history[-3:]):
-        if _history_message_value(item, "role") != "user":
+    for item in reversed(history[-4:]):
+        content = _history_message_value(item, "content")
+        if _history_message_value(item, "role") == "user":
+            event = _muhurat_event_from_text(content)
+            if event:
+                return event
             continue
-        event = _muhurat_event_from_text(_history_message_value(item, "content"))
-        if event:
-            return event
+        # Recover only explicit event wording from the server's own prior
+        # location/date prompt; do not infer an event from arbitrary advice.
+        assistant_text = content.casefold()
+        asks_local_muhurat = any(marker in assistant_text for marker in (
+            "local muhurat", "local panchang", "स्थानीय मुहूर्त", "स्थानीय पंचांग",
+        ))
+        if not asks_local_muhurat:
+            continue
+        if any(marker in assistant_text for marker in (
+            "business launch", "business contract", "office-opening",
+            "व्यवसाय शुरू", "व्यावसायिक अनुबंध", "कार्यालय-उद्घाटन",
+        )):
+            return "business_launch"
+        if any(marker in assistant_text for marker in ("vehicle purchase", "वाहन खरीद")):
+            return "vehicle_purchase"
+        if any(marker in assistant_text for marker in ("property purchase", "संपत्ति खरीद")):
+            return "property_purchase"
+        if any(marker in assistant_text for marker in ("griha pravesh", "housewarming", "गृह प्रवेश")):
+            return "griha_pravesh"
+        if any(marker in assistant_text for marker in ("naming ceremony", "naamkaran", "नामकरण")):
+            return "naming_ceremony"
+        if any(marker in assistant_text for marker in ("travel", "journey", "यात्रा")):
+            return "travel"
+        if any(marker in assistant_text for marker in ("marriage", "wedding", "shaadi", "विवाह", "शादी")):
+            return "marriage"
     return None
 
 
 def _pending_muhurat_language(history: list[Any]) -> str | None:
-    """Use the language of the latest event request, not an older chat topic."""
+    """Use the language of the latest event request or server prompt."""
     for item in reversed(history):
-        if _history_message_value(item, "role") != "user":
-            continue
         content = _history_message_value(item, "content")
-        if _muhurat_event_from_text(content):
-            return _response_language(content)
+        if _history_message_value(item, "role") == "user":
+            if _muhurat_event_from_text(content):
+                return _response_language(content)
+            continue
+        assistant_text = content.casefold()
+        if "local muhurat" in assistant_text or "local panchang" in assistant_text or "स्थानीय मुहूर्त" in content or "स्थानीय पंचांग" in content:
+            return "Hindi (Hinglish)" if _contains_devanagari(content) else "English"
     return None
 
 
@@ -6687,7 +6723,10 @@ async def _muhurat_followup_reply(
             event=event,
         ))
     except ValueError:
-        return None
+        logger.warning("Muhurat calculation rejected the selected local date range")
+        if reply_language == "English":
+            return "I could not complete the local Muhurat calculation for that range. Please send the city with its country and another date range of up to 31 days."
+        return "इस तारीख-सीमा के लिए स्थानीय मुहूर्त-गणना पूरी नहीं हो सकी। कृपया देश के साथ शहर और अधिकतम 31 दिनों की दूसरी तारीख-सीमा भेजें।"
     windows = list(plan.get("windows") or [])
     if not windows:
         if reply_language == "English":
