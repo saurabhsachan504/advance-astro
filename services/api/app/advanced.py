@@ -46,6 +46,7 @@ FAVOURABLE = {"Amrit", "Shubh", "Labh"}
 EVENT_FAVOURABLE = {
     "marriage": {"Amrit", "Shubh", "Labh"},
     "business_launch": {"Amrit", "Shubh", "Labh", "Char"},
+    "office_inauguration": {"Amrit", "Shubh", "Labh"},
     "travel": {"Char", "Labh", "Amrit"},
     "naming_ceremony": {"Amrit", "Shubh", "Labh"},
     "property_purchase": {"Amrit", "Shubh", "Labh"},
@@ -97,6 +98,16 @@ MUHURAT_EVENT_RULES = {
         "preferred_nakshatras": {"Pushya", "Uttara Phalguni", "Anuradha", "Revati"},
         "preferred_weekdays": {2, 3, 4},
     },
+    # Opening a place of work is related to, but not identical with, launching
+    # commercial activity. Keep its Panchang screen separate so the ranking
+    # can choose a different verified local window when the range supports it.
+    "office_inauguration": {
+        "nakshatras": {"Rohini", "Mrigashira", "Punarvasu", "Pushya", "Hasta", "Anuradha", "Shravana", "Dhanishta", "Revati"},
+        "tithis": {2, 3, 5, 6, 7, 10, 11, 12, 13},
+        "weekdays": {0, 2, 3, 4},
+        "preferred_nakshatras": {"Pushya", "Hasta", "Anuradha", "Shravana"},
+        "preferred_weekdays": {2, 3, 4},
+    },
     "travel": {
         "nakshatras": {"Ashwini", "Mrigashira", "Punarvasu", "Pushya", "Hasta", "Anuradha", "Shravana", "Dhanishta", "Revati"},
         "tithis": {2, 3, 5, 7, 10, 11, 13},
@@ -115,6 +126,7 @@ MUHURAT_EVENT_RULES = {
 MUHURAT_EVENT_LABELS = {
     "marriage": "Marriage",
     "business_launch": "Business launch",
+    "office_inauguration": "Office inauguration",
     "travel": "Travel",
     "naming_ceremony": "Naming ceremony",
     "property_purchase": "Property purchase",

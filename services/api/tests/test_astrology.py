@@ -277,6 +277,16 @@ def test_muhurat_finder_returns_location_bound_range_windows_and_event_aliases()
     assert all(item["date"] in {"2026-02-01", "2026-02-02", "2026-02-03"} for item in result["windows"])
 
 
+def test_muhurat_finder_supports_a_distinct_office_inauguration_event():
+    result = muhurat(MuhuratRequest(
+        date=date(2026, 2, 1), end_date=date(2026, 2, 3), timezone="Asia/Kolkata",
+        latitude=28.6139, longitude=77.2090, event="office inauguration",
+    ))
+    assert result["event"] == "office_inauguration"
+    assert result["event_label"] == "Office inauguration"
+    assert result["rules_applied"]["event_specific_screen"]["weekday_numbers"] == [0, 2, 3, 4]
+
+
 def test_muhurat_event_rule_packs_are_not_generic_copies():
     home = MUHURAT_EVENT_RULES["griha_pravesh"]
     vehicle = MUHURAT_EVENT_RULES["vehicle_purchase"]

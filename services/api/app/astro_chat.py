@@ -6323,6 +6323,7 @@ _MUHURAT_EVENT_LABELS_HI = {
     # This label is followed by ``के लिए`` in the calculated reply, so use
     # the infinitive form rather than the grammatically awkward ``शुरू करना``.
     "business_launch": "व्यवसाय शुरू करने",
+    "office_inauguration": "कार्यालय-उद्घाटन",
     "travel": "यात्रा",
     "naming_ceremony": "नामकरण समारोह",
 }
@@ -6369,8 +6370,11 @@ def _muhurat_event_from_text(question: str) -> str | None:
     if is_selection and any(term in text for term in ("property purchase", "property kharid", "संपत्ति खरीद", "प्रॉपर्टी खरीद", "property", "flat", "land", "home", "ghar", "संपत्ति", "प्रॉपर्टी", "घर")):
         return "property_purchase"
     if is_selection and any(term in text for term in (
-        "business launch", "business start", "office inauguration", "office opening", "office launch",
-        "व्यवसाय शुरू", "बिजनेस शुरू", "कार्यालय-उद्घाटन", "कार्यालय उद्घाटन",
+        "office inauguration", "office opening", "office launch", "कार्यालय-उद्घाटन", "कार्यालय उद्घाटन",
+    )):
+        return "office_inauguration"
+    if is_selection and any(term in text for term in (
+        "business launch", "business start", "व्यवसाय शुरू", "बिजनेस शुरू",
         "business", "startup", "office", "व्यवसाय", "बिजनेस",
     )):
         return "business_launch"
@@ -6464,8 +6468,11 @@ def _pending_muhurat_event(question: str, history: list[Any]) -> str | None:
         if not asks_local_muhurat:
             continue
         if any(marker in assistant_text for marker in (
-            "business launch", "business contract", "office-opening",
-            "व्यवसाय शुरू", "व्यावसायिक अनुबंध", "कार्यालय-उद्घाटन",
+            "office inauguration", "office-opening", "कार्यालय-उद्घाटन", "कार्यालय उद्घाटन",
+        )):
+            return "office_inauguration"
+        if any(marker in assistant_text for marker in (
+            "business launch", "business contract", "व्यवसाय शुरू", "व्यावसायिक अनुबंध",
         )):
             return "business_launch"
         if any(marker in assistant_text for marker in ("vehicle purchase", "वाहन खरीद")):

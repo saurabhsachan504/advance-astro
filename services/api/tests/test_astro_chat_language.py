@@ -392,6 +392,7 @@ def test_muhurat_event_detection_covers_each_supported_chat_event():
     assert _muhurat_event_from_text("Property purchase ke liye muhurat") == "property_purchase"
     assert _muhurat_event_from_text("Vehicle purchase ka shubh time") == "vehicle_purchase"
     assert _muhurat_event_from_text("Business launch ke liye muhurat") == "business_launch"
+    assert _muhurat_event_from_text("Office inauguration ke liye muhurat") == "office_inauguration"
     assert _muhurat_event_from_text("Yatra ka shubh muhurat") == "travel"
     assert _muhurat_event_from_text("Naming ceremony ke liye auspicious date") == "naming_ceremony"
     assert astro_chat._MUHURAT_EVENT_LABELS_HI["business_launch"] == "व्यवसाय शुरू करने"
@@ -425,7 +426,7 @@ def test_muhurat_followup_reuses_the_latest_city_and_range_for_a_new_business_ev
         captured["start"] = plan_request.date.isoformat()
         captured["end"] = plan_request.end_date.isoformat()
         return {
-            "event_label": "Business launch / office opening",
+            "event_label": "Office inauguration",
             "windows": [{"start": "2027-01-15T09:36:00+05:30", "end": "2027-01-15T10:56:00+05:30", "choghadiya": "Amrit"}],
         }
 
@@ -444,7 +445,7 @@ def test_muhurat_followup_reuses_the_latest_city_and_range_for_a_new_business_ev
 
     answer = asyncio.run(_muhurat_followup_reply(request, "Hindi (Hinglish)", request.history))
 
-    assert captured == {"event": "business_launch", "start": "2027-01-05", "end": "2027-01-15"}
+    assert captured == {"event": "office_inauguration", "start": "2027-01-05", "end": "2027-01-15"}
     assert answer is not None and "15 जनवरी 2027" in answer
 
 
