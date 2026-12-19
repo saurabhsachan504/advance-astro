@@ -9750,7 +9750,7 @@ def _format_consultation_reply(
     sentences = [part.strip() for part in re.split(r"(?<=[।.!?])\s+", body) if part.strip()]
     unsupported_claims = (
         "उच्च के", "उच्च का", "उच्च होना", "उच्च स्थिति", "नीच के", "नीच का", "नीच होना",
-        "मंगलीक", "मजबूत हैं", "मजबूत है", "मजबूत आधार", "कमजोर हैं", "कमजोर है", "शुभ दृष्टि",
+        "मंगलीक", "शुभ दृष्टि",
         "कट रहा", "exalted", "debilitated", "manglik",
     )
     sentences = [sentence for sentence in sentences if not any(token in sentence.casefold() for token in unsupported_claims)]
