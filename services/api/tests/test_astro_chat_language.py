@@ -3970,6 +3970,29 @@ def test_education_choice_and_competitive_exam_routes_keep_all_named_options():
     assert "पाठ्यक्रम" in normalised_hindi and "बजट" in normalised_hindi
 
 
+def test_education_named_options_are_ranked_from_calculated_chart_facts_when_available():
+    question = "SSC, Banking ya Railway—kis exam ki tayari karne se jaldi selection mil sakta hai?"
+    chart_context = {
+        "ascendant": {"sign": "Aries"},
+        "planets": [
+            {"name": "Sun", "sign": "Aries"},
+            {"name": "Mercury", "sign": "Gemini"},
+            {"name": "Jupiter", "sign": "Sagittarius"},
+            {"name": "Saturn", "sign": "Capricorn"},
+            {"name": "Mars", "sign": "Scorpio"},
+        ],
+        "current_vimshottari_period": {"lord": "Venus", "antardasha_lord": "Rahu"},
+    }
+
+    reply = astro_chat._education_chart_comparison_reply(
+        question, "Hindi (Devanagari only)", chart_context,
+    )
+    assert reply is not None
+    assert "एसएससी → बैंकिंग → रेलवे" in reply
+    assert "शनि मकर राशि के दशम भाव" in reply
+    assert "शुक्र की महादशा और राहु की अंतरदशा" in reply
+
+
 def test_business_suite_tradeoffs_keep_business_intent_before_generic_finance_or_property():
     sector = "क्या मेडिकल स्टोर, फार्मा या स्वास्थ्य सेवा से जुड़ा व्यापार मेरे लिए लाभकारी होगा?"
     foreign_sequence = "Kya pehle videsh mein job karke network aur capital banana mere Indian business ke liye zyada sahi rahega?"

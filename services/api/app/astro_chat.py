@@ -3862,7 +3862,160 @@ def _is_education_choice_or_exam_decision(question: str) -> bool:
     )
 
 
-def _education_choice_or_exam_decision_reply(question: str, response_language: str) -> str | None:
+def _education_comparison_options(question: str) -> tuple[tuple[str, ...], dict[str, tuple[str, ...]]] | None:
+    """Return only explicitly named academic options and their traditional indicators.
+
+    This does not create a prediction from a planet alone.  It gives the
+    deterministic comparison layer a small, auditable way to rank *the
+    options the visitor supplied* from calculated natal placements and Dasha.
+    """
+    text = _normalise_question_for_understanding(question).casefold()
+
+    def has(*markers: str) -> bool:
+        return any(_question_keyword_matches(text, marker) for marker in markers)
+
+    if sum(has(marker) for marker in ("ssc", "banking", "bank", "railway", "rrb")) >= 2:
+        return (
+            ("Banking", "SSC", "Railway"),
+            {
+                "Banking": ("Mercury", "Jupiter"),
+                "SSC": ("Sun", "Saturn", "Mercury"),
+                "Railway": ("Saturn", "Mars"),
+            },
+        )
+    if sum(has(marker) for marker in ("science", "commerce", "arts", "विज्ञान", "वाणिज्य", "कला")) >= 2:
+        return (
+            ("Science", "Commerce", "Arts"),
+            {
+                "Science": ("Mercury", "Mars", "Jupiter"),
+                "Commerce": ("Mercury", "Venus", "Jupiter"),
+                "Arts": ("Moon", "Venus", "Jupiter"),
+            },
+        )
+    if sum(has(marker) for marker in ("engineering", "engineer", "medical", "medicine", "mbbs")) >= 2:
+        return (
+            ("Engineering", "Medical"),
+            {
+                "Engineering": ("Mercury", "Mars", "Saturn"),
+                "Medical": ("Jupiter", "Moon", "Mars"),
+            },
+        )
+    if sum(has(marker) for marker in ("ca", "law", "llb", "mba")) >= 2:
+        return (
+            ("CA", "Law", "MBA"),
+            {
+                "CA": ("Mercury", "Saturn", "Jupiter"),
+                "Law": ("Jupiter", "Mercury", "Sun"),
+                "MBA": ("Mercury", "Jupiter", "Venus"),
+            },
+        )
+    if has("neet") and has("jee"):
+        return (
+            ("NEET", "JEE"),
+            {
+                "NEET": ("Jupiter", "Moon", "Mars"),
+                "JEE": ("Mercury", "Mars", "Saturn"),
+            },
+        )
+    return None
+
+
+def _education_chart_comparison_reply(
+    question: str,
+    response_language: str,
+    chart_context: dict[str, Any] | None,
+) -> str | None:
+    """Rank named education options from calculated placements, never prose guesses."""
+    comparison = _education_comparison_options(question)
+    if comparison is None or not isinstance(chart_context, dict):
+        return None
+    ascendant = chart_context.get("ascendant") or {}
+    ascendant_sign = str(ascendant.get("sign") or "")
+    if ascendant_sign not in SIGNS:
+        return None
+    planets = {
+        str(item.get("name")): item
+        for item in chart_context.get("planets", [])
+        if isinstance(item, dict) and item.get("name") and str(item.get("sign") or "") in SIGNS
+    }
+    if not planets:
+        return None
+    options, indicators = comparison
+    ascendant_index = SIGNS.index(ascendant_sign)
+    active_period = chart_context.get("current_vimshottari_period") or {}
+    maha = str(active_period.get("lord") or "")
+    antar = str(active_period.get("antardasha_lord") or "")
+    # This is a deliberately modest placement score.  It only ranks the
+    # visitor's supplied alternatives; it never labels an outcome guaranteed.
+    house_weight = {1: 2, 2: 1, 3: 1, 4: 2, 5: 3, 6: 1, 7: 1, 8: -1, 9: 3, 10: 3, 11: 2, 12: -1}
+    scored: list[tuple[str, int, list[tuple[str, int, str, int]]]] = []
+    for option in options:
+        evidence: list[tuple[str, int, str, int]] = []
+        for planet in indicators[option]:
+            item = planets.get(planet)
+            if not item:
+                continue
+            sign = str(item["sign"])
+            house = ((SIGNS.index(sign) - ascendant_index) % 12) + 1
+            score = house_weight[house]
+            if SIGN_LORDS.get(sign) == planet:
+                score += 1
+            if planet == maha:
+                score += 2
+            if planet == antar:
+                score += 2
+            evidence.append((planet, score, sign, house))
+        if evidence:
+            scored.append((option, sum(item[1] for item in evidence), evidence))
+    if len(scored) < 2:
+        return None
+    option_order = {option: index for index, option in enumerate(options)}
+    scored.sort(key=lambda item: (-item[1], option_order[item[0]]))
+    top, top_score, top_evidence = scored[0]
+    ordered = [item[0] for item in scored]
+    # Pick two actual, strongest contributors to the leading option.  These
+    # are facts from the calculated chart, not textual RAG interpretation.
+    top_evidence.sort(key=lambda item: (-item[1], item[0]))
+    factor_text = []
+    for planet, _score, sign, house in top_evidence[:2]:
+        if response_language.startswith("Hindi"):
+            factor_text.append(
+                f"{_hindi_term(planet)} {_hindi_term(sign)} राशि के {_HINDI_HOUSE_ORDINALS[house]} भाव में हैं"
+            )
+        else:
+            factor_text.append(f"{planet} is in {sign} in the {house}th house")
+    hindi_labels = {
+        "Banking": "बैंकिंग", "SSC": "एसएससी", "Railway": "रेलवे", "Science": "विज्ञान",
+        "Commerce": "वाणिज्य", "Arts": "कला", "Engineering": "इंजीनियरिंग", "Medical": "मेडिकल",
+        "CA": "सीए", "Law": "कानून", "MBA": "एमबीए", "NEET": "नीट", "JEE": "जेईई",
+    }
+    if response_language.startswith("Hindi"):
+        ranking = " → ".join(hindi_labels.get(option, option) for option in ordered)
+        facts = " और ".join(factor_text)
+        dasha = (
+            f"वर्तमान में {_hindi_term(maha)} की महादशा और {_hindi_term(antar)} की अंतरदशा चल रही है।"
+            if maha and antar else ""
+        )
+        return (
+            f"उत्तर: आपकी गणना की गई कुंडली में {ranking} की तुलनात्मक प्राथमिकता दिखती है, इसलिए {hindi_labels.get(top, top)} को मुख्य तैयारी के रूप में रखें। "
+            f"इस प्राथमिकता में {facts} का योगदान है। {dasha} "
+            "यह चयन या सफलता की गारंटी नहीं है; पिछले अभ्यास-पत्रों के अंक, पात्रता और वास्तविक रुचि के साथ अंतिम निर्णय लें।"
+        )
+    ranking = " → ".join(ordered)
+    facts = " and ".join(factor_text)
+    dasha = f"The active period is {maha} mahadasha with {antar} antardasha. " if maha and antar else ""
+    return (
+        f"Your calculated chart gives a relative priority of {ranking}, so keep {top} as the main preparation path. "
+        f"The leading factors are that {facts}. {dasha}"
+        "This does not guarantee selection or success; make the final choice with mock scores, eligibility, and genuine interest."
+    )
+
+
+def _education_choice_or_exam_decision_reply(
+    question: str,
+    response_language: str,
+    chart_context: dict[str, Any] | None = None,
+) -> str | None:
     """Give complete, safe answers for high-frequency study and exam choices.
 
     A Kundli can be a supporting reflective input, but it must not manufacture
@@ -3873,6 +4026,9 @@ def _education_choice_or_exam_decision_reply(question: str, response_language: s
     """
     if not _is_education_choice_or_exam_decision(question):
         return None
+    chart_ranked_reply = _education_chart_comparison_reply(question, response_language, chart_context)
+    if chart_ranked_reply is not None:
+        return chart_ranked_reply
     text = _normalise_question_for_understanding(question).casefold()
     hindi = response_language.startswith("Hindi")
 
@@ -3944,7 +4100,11 @@ def _education_choice_or_exam_decision_reply(question: str, response_language: s
     )
 
 
-def _education_subject_reply(question: str, response_language: str) -> str | None:
+def _education_subject_reply(
+    question: str,
+    response_language: str,
+    chart_context: dict[str, Any] | None = None,
+) -> str | None:
     """Answer ordinary education questions without career/business-route drift."""
     if not _is_education_first_question(question):
         return None
@@ -3975,7 +4135,7 @@ def _education_subject_reply(question: str, response_language: str) -> str | Non
         "homesick", "homesickness", "adjustment", "settling in", "settle abroad", "घर की याद", "समायोजन",
     ))
 
-    choice_reply = _education_choice_or_exam_decision_reply(question, response_language)
+    choice_reply = _education_choice_or_exam_decision_reply(question, response_language, chart_context)
     if choice_reply is not None:
         return choice_reply
 
@@ -10845,7 +11005,12 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     relationship_layer_reply = _relationship_technical_layer_reply(understanding_question, response_language)
     education_remedy_reply = _education_remedy_boundary_reply(understanding_question, response_language)
     education_layer_reply = _education_technical_layer_reply(understanding_question, response_language)
-    education_subject_reply = _education_subject_reply(understanding_question, response_language)
+    education_chart_choice_reply = _education_chart_comparison_reply(
+        understanding_question, response_language, chart_context,
+    )
+    education_subject_reply = education_chart_choice_reply or _education_subject_reply(
+        understanding_question, response_language, chart_context,
+    )
     business_remedy_reply = _business_remedy_boundary_reply(understanding_question, response_language)
     business_layer_reply = _business_technical_layer_reply(understanding_question, response_language)
     business_partnership_structure_reply = _business_partnership_structure_reply(
@@ -11052,7 +11217,7 @@ async def prepare_astro_chat(request: AstroChatRequest, settings: Settings) -> t
     # education specialist reply and the complete friend-startup transition
     # contract, rather than inflating every short safety answer with facts.
     if direct_answer and (
-        education_subject_reply is not None
+        (education_subject_reply is not None and education_chart_choice_reply is None)
         or _is_friend_startup_transition_question(understanding_question)
         or _marriage_specialist_question_kind(understanding_question) is not None
         or business_operating_specialist_reply is not None
