@@ -834,13 +834,26 @@ def _consultation_response_language(question: str) -> str:
     a later Devanagari normalizer turning it into letter-by-letter text.
     """
     base = _response_language(question)
-    if (
-        base.startswith("Hindi")
-        and not _contains_devanagari(question)
-        and _grounded_core_domain(question) in {"marriage", "business", "education", "career"}
-    ):
+    if _is_roman_hinglish_core_consultation(question, base):
         return "Hinglish (Roman script)"
     return base
+
+
+def _is_roman_hinglish_core_consultation(question: str, base_language: str | None = None) -> bool:
+    """Whether a core consultation must keep its visitor-facing Roman script.
+
+    This guard is intentionally shared by both chat transports.  The streaming
+    route starts rendering before it can validate the complete model answer;
+    applying the Devanagari normalizer to a Roman-Hinglish draft at that point
+    spells every Latin letter out individually and makes an otherwise useful
+    reply unreadable.
+    """
+    language = base_language or _response_language(question)
+    return (
+        language.startswith("Hindi")
+        and not _contains_devanagari(question)
+        and _grounded_core_domain(question) in {"marriage", "business", "education", "career"}
+    )
 
 
 def should_reply_in_hindi(question: str) -> bool:
@@ -12751,6 +12764,20 @@ async def stream_astro_answer(
     response_language: str = "",
 ) -> AsyncIterator[str]:
     """Forward vLLM's OpenAI stream as small browser-safe Server-Sent Events."""
+    # The endpoint supplies these flags before the stream begins, but keep the
+    # answer transport authoritative here as well.  A Roman-Hinglish core
+    # consultation must never pass through the Hindi letter transliterator,
+    # even if a caller classified its raw question as generic Hindi.
+    if _is_roman_hinglish_core_consultation(question):
+        response_language = "Hinglish (Roman script)"
+        normalize_hindi = False
+        require_english = False
+    elif not response_language:
+        response_language = (
+            "Hindi (Devanagari only)" if normalize_hindi else
+            "English" if require_english else
+            _consultation_response_language(question)
+        )
     fallback_answer = _guaranteed_chat_fallback(fallback_answer, question, normalize_hindi)
     if direct_answer:
         rendered_direct = _format_consultation_reply(
@@ -12837,11 +12864,6 @@ async def stream_astro_answer(
         yield _sse({"replace": _with_timing_addendum(fallback, timing_addendum, question)})
         yield _sse({"done": True, "sources": [], "rag_used": False, "fallback_used": True})
         return
-    response_language = response_language or (
-        "Hindi (Devanagari only)" if normalize_hindi else
-        "English" if require_english else
-        _consultation_response_language(question)
-    )
     candidate = cleaned_answer
     if normalize_hindi:
         # The browser receives an authoritative final replacement after streaming.

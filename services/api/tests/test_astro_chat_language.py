@@ -424,6 +424,8 @@ def test_core_consultations_mirror_roman_hinglish_and_use_writer_for_rich_choice
     }
     settings = Settings(grounded_answer_generator_enabled=True)
 
+    assert astro_chat._is_roman_hinglish_core_consultation(roman_question)
+    assert not astro_chat._is_roman_hinglish_core_consultation(hindi_question)
     assert astro_chat._consultation_response_language(roman_question) == "Hinglish (Roman script)"
     assert astro_chat._consultation_response_language(hindi_question) == "Hindi (Devanagari only)"
     assert astro_chat._consultation_response_language(english_question) == "English"
